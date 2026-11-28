@@ -43,12 +43,12 @@
     "clean-dependency": "rm -rf node_modules && rm -f package-lock.json"
   },
   "dependencies": {
-    "appium-android-driver": "^14.0.6",
+    "appium-android-driver": "^16.1.4",
     "appium-chromedriver": "^9.2.4",
     "appium-flutter-finder": "^0.3.0",
     "appium-ios-device": "^3.0.0",
-    "appium-uiautomator2-driver": "^8.7.3",
-    "appium-xcuitest-driver": "^12.22.8",
+    "appium-uiautomator2-driver": "^10.4.1",
+    "appium-xcuitest-driver": "^13.8.2",
     "asyncbox": "^6.0.1",
     "lodash": "^4.0.0",
     "portscanner": "^2.2.0",
@@ -58,7 +58,7 @@
     "@appium/oxc-config": "^1.1.0",
     "@appium/semantic-release-config": "^1.1.0",
     "@appium/tsconfig": "^1.2.0",
-    "@appium/types": "^1.0.0",
+    "@appium/types": "^3.0.0",
     "@semantic-release/commit-analyzer": "^13.0.1",
     "@semantic-release/release-notes-generator": "^14.1.1",
     "c8": "^10.1.3",
@@ -67,10 +67,10 @@
     "tsx": "^4.23.15"
   },
   "peerDependencies": {
-    "appium": "^3.0.0"
+    "appium": "^4.0.0"
   },
   "engines": {
-    "node": "^20.19.0 || ^22.12.0 || >=24.0.0",
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0",
     "npm": ">=10"
   },
   "appium": {

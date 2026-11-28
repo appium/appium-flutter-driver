@@ -45,7 +45,7 @@ jobs:
     - run: defaults write com.apple.iphonesimulator PasteboardAutomaticSync -bool false
 
     # Start Appium
-    - run: npm install -g appium
+    - run: npm install -g appium@4
     - run: npm install
       working-directory:
         driver
@@ -57,7 +57,7 @@ jobs:
         WDA_CAPABILITIES: >-
           {"appium:isHeadless":true,"appium:usePreinstalledWDA":true,"appium:prebuiltWDAPath":"${{ runner.temp }}/wda/WebDriverAgentRunner-Runner.app"}
       run: |
-        appium driver install --source=local driver
+        appium driver install --source=local "$GITHUB_WORKSPACE/driver"
         nohup appium --default-capabilities "$WDA_CAPABILITIES" --log-timestamp --log-no-colors > appium.log &
 
     - name: Set up Ruby
@@ -107,12 +107,12 @@ jobs:
         node-version: 'lts/*'
 
     # Start Appium
-    - run: npm install -g appium
+    - run: npm install -g appium@4
     - run: npm install
       working-directory:
         driver
     - run: |
-        appium driver install --source=local driver
+        appium driver install --source=local "$GITHUB_WORKSPACE/driver"
         nohup appium --log-timestamp --log-no-colors > appium.log &
 
     - name: Enable KVM group perms
