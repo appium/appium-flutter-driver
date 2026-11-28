@@ -1,3 +1,4 @@
+import {errors} from 'appium/driver.js';
 import B from 'bluebird';
 
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
@@ -143,7 +144,7 @@ const commandHandlers: CommandMap = {
       } catch {
         formattedAction = String(action);
       }
-      throw new Error(
+      throw new errors.InvalidArgumentError(
         `Invalid text input action: ${formattedAction}. Valid actions are: ${TEXT_INPUT_ACTIONS.join(', ')}`,
       );
     }

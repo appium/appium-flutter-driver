@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, before, beforeEach, it} from 'node:test';
 
+import {errors} from 'appium/driver.js';
 import {Server} from 'rpc-websockets';
 
 import {execute, TEXT_INPUT_ACTIONS} from '../build/lib/commands/execute.js';
@@ -150,7 +151,16 @@ it('rejects missing or invalid actions without sending a Dart VM command', async
   for (const {label, args} of invalidCases) {
     await assert.rejects(
       execute.call(driver, 'flutter:sendTextInputAction', args),
-      /Invalid text input action: .+\. Valid actions are: none, unspecified, done, go, search, send, next, previous, continueAction, join, route, emergencyCall, newline/,
+      (err) => {
+        assert.ok(err instanceof errors.InvalidArgumentError, `expected InvalidArgumentError for ${label}`);
+        assert.equal(err.error, 'invalid argument', `expected W3C invalid argument error code for ${label}`);
+        assert.equal(err.w3cStatus, 400, `expected HTTP 400 status for ${label}`);
+        assert.match(
+          err.message,
+          /Invalid text input action: .+\. Valid actions are: none, unspecified, done, go, search, send, next, previous, continueAction, join, route, emergencyCall, newline/,
+        );
+        return true;
+      },
       `expected rejection for ${label}`,
     );
   }
