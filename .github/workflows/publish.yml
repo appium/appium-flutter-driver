@@ -3,16 +3,19 @@ name: publish driver
 on:
   workflow_dispatch:
   push:
-    tags:
-      - 'v[0-9]*.[0-9]*.[0-9]*'
+    branches: [main]
+    paths:
+      - 'driver/**'
+      - 'README.md'
+      - 'LICENSE'
+      - '.github/workflows/publish.yml'
   pull_request:
     branches: [main]
     paths:
       - '.github/workflows/publish.yml'
-      - 'driver/release.sh'
-      - 'driver/package.json'
-      - 'driver/npm-shrinkwrap.json'
-      - 'driver/.npmrc'
+      - 'driver/**'
+      - 'README.md'
+      - 'LICENSE'
 
 permissions:
   contents: read
@@ -56,25 +59,40 @@ jobs:
           cmp "$RUNNER_TEMP/before.json" npm-shrinkwrap.json
           test -f node_modules/.release-test-marker
 
-  publish-npm:
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: driver-shrinkwrap
+          path: driver/npm-shrinkwrap.json
+          if-no-files-found: error
+
+  release:
     needs: verify
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: publish-flutter-driver
+      cancel-in-progress: false
     permissions:
-      contents: read
+      contents: write
+      issues: write
+      pull-requests: write
       id-token: write
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: driver
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*
-          check-latest: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: driver-shrinkwrap
+          path: driver
       - run: npm install
-        working-directory: driver
-      - run: npm test
-        working-directory: driver
-      - run: npm publish
-        name: Publish the package
-        working-directory: driver
+      - run: npm run release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

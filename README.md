@@ -507,22 +507,20 @@ For debugging or testing in other programming languages, you can use the APK ava
 
 ## Release appium-flutter-driver
 
-```
-$ cd driver
-$ sh release.sh
-$ npm install
-$ npm test
-$ npm version <major|minor|patch>
-# update changelog
-$ git commit -am 'chore: bump version'
-$ git tag <version number> # e.g. git tag v0.0.32
-$ git push origin v0.0.32
-$ git push origin main
-```
+Changes to the driver on `main` trigger `publish.yml`. The workflow generates a
+production shrinkwrap, installs and tests the driver, and runs semantic-release.
+You can also run **publish driver** manually on `main`.
 
-Pushing the version tag triggers `publish.yml`. The workflow verifies the release
-script, tests the driver with the committed shrinkwrap, and publishes it to npm.
-You can also trigger publication manually from GitHub Actions.
+Use Conventional Commits for the commits merged into `main`. For example,
+`fix(driver): ...` and `chore(driver): ...` produce a patch, `feat(driver): ...`
+produces a minor, and a `BREAKING CHANGE:` footer or a `!` after the type or scope
+produces a major. The highest applicable bump since the last driver tag wins.
+Only commits touching `driver/`, the root README, or the root LICENSE contribute
+to the version and release notes.
+
+For a release, semantic-release updates the package version, shrinkwrap, and
+changelog, creates the `vX.Y.Z` tag, and publishes to npm and GitHub. A run
+with no releasable changes finishes without publishing.
 
 ### Java implementation
 

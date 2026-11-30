@@ -36,6 +36,7 @@
     "format": "oxfmt -c oxfmt.config.mjs .",
     "format:check": "oxfmt -c oxfmt.config.mjs --check .",
     "prepublishOnly": "cp ../README.md ../LICENSE ./",
+    "release": "semantic-release",
     "prepare": "npm run clean && npm run build",
     "test": "npm run build && node --test test/*.test.mjs",
     "clean-dependency": "rm -rf node_modules && rm -f package-lock.json"
@@ -57,6 +58,9 @@
     "@appium/semantic-release-config": "^1.1.0",
     "@appium/tsconfig": "^1.2.0",
     "@appium/types": "^1.0.0",
+    "@semantic-release/commit-analyzer": "^13.0.1",
+    "@semantic-release/release-notes-generator": "^14.1.1",
+    "semantic-release": "^25.0.9",
     "ts-node": "^10.9.1"
   },
   "peerDependencies": {
