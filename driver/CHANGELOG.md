@@ -1,3 +1,20 @@
+## [4.2.0](https://github.com/appium/appium-flutter-driver/compare/v4.1.0...v4.2.0) (2026-11-30)
+
+### Features
+
+* **driver:** add flutter:sendTextInputAction command ([#964](https://github.com/appium/appium-flutter-driver/issues/964)) ([67f34a8](https://github.com/appium/appium-flutter-driver/commit/67f34a850268518030dda1a187c0298774ebc4d0))
+
+### Bug Fixes
+
+* **driver:** fail commands instead of hanging when the Dart VM connection closes ([#937](https://github.com/appium/appium-flutter-driver/issues/937)) ([1ecb45c](https://github.com/appium/appium-flutter-driver/commit/1ecb45ce03feab012b2acc084308c5ba572378d1)), closes [#733](https://github.com/appium/appium-flutter-driver/issues/733) [#948](https://github.com/appium/appium-flutter-driver/issues/948)
+* **driver:** preserve and reuse observatory URL across app activation and launch ([#945](https://github.com/appium/appium-flutter-driver/issues/945)) ([2fd76f2](https://github.com/appium/appium-flutter-driver/commit/2fd76f292fd370b0884598c920a6501f31d012a4))
+* **driver:** share launch and reconnect handling with flutter launchApp ([#947](https://github.com/appium/appium-flutter-driver/issues/947)) ([bec8be4](https://github.com/appium/appium-flutter-driver/commit/bec8be48658274fa8fc5d4f0870a31ffdaeb5eaf))
+* select Flutter isolate with driver extension ([#946](https://github.com/appium/appium-flutter-driver/issues/946)) ([0b73a0f](https://github.com/appium/appium-flutter-driver/commit/0b73a0f3dd354c1682045e8a9228f7af4ca44628))
+
+### Code Refactoring
+
+* isolatesocket and observatory ([#948](https://github.com/appium/appium-flutter-driver/issues/948)) ([136a65a](https://github.com/appium/appium-flutter-driver/commit/136a65ab59a8505ee8c3e1b1e23bdca693acd1f2))
+
 # Changelog
 
 ## 4.1.0
