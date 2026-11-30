@@ -1,14 +1,17 @@
-# !/bin/sh
+#!/bin/sh
+set -eu
 
-echo "refreshing dependencies"
-rm npm-shrinkwrap.json
-APPIUM_SKIP_CHROMEDRIVER_INSTALL=1 npm run clean-dependency
-npm install --production
-npm prune --omit=dev --omit=peer
-rm -rf node_modules/appium
-npm shrinkwrap --omit=dev --omit=peer
+cd "$(dirname "$0")"
+stage=$(mktemp -d "${TMPDIR:-/tmp}/flutter-driver-release.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
 
-# to install types again
-npm install --only=dev --no-package-lock
+# Build the shrinkwrap from the installed production tree. The driver's prepare
+# script requires dev dependencies and runs during the normal build instead.
+cp package.json .npmrc "$stage/"
+(
+  cd "$stage"
+  npm install --omit=dev --omit=peer --ignore-scripts
+  npm shrinkwrap --omit=dev --omit=peer
+)
 
-echo "complete the refreshment"
+mv "$stage/npm-shrinkwrap.json" npm-shrinkwrap.json

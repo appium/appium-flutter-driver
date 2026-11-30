@@ -510,6 +510,8 @@ For debugging or testing in other programming languages, you can use the APK ava
 ```
 $ cd driver
 $ sh release.sh
+$ npm install
+$ npm test
 $ npm version <major|minor|patch>
 # update changelog
 $ git commit -am 'chore: bump version'
