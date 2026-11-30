@@ -1,6 +1,3 @@
-# This workflow will run tests using node and then publish a package to GitHub Packages when a release is created
-# For more information see: https://docs.github.com/en/actions/publishing-packages/publishing-nodejs-packages
-
 name: publish driver
 
 on:
@@ -8,28 +5,63 @@ on:
   push:
     tags:
       - 'v[0-9]*.[0-9]*.[0-9]*'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish.yml'
+      - 'driver/release.sh'
+      - 'driver/package.json'
+      - 'driver/npm-shrinkwrap.json'
+      - 'driver/.npmrc'
 
 permissions:
-  contents: write
-  pull-requests: write
-  id-token: write # to enable use of OIDC for trusted publishing and npm provenance
+  contents: read
 
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: driver
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*
-          check-latest: true
-      - run: npm install
-        working-directory: driver
-      - run: npm test
-        working-directory: driver
+      - name: Generate production shrinkwrap
+        run: |
+          rm npm-shrinkwrap.json
+          sh release.sh
+          node --input-type=commonjs <<'NODE'
+          const assert = require('node:assert/strict');
+          const {packages} = require('./npm-shrinkwrap.json');
+          for (const dependency of Object.keys(require('./package.json').dependencies)) {
+            assert.ok(packages[`node_modules/${dependency}`], `Missing ${dependency}`);
+          }
+          assert.ok(!packages['node_modules/appium'], 'Appium must remain a peer dependency');
+          assert.ok(!Object.values(packages).some(pkg => pkg.dev), 'Found a dev dependency');
+          NODE
+      - name: Install and test with the generated shrinkwrap
+        run: |
+          npm install
+          npm test
+      - name: Verify failed refresh preserves existing files
+        run: |
+          cp npm-shrinkwrap.json "$RUNNER_TEMP/before.json"
+          touch node_modules/.release-test-marker
+          if npm_config_offline=true npm_config_cache="$(mktemp -d)" sh release.sh; then
+            echo 'Expected the offline refresh with an empty cache to fail'
+            exit 1
+          fi
+          cmp "$RUNNER_TEMP/before.json" npm-shrinkwrap.json
+          test -f node_modules/.release-test-marker
 
   publish-npm:
-    needs: build
+    needs: verify
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -40,6 +72,8 @@ jobs:
           node-version: lts/*
           check-latest: true
       - run: npm install
+        working-directory: driver
+      - run: npm test
         working-directory: driver
       - run: npm publish
         name: Publish the package

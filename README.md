@@ -510,6 +510,8 @@ For debugging or testing in other programming languages, you can use the APK ava
 ```
 $ cd driver
 $ sh release.sh
+$ npm install
+$ npm test
 $ npm version <major|minor|patch>
 # update changelog
 $ git commit -am 'chore: bump version'
@@ -518,7 +520,9 @@ $ git push origin v0.0.32
 $ git push origin main
 ```
 
-Then, trigger `publish.yml` workflow to publish the package to npm.
+Pushing the version tag triggers `publish.yml`. The workflow verifies the release
+script, tests the driver with the committed shrinkwrap, and publishes it to npm.
+You can also trigger publication manually from GitHub Actions.
 
 ### Java implementation
 
