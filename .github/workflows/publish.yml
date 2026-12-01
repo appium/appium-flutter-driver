@@ -59,7 +59,7 @@ jobs:
           cmp "$RUNNER_TEMP/before.json" npm-shrinkwrap.json
           test -f node_modules/.release-test-marker
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           name: driver-shrinkwrap
