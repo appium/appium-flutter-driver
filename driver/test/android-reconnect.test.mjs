@@ -5,6 +5,7 @@ import {it} from 'node:test';
 import {Server} from 'rpc-websockets';
 
 import {execute} from '../build/lib/commands/execute.js';
+import {getObservatoryWsUri} from '../build/lib/sessions/android.js';
 import {LogMonitor} from '../build/lib/sessions/log-monitor.js';
 
 async function fixture(t) {
@@ -63,4 +64,14 @@ it('keeps a new announcement received while trying the cached endpoint', async (
   };
   await execute.call(driver, 'flutter:connectObservatoryWsUrl', []);
   assert.equal(driver.connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
+});
+
+it('clears a buffered announcement when direct URL discovery requests fresh logs', async (t) => {
+  const {driver, monitor, entry, port} = await fixture(t);
+  monitor.restoreLastMatch(entry(1234, port));
+  await assert.rejects(
+    getObservatoryWsUri.call(driver, driver.proxydriver, driver.internalCaps, true),
+    /No observatory URL/,
+  );
+  assert.equal(monitor.lastMatch, null);
 });

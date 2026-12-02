@@ -66,30 +66,45 @@ export async function connectAndroidSession(
   };
 
   if (clearLog && this._logmon) {
-    const monitor = this._logmon;
-    const previous = monitor.lastMatch;
-    monitor.reset();
-    // A running VM may announce its URL only once. Only reuse a buffered threadtime
-    // entry when its PID still belongs to the session's application.
-    const pid = previous?.message.match(/^\d{2}-\d{2}\s+[\d:.]+\s+(\d+)\s+\d+\s+[VDIWEF]\s/);
-    const pkg = caps.appPackage ?? androiddriver.opts.appPackage;
-    if (pid && pkg && !caps.observatoryWsUri) {
-      try {
-        const pids = await androiddriver.adb.listAppProcessIds(pkg);
-        if (pids.includes(Number(pid[1])) && !monitor.lastMatch) {
-          monitor.restoreLastMatch(previous);
-          return await connect();
-        }
-      } catch (e) {
-        this.log.debug(`Could not reuse the previous Android VM service URL: ${e.message}`);
-        if (monitor.lastMatch === previous) {
-          monitor.clearlastMatch();
-        }
-      }
+    const socket = await tryPreviousVmAnnouncement.call(this, androiddriver, caps, this._logmon, connect);
+    if (socket) {
+      return socket;
     }
   }
-
   return await connect();
+}
+
+async function tryPreviousVmAnnouncement(
+  this: FlutterDriver,
+  androiddriver: AndroidUiautomator2Driver,
+  caps: Record<string, any>,
+  monitor: LogMonitor,
+  connect: () => Promise<IsolateSocket>,
+): Promise<IsolateSocket | null> {
+  // Start listening for a fresh announcement before checking the previous process with ADB.
+  const previous = monitor.lastMatch;
+  monitor.reset();
+  const appPackage = caps.appPackage ?? androiddriver.opts.appPackage;
+  const logcatPid = previous?.message.match(/^\d{2}-\d{2}\s+[\d:.]+\s+(\d+)\s+\d+\s+[VDIWEF]\s/)?.[1];
+  if (!logcatPid || !appPackage || caps.observatoryWsUri) {
+    return null;
+  }
+
+  try {
+    const runningPids = await androiddriver.adb.listAppProcessIds(appPackage);
+    if (!runningPids.includes(Number(logcatPid)) || monitor.lastMatch) {
+      return null;
+    }
+    monitor.restoreLastMatch(previous);
+    return await connect();
+  } catch (e) {
+    this.log.debug(`Could not reuse the previous Android VM service URL: ${e.message}`);
+    // Keep any newer announcement for the caller's next connection attempt.
+    if (monitor.lastMatch === previous) {
+      monitor.clearlastMatch();
+    }
+    return null;
+  }
 }
 
 /**
@@ -99,7 +114,12 @@ export async function getObservatoryWsUri(
   this: FlutterDriver,
   proxydriver: AndroidUiautomator2Driver,
   caps: StringRecord,
+  clearLog: boolean = false,
 ): Promise<string> {
+  if (clearLog) {
+    this._logmon?.reset();
+  }
+
   let urlObject: URL;
   if (caps.observatoryWsUri) {
     urlObject = new URL(caps.observatoryWsUri);
