@@ -1,36 +1,42 @@
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
-import {it} from 'node:test';
+import {it, type TestContext} from 'node:test';
 
 import {Server} from 'rpc-websockets';
 
 import {execute} from '../build/lib/commands/execute.js';
 import {getObservatoryWsUri} from '../build/lib/sessions/android.js';
-import {LogMonitor} from '../build/lib/sessions/log-monitor.js';
+import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
+import {LogMonitor, type LogEntry} from '../build/lib/sessions/log-monitor.js';
+import {tcpPort} from './server.js';
 
-async function fixture(t) {
+async function fixture(t: TestContext) {
   const server = new Server({host: '127.0.0.1', port: 0});
-  await new Promise((resolve) => server.on('listening', resolve));
-  const port = server.wss.address().port;
+  await new Promise<void>((resolve) => server.on('listening', resolve));
+  const port = tcpPort(server.wss);
   server.register('getVM', () => ({isolates: [{id: 'isolates/1'}]}), '/ws');
   server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
 
-  const monitor = new LogMonitor(new EventEmitter(), () => true);
-  const entry = (pid, remotePort) => ({
+  const monitor = new LogMonitor(new EventEmitter(), async () => true);
+  const entry = (pid: number, remotePort: number): LogEntry => ({
+    timestamp: Date.now(),
+    level: 'I',
     message: `12-01 22:35:16.346  ${pid}  9000 I flutter : The Dart VM service is listening on http://127.0.0.1:${remotePort}/`,
   });
   const adb = {
-    listAppProcessIds: async (pkg) => {
+    listAppProcessIds: async (pkg: string) => {
       assert.equal(pkg, 'com.example.test');
       return [1234];
     },
-    forwardPort: async () => {},
+    forwardPort: async (_local: string, _remote: string) => {},
   };
   const driver = {
     internalCaps: {platformName: 'Android', appPackage: 'com.example.test', maxRetryCount: 1},
     log: {info() {}, debug() {}, error() {}},
     proxydriver: {adb},
     _logmon: monitor,
+    socket: null as IsolateSocket | null,
+    connectedVmServiceUrl: null as string | null,
   };
   t.after(async () => {
     driver.socket?.dispose();
@@ -43,7 +49,7 @@ it('attaches to the running Android app using its buffered VM announcement', asy
   const {driver, monitor, entry, port} = await fixture(t);
   monitor.restoreLastMatch(entry(1234, port));
   await execute.call(driver, 'flutter:connectObservatoryWsUrl', []);
-  assert.equal(driver.socket.isolateId, 'isolates/1');
+  assert.equal(driver.socket?.isolateId, 'isolates/1');
 });
 
 it('ignores a buffered announcement from a different Android process', async (t) => {
