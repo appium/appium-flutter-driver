@@ -2,19 +2,15 @@ import assert from 'node:assert/strict';
 import {it} from 'node:test';
 
 import {assertVisible} from '../build/lib/commands/assertions.js';
+import {FlutterDriver} from '../build/lib/driver.js';
 
-it('loads the ESM finder from the ESM driver', async () => {
-  let command;
-  let finder;
-  let options;
-  const driver = {
-    executeElementCommand: async (...args) => {
-      [command, finder, options] = args;
-    },
-  };
-
+it('loads the ESM finder from the ESM driver', async (t) => {
+  const driver = new FlutterDriver({}, false);
+  const execute = t.mock.method(driver, 'executeElementCommand', async () => ({}));
   await assertVisible(driver, {key: 'example'});
 
+  const [command, finder, options] = execute.mock.calls[0].arguments;
+  assert.ok(finder);
   assert.equal(command, 'waitFor');
   assert.deepEqual(JSON.parse(Buffer.from(finder, 'base64url').toString()), {
     finderType: 'ByValueKey',
