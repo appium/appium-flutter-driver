@@ -2,7 +2,6 @@ import net from 'node:net';
 
 import {utilities} from 'appium-ios-device';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
-import type {XCUITestDriverOpts} from 'appium-xcuitest-driver/build/lib/driver.js';
 import B from 'bluebird';
 import {checkPortStatus} from 'portscanner';
 
@@ -28,7 +27,7 @@ export async function startIOSSession(
 ): Promise<[XCUITestDriver, IsolateSocket | null]> {
   this.log.info(`Starting an IOS proxy session`);
   injectDartVmServicePortFlags(caps, args);
-  const iosdriver = new XCUITestDriver({} as XCUITestDriverOpts);
+  const iosdriver = new XCUITestDriver({} as ConstructorParameters<typeof XCUITestDriver>[0]);
   if (!caps.observatoryWsUri) {
     iosdriver.eventEmitter.once('syslogStarted', (syslog) => {
       this._logmon = new LogMonitor(syslog, async (entry: LogEntry) => {
