@@ -6,25 +6,28 @@ import {Server} from 'rpc-websockets';
 import {execute} from '../build/lib/commands/execute.js';
 import {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
 import {connectSocket, executeElementCommand} from '../build/lib/sessions/observatory.js';
+import {tcpPort} from './server.js';
 
 const noopLog = {info() {}, debug() {}, warn() {}, error() {}, errorWithException() {}};
-const sockets = [];
-let server;
-let url;
+const sockets: IsolateSocket[] = [];
+let server: Server;
+let url: string;
 
 // A fake Dart VM service that drops the connection while a Flutter Driver command is pending,
 // like an app that crashes or relaunches in the middle of `waitForAbsent`.
 before(async () => {
   server = new Server({host: '127.0.0.1', port: 0});
-  await new Promise((resolve) => server.on('listening', resolve));
-  url = `ws://127.0.0.1:${server.wss.address().port}/ws`;
+  await new Promise<void>((resolve) => server.on('listening', resolve));
+  url = `ws://127.0.0.1:${tcpPort(server.wss)}/ws`;
   server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
   // Drop the caller's connection during the initial VM lookup. By default rpc-websockets would
   // reconnect the dropped socket after 1 s.
   server.register(
     'getVM',
     (_params, socketId) => {
-      server.namespaces['/ws'].clients.get(socketId).terminate();
+      const caller = server.of('/ws').clients().clients.get(socketId);
+      assert.ok(caller);
+      caller.terminate();
       return new Promise(() => {});
     },
     '/ws',
@@ -55,11 +58,11 @@ after(async () => {
 // Keep this test first: it counts the connections to the server, and the sockets of later tests
 // reconnect to this server.
 it('fails to connect instead of hanging when the Dart VM connection closes during getVM', {timeout: 5000}, async () => {
-  const unhandled = [];
-  const onUnhandled = (reason) => unhandled.push(reason);
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => unhandled.push(reason);
   process.on('unhandledRejection', onUnhandled);
-  const errors = [];
-  const driver = {log: {...noopLog, error: (message) => errors.push(message)}};
+  const errors: string[] = [];
+  const driver = {log: {...noopLog, error: (message: string) => errors.push(message)}};
   try {
     await assert.rejects(connectSocket.call(driver, url, {}), /Cannot connect to the Dart Observatory URL/);
     await new Promise((resolve) => setImmediate(resolve));
@@ -90,9 +93,13 @@ it('rejects a pending command when the Dart VM connection closes', {timeout: 500
 });
 
 it('fails an element command instead of hanging when the Dart VM connection closes', {timeout: 5000}, async () => {
-  const logged = [];
-  const driver = {log: {...noopLog, errorWithException: (err) => logged.push(err.message)}};
+  const logged: string[] = [];
+  const driver = {
+    socket: null as IsolateSocket | null,
+    log: {...noopLog, errorWithException: (err: Error) => logged.push(err.message)},
+  };
   driver.socket = await connectSocket.call(driver, url, {isolateId: 'isolates/1'});
+  assert.ok(driver.socket);
   sockets.push(driver.socket);
   const finder = Buffer.from(
     JSON.stringify({finderType: 'ByValueKey', keyValueString: 'my_key', keyValueType: 'String'}),
@@ -106,9 +113,13 @@ it('fails an element command instead of hanging when the Dart VM connection clos
 });
 
 it('fails a command that calls the socket directly when the Dart VM connection closes', {timeout: 5000}, async () => {
-  const logged = [];
-  const driver = {log: {...noopLog, errorWithException: (err) => logged.push(err.message)}};
+  const logged: string[] = [];
+  const driver = {
+    socket: null as IsolateSocket | null,
+    log: {...noopLog, errorWithException: (err: Error) => logged.push(err.message)},
+  };
   driver.socket = await connectSocket.call(driver, url, {isolateId: 'isolates/1'});
+  assert.ok(driver.socket);
   sockets.push(driver.socket);
 
   // enterText returns the socket result as is, without the checks of executeElementCommand.

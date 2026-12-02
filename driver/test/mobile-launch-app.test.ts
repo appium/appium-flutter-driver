@@ -10,27 +10,36 @@ import {driverShouldDoProxyCmd} from '../build/lib/commands/context.js';
 import {FlutterDriver} from '../build/lib/driver.js';
 import {LogMonitor} from '../build/lib/sessions/log-monitor.js';
 import {extractObservatoryUrl} from '../build/lib/sessions/observatory.js';
+import {tcpPort} from './server.js';
 
 const noopLog = {info() {}, debug() {}, warn() {}, error() {}, errorWithException() {}};
 
 // Records the order of proxy calls and newCommandTimeout changes.
 function fakeDriver() {
-  const events = [];
+  const events: string[] = [];
+  const internalCaps: Partial<FlutterDriver['internalCaps']> = {platformName: 'iOS'};
   return {
     events,
     sessionId: 'test-session',
     isCommandsQueueEnabled: true,
     commandsQueueGuard: {
       queues: {},
-      acquire: async (_key, fn) => await fn(),
+      acquire: async (_key: string, fn: () => Promise<unknown>) => await fn(),
     },
     eventEmitter: new EventEmitter(),
     _eventHistory: {commands: []},
     log: noopLog,
     currentContext: 'FLUTTER',
-    internalCaps: {platformName: 'iOS'},
+    internalCaps,
+    _logmon: null as LogMonitor | null,
+    socket: null as FlutterDriver['socket'],
+    localServer: null as FlutterDriver['localServer'],
+    connectedVmServiceUrl: null as string | null,
     proxydriver: {
-      executeCommand: mock.fn(async () => events.push('proxy')),
+      opts: {} as {udid?: string},
+      executeCommand: mock.fn(async () => {
+        events.push('proxy');
+      }),
       activateApp: mock.fn(async () => events.push('activateApp')),
       isRealDevice: () => false,
     },
@@ -92,8 +101,8 @@ it('pauses newCommandTimeout while launching and reconnecting', async () => {
 
 it('pauses newCommandTimeout during activateApp and reuses the active observatory URL when resuming from background', async () => {
   const server = new Server({host: '127.0.0.1', port: 0});
-  await new Promise((resolve) => server.on('listening', resolve));
-  const {port} = server.wss.address();
+  await new Promise<void>((resolve) => server.on('listening', resolve));
+  const port = tcpPort(server.wss);
   server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}), '/ws');
   server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
 
@@ -110,7 +119,7 @@ it('pauses newCommandTimeout during activateApp and reuses the active observator
   try {
     await FlutterDriver.prototype.executeCommand.call(driver, 'activateApp', 'com.example.app');
     assert.equal(driver.connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
-    assert.equal(driver.socket.isolateId, 'isolates/1');
+    assert.equal(driver.socket?.isolateId, 'isolates/1');
     assert.deepEqual(driver.events, ['clearTimeout', 'activateApp', 'startTimeout']);
   } finally {
     driver.socket?.close();
@@ -179,19 +188,19 @@ it('captures a new observatory URL emitted while mobile: launchApp is executing'
 
 it('closes existing socket and forwarding connections before restarting localServer on real iOS device activateApp', async () => {
   const server = new Server({host: '127.0.0.1', port: 0});
-  await new Promise((resolve) => server.on('listening', resolve));
-  const {port: remotePort} = server.wss.address();
+  await new Promise<void>((resolve) => server.on('listening', resolve));
+  const remotePort = tcpPort(server.wss);
   server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}), '/ws');
   server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
 
   const probe = net.createServer();
-  await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
-  const forwardingPort = probe.address().port;
+  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const forwardingPort = tcpPort(probe);
   await new Promise((resolve) => probe.close(resolve));
 
-  const connectPortMock = mock.method(utilities, 'connectPort', async (_udid, targetPort) => {
+  const connectPortMock = mock.method(utilities, 'connectPort', async (_udid: string, targetPort: number) => {
     const sock = net.connect(Number(targetPort), '127.0.0.1');
-    await new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       sock.once('connect', resolve);
       sock.once('error', reject);
     });

@@ -5,7 +5,9 @@ import {errors} from 'appium/driver.js';
 import {Server} from 'rpc-websockets';
 
 import {execute, TEXT_INPUT_ACTIONS} from '../build/lib/commands/execute.js';
+import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
 import {connectSocket, executeElementCommand} from '../build/lib/sessions/observatory.js';
+import {tcpPort} from './server.js';
 
 const EXPECTED_TEXT_INPUT_ACTIONS = [
   'none',
@@ -25,16 +27,16 @@ const EXPECTED_TEXT_INPUT_ACTIONS = [
 
 const noopLog = {info() {}, debug() {}, warn() {}, error() {}, errorWithException() {}};
 
-let server;
-let url;
-let receivedCommands = [];
-let nextResponse;
-const sockets = [];
+let server: Server;
+let url: string;
+let receivedCommands: unknown[] = [];
+let nextResponse: {isError: boolean; response: string} | undefined;
+const sockets: IsolateSocket[] = [];
 
 before(async () => {
   server = new Server({host: '127.0.0.1', port: 0});
-  await new Promise((resolve) => server.on('listening', resolve));
-  url = `ws://127.0.0.1:${server.wss.address().port}/ws`;
+  await new Promise<void>((resolve) => server.on('listening', resolve));
+  url = `ws://127.0.0.1:${tcpPort(server.wss)}/ws`;
 
   server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
   server.register(
@@ -71,8 +73,10 @@ async function createConnectedDriver() {
   const driver = {
     log: noopLog,
     executeElementCommand,
+    socket: null as IsolateSocket | null,
   };
   driver.socket = await connectSocket.call(driver, url, {isolateId: 'isolates/1'});
+  assert.ok(driver.socket);
   sockets.push(driver.socket);
   return driver;
 }
@@ -115,7 +119,7 @@ it('supports whitespace around the flutter: command prefix', {timeout: 5000}, as
 });
 
 it('rejects missing or invalid actions without sending a Dart VM command', async () => {
-  const circular = {};
+  const circular: {self?: unknown} = {};
   circular.self = circular;
 
   let socketCalled = false;

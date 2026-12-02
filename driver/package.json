@@ -38,7 +38,7 @@
     "prepublishOnly": "cp ../README.md ../LICENSE ./",
     "release": "semantic-release",
     "prepare": "npm run clean && npm run build",
-    "test": "npm run build && node --test test/*.test.mjs",
+    "test": "npm run build && tsc -p test/tsconfig.json && tsx --test test/*.test.*",
     "clean-dependency": "rm -rf node_modules && rm -f package-lock.json"
   },
   "dependencies": {
@@ -61,7 +61,8 @@
     "@semantic-release/commit-analyzer": "^13.0.1",
     "@semantic-release/release-notes-generator": "^14.1.1",
     "semantic-release": "^25.0.9",
-    "ts-node": "^10.9.1"
+    "ts-node": "^10.9.1",
+    "tsx": "^4.23.15"
   },
   "peerDependencies": {
     "appium": "^3.0.0"
