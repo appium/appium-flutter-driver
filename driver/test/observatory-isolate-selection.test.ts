@@ -3,24 +3,26 @@ import {afterEach, beforeEach, it} from 'node:test';
 
 import {Server} from 'rpc-websockets';
 
+import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
 import {connectSocket} from '../build/lib/sessions/observatory.js';
+import {tcpPort} from './server.js';
 
 const noopLog = {info() {}, debug() {}, warn() {}, error() {}, errorWithException() {}};
 
-let server;
-let url;
-let socket;
-let vmRequests;
-let isolateRequests;
-let uiAppearsAfterFirstVm;
+let server: Server;
+let url: string;
+let socket: IsolateSocket | undefined;
+let vmRequests: number;
+let isolateRequests: string[];
+let uiAppearsAfterFirstVm: boolean;
 
 beforeEach(async () => {
   vmRequests = 0;
   isolateRequests = [];
   uiAppearsAfterFirstVm = false;
   server = new Server({host: '127.0.0.1', port: 0});
-  await new Promise((resolve) => server.on('listening', resolve));
-  url = `ws://127.0.0.1:${server.wss.address().port}/ws`;
+  await new Promise<void>((resolve) => server.on('listening', resolve));
+  url = `ws://127.0.0.1:${tcpPort(server.wss)}/ws`;
 
   server.register(
     'getVM',
@@ -48,8 +50,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   if (socket) {
-    socket.reconnect = false;
-    socket.close();
+    socket.dispose();
     socket = undefined;
   }
   for (const client of server.wss.clients) {
@@ -61,7 +62,7 @@ afterEach(async () => {
 it('selects the main isolate that exposes ext.flutter.driver when multiple isolates are named main', async () => {
   socket = await connectSocket.call({log: noopLog}, url, {});
 
-  assert.equal(socket.isolateId, 'isolates/ui');
+  assert.equal(socket?.isolateId, 'isolates/ui');
   assert.equal(vmRequests, 1);
   assert.deepEqual(isolateRequests, ['isolates/background', 'isolates/ui']);
 });
@@ -70,7 +71,7 @@ it('refreshes automatic isolate discovery until the UI isolate appears', async (
   uiAppearsAfterFirstVm = true;
   socket = await connectSocket.call({log: noopLog}, url, {});
 
-  assert.equal(socket.isolateId, 'isolates/ui');
+  assert.equal(socket?.isolateId, 'isolates/ui');
   assert.equal(vmRequests, 2);
   assert.deepEqual(isolateRequests, ['isolates/background', 'isolates/background', 'isolates/ui']);
 });
@@ -78,7 +79,7 @@ it('refreshes automatic isolate discovery until the UI isolate appears', async (
 it('checks only the explicitly configured isolate', async () => {
   socket = await connectSocket.call({log: noopLog}, url, {isolateId: 'isolates/explicit'});
 
-  assert.equal(socket.isolateId, 'isolates/explicit');
+  assert.equal(socket?.isolateId, 'isolates/explicit');
   assert.equal(vmRequests, 0);
   assert.deepEqual(isolateRequests, ['isolates/explicit']);
 });
