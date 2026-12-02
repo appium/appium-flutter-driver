@@ -1,3 +1,9 @@
+## [4.2.1](https://github.com/appium/appium-flutter-driver/compare/v4.2.0...v4.2.1) (2026-12-02)
+
+### Bug Fixes
+
+* update native drivers to the latest Appium 3 releases ([#972](https://github.com/appium/appium-flutter-driver/issues/972)) ([4ca427c](https://github.com/appium/appium-flutter-driver/commit/4ca427c1c10ec3facf76d3293de14053aececc3f))
+
 ## [4.2.0](https://github.com/appium/appium-flutter-driver/compare/v4.1.0...v4.2.0) (2026-11-30)
 
 ### Features
