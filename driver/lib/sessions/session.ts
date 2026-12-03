@@ -1,5 +1,6 @@
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import type {XCUITestDriver} from 'appium-xcuitest-driver';
+import {errors} from 'appium/driver.js';
 import _ from 'lodash';
 
 import type {FlutterDriver} from '../driver.js';
@@ -50,7 +51,7 @@ export const createSession: any = async function (this: FlutterDriver, sessionId
       case 'linux':
       case 'windows': {
         if (caps.browserName?.toLowerCase() !== 'chrome') {
-          throw new Error('Desktop Flutter sessions require browserName "chrome"');
+          throw new errors.SessionNotCreatedError('Desktop Flutter sessions require browserName "chrome"');
         }
         this.desktopChrome = new DesktopChrome(caps.chromedriverPort);
         const browserCaps = await this.desktopChrome.start(caps.headless);
