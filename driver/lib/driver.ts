@@ -201,11 +201,17 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   }
 
   public async back() {
+    if (this.desktopChrome) {
+      return this.desktopChrome.back();
+    }
     // @ts-expect-error this exist in xcuitestdriver or uia2 driver
     return await this.proxydriver?.back();
   }
 
   public async getOrientation(): Promise<string | null> {
+    if (this.desktopChrome) {
+      return this.desktopChrome.getOrientation();
+    }
     if (!this.proxydriver) {
       return null;
     }
@@ -254,6 +260,16 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   }
 
   public async executeCommand(cmd: string, ...args: [string, [{skipAttachObservatoryUrl: string; any: any}]]) {
+    if (this.desktopChrome) {
+      const deviceCommands = ['setOrientation', 'installApp', 'activateApp', 'terminateApp'];
+      if (
+        deviceCommands.includes(cmd) ||
+        (['execute', 'executeAsync'].includes(cmd) && /^\s*mobile\s*:/.test(args[0]))
+      ) {
+        throw new errors.UnsupportedOperationError(`${cmd} requires a native device session`);
+      }
+      return super.executeCommand(cmd, ...args);
+    }
     if (new RegExp(/^[\s]*mobile:[\s]*(activateApp|launchApp)$/).test(args[0])) {
       const {skipAttachObservatoryUrl = false} = args[1]?.[0] ?? {};
       const isActivateApp = /^[\s]*mobile:[\s]*activateApp$/.test(args[0]);

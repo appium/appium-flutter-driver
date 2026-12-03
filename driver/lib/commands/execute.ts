@@ -4,11 +4,12 @@ import B from 'bluebird';
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
 import type {FlutterDriver} from '../driver.js';
 import {reconnectAfterAppLaunch} from '../sessions/app-launch.js';
+import {sendFlutterCommand} from '../sessions/observatory.js';
 import {reConnectFlutterDriver} from '../sessions/session.js';
 import {launchApp} from './../ios/app.js';
 import {assertVisible, assertNotVisible, assertTappable, type FinderInput} from './assertions.js';
 import {longTap, scroll, scrollIntoView, scrollUntilVisible, scrollUntilTapable} from './execute/scroll.js';
-import {FLUTTER_WAIT_COMMANDS, waitFor, waitForAbsent, waitForTappable} from './execute/wait.js';
+import {waitFor, waitForAbsent, waitForTappable} from './execute/wait.js';
 
 const flutterCommandRegex = /^[\s]*flutter[\s]*:(.+)/;
 
@@ -61,7 +62,7 @@ interface OffsetOptions {
 }
 
 // Extract command handlers into a separate object for better organization
-const commandHandlers: CommandMap = {
+const mobileCommandHandlers: CommandMap = {
   launchApp: async (driver, appId: string, opts = {}) => {
     const {arguments: args = [], environment: env = {}} = opts;
     await reconnectAfterAppLaunch.bind(driver)(async () => {
@@ -71,26 +72,7 @@ const commandHandlers: CommandMap = {
   connectObservatoryWsUrl: async (driver) => {
     await reConnectFlutterDriver.bind(driver)(driver.internalCaps);
   },
-  checkHealth: async (driver) => (await driver.executeElementCommand('get_health')).status,
-  // The observatory WS URL the driver discovered + connected to (ws://host:port/[auth-code]/ws), or
-  // null if not connected. Lets an external client attach its own Dart VM Service connection.
-  getVMServiceUrl: async (driver) => driver.connectedVmServiceUrl,
   getVMInfo: async (driver) => await driver.executeGetVMCommand(),
-  getRenderTree: async (driver) => (await driver.executeElementCommand('get_render_tree')).tree,
-  getOffset: async (driver, elementBase64: string, options: OffsetOptions) =>
-    await driver.executeElementCommand('get_offset', elementBase64, options),
-  waitForCondition: async (driver, conditionName: string) =>
-    await driver.executeElementCommand('waitForCondition', '', {
-      conditionName,
-    }),
-  forceGC: async (driver) => {
-    const response = (await driver.socket!.call('_collectAllGarbage', {
-      isolateId: driver.socket!.isolateId,
-    })) as {type: string};
-    if (response.type !== 'Success') {
-      throw new Error(`Could not forceGC, response was ${JSON.stringify(response)}`);
-    }
-  },
   setIsolateId: async (driver, isolateId: string) => {
     driver.socket!.isolateId = isolateId;
     return await driver.socket!.getIsolate(isolateId);
@@ -105,6 +87,42 @@ const commandHandlers: CommandMap = {
       throw new Error(`Could not clear timeline, response was ${JSON.stringify(response)}`);
     }
   },
+};
+
+const commandHandlers: CommandMap = {
+  forceGC: async (driver) => {
+    if (driver.desktopChrome) {
+      await driver.desktopChrome.collectGarbage();
+      return;
+    }
+    const response = (await driver.socket!.call('_collectAllGarbage', {
+      isolateId: driver.socket!.isolateId,
+    })) as {type: string};
+    if (response.type !== 'Success') {
+      throw new Error(`Could not forceGC, response was ${JSON.stringify(response)}`);
+    }
+  },
+  checkHealth: async (driver) => (await driver.executeElementCommand('get_health')).status,
+  // The observatory WS URL the driver discovered + connected to (ws://host:port/[auth-code]/ws), or
+  // null if not connected. Lets an external client attach its own Dart VM Service connection.
+  getVMServiceUrl: async (driver) => driver.connectedVmServiceUrl,
+  getRenderTree: async (driver) => (await driver.executeElementCommand('get_render_tree')).tree,
+  getBottomLeft: async (driver, finder: string) =>
+    driver.executeElementCommand('get_offset', finder, {offsetType: 'bottomLeft'}),
+  getBottomRight: async (driver, finder: string) =>
+    driver.executeElementCommand('get_offset', finder, {offsetType: 'bottomRight'}),
+  getCenter: async (driver, finder: string) =>
+    driver.executeElementCommand('get_offset', finder, {offsetType: 'center'}),
+  getTopLeft: async (driver, finder: string) =>
+    driver.executeElementCommand('get_offset', finder, {offsetType: 'topLeft'}),
+  getTopRight: async (driver, finder: string) =>
+    driver.executeElementCommand('get_offset', finder, {offsetType: 'topRight'}),
+  getOffset: async (driver, elementBase64: string, options: OffsetOptions) =>
+    await driver.executeElementCommand('get_offset', elementBase64, options),
+  waitForCondition: async (driver, conditionName: string) =>
+    await driver.executeElementCommand('waitForCondition', '', {
+      conditionName,
+    }),
   getRenderObjectDiagnostics: async (driver, elementBase64: string, opts: DiagnosticsOptions = {}) => {
     const {subtreeDepth = 0, includeProperties = true} = opts;
     return await driver.executeElementCommand('get_diagnostics_tree', elementBase64, {
@@ -131,11 +149,11 @@ const commandHandlers: CommandMap = {
   scrollUntilTapable: async (driver, finder: string, opts: any) => await scrollUntilTapable(driver, finder, opts),
   scrollIntoView: async (driver, finder: string, opts: any) => await scrollIntoView(driver, finder, opts),
   setTextEntryEmulation: async (driver, enabled: boolean) =>
-    await driver.socket!.executeSocketCommand({
+    await sendFlutterCommand(driver, {
       command: 'set_text_entry_emulation',
       enabled,
     }),
-  enterText: async (driver, text: string) => await driver.socket!.executeSocketCommand({command: 'enter_text', text}),
+  enterText: async (driver, text: string) => await sendFlutterCommand(driver, {command: 'enter_text', text}),
   sendTextInputAction: async (driver, action: TextInputAction) => {
     if (typeof action !== 'string' || !VALID_TEXT_INPUT_ACTIONS.has(action)) {
       let formattedAction: string;
@@ -151,7 +169,7 @@ const commandHandlers: CommandMap = {
     return await driver.executeElementCommand('send_text_input_action', '', {action});
   },
   requestData: async (driver, message: string) =>
-    await driver.socket!.executeSocketCommand({
+    await sendFlutterCommand(driver, {
       command: 'request_data',
       message,
     }),
@@ -162,7 +180,7 @@ const commandHandlers: CommandMap = {
       conditionName: 'FirstFrameRasterizedCondition',
     }),
   setFrameSync: async (driver, enabled: boolean, durationMilliseconds: number) =>
-    await driver.socket!.executeSocketCommand({
+    await sendFlutterCommand(driver, {
       command: 'set_frame_sync',
       enabled,
       timeout: durationMilliseconds,
@@ -172,7 +190,7 @@ const commandHandlers: CommandMap = {
     return await driver.executeElementCommand('tap', finder, {timeout});
   },
   dragAndDropWithCommandExtension: async (driver, params: DragAndDropParams) =>
-    await driver.socket!.executeSocketCommand({
+    await sendFlutterCommand(driver, {
       command: 'dragAndDropWithCommandExtension',
       ...params,
     }),
@@ -181,7 +199,7 @@ const commandHandlers: CommandMap = {
     await assertNotVisible(driver, input, timeout),
   assertTappable: async (driver, input: FinderInput, timeout = 5000) => await assertTappable(driver, input, timeout),
   getTextWithCommandExtension: async (driver, params: {findBy: string}) =>
-    await driver.socket!.executeSocketCommand({
+    await sendFlutterCommand(driver, {
       command: 'getTextWithCommandExtension',
       findBy: params.findBy,
     }),
@@ -193,14 +211,13 @@ export const execute = async function (this: FlutterDriver, rawCommand: string, 
   }
 
   const command = matching[1].trim();
-  if (this.desktopChrome && ![...FLUTTER_WAIT_COMMANDS, 'clickElement'].includes(command)) {
-    throw new errors.UnsupportedOperationError(`Unsupported desktop Chrome command: ${rawCommand}`);
+  if (Object.hasOwn(mobileCommandHandlers, command) && this.desktopChrome) {
+    throw new errors.UnsupportedOperationError(`${rawCommand} requires a mobile app or a Dart VM Service connection`);
   }
-  const handler = commandHandlers[command];
-
-  if (!handler) {
-    throw new Error(`Command not supported: "${rawCommand}"`);
+  const handlers = Object.hasOwn(mobileCommandHandlers, command) ? mobileCommandHandlers : commandHandlers;
+  if (!Object.hasOwn(handlers, command)) {
+    throw new errors.UnsupportedOperationError(`Command not supported: "${rawCommand}"`);
   }
-
+  const handler = handlers[command];
   return await handler(this, ...args);
 };

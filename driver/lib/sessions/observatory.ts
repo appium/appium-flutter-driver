@@ -190,8 +190,12 @@ export async function executeGetVMCommand(this: FlutterDriver) {
 }
 
 /**
- * Executes an element command through the connected Flutter isolate socket.
+ * Send a command through the active Flutter transport, preserving the extension response envelope.
  */
+export function sendFlutterCommand(driver: FlutterDriver, args: {command: string; [key: string]: unknown}) {
+  return driver.desktopChrome ? driver.desktopChrome.execute(args) : driver.socket!.executeSocketCommand(args);
+}
+
 export async function executeElementCommand(
   this: FlutterDriver,
   command: string,
@@ -200,11 +204,8 @@ export async function executeElementCommand(
 ) {
   const elementObject = elementBase64 ? JSON.parse(decode(elementBase64)) : {};
   const serializedCommand = {...elementObject, ...extraArgs, command};
-  if (this.desktopChrome) {
-    return await this.desktopChrome.execute(serializedCommand);
-  }
   this.log.debug(`>>> ${JSON.stringify(serializedCommand)}`);
-  const data = await (this.socket as IsolateSocket).executeSocketCommand(serializedCommand);
+  const data = await sendFlutterCommand(this, serializedCommand);
   this.log.debug(`<<< ${JSON.stringify(data)} | previous command ${command}`);
   if (!data) {
     throw new Error(

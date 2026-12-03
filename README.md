@@ -108,7 +108,21 @@ try {
 }
 ```
 
-The `FLUTTER` context also supports `flutter:waitForTappable` to wait until a widget can receive a tap and `flutter:waitForAbsent` to wait until a finder matches no widgets. Both accept a finder and an optional timeout in milliseconds, just like `flutter:waitFor`. The default command timeout is 10 seconds. If an operation times out while Flutter still has a reply pending, reload the page before retrying. Navigation resets the extension and the application's state.
+Desktop Chrome uses the same Flutter finders, command arguments, and result shapes as the mobile `FLUTTER` context.
+
+| Operation | Desktop Chrome commands |
+| --- | --- |
+| Wait and assert | `waitFor`, `waitForAbsent`, `waitForTappable`, `waitForCondition`, `waitForFirstFrame`, `assertVisible`, `assertNotVisible`, `assertTappable` |
+| Interact with widgets | Element click, text, send keys and clear, `clickElement`, `longTap`, `scroll`, `scrollIntoView`, `scrollUntilVisible`, `scrollUntilTapable` |
+| Edit text | `enterText`, `setTextEntryEmulation`, `sendTextInputAction` |
+| Inspect widgets | `getOffset`, `getCenter`, `getTopLeft`, `getTopRight`, `getBottomLeft`, `getBottomRight`, `getRenderTree`, `getRenderObjectDiagnostics`, `getWidgetDiagnostics`, `getSemanticsId` |
+| Control the session | `checkHealth`, `setFrameSync`, `requestData`, `forceGC`, browser navigation, back, screen orientation lookup and viewport screenshot |
+| App extensions | `dragAndDropWithCommandExtension`, `getTextWithCommandExtension` when registered in the app |
+| Clipboard | Base64-encoded plaintext on secure origins with the corresponding Chrome clipboard permission already granted |
+
+Use a debug build for detailed diagnostics, enable semantics in the app for `getSemanticsId`, and register a data handler for `requestData`. Chrome runs `forceGC` on the page's JavaScript heap through DevTools. The default Flutter command timeout is 10 seconds. If Flutter still has a reply pending after a timeout, reload the page before retrying.
+
+A compiled web app has no Dart VM Service connection. `getVMServiceUrl` returns `null`. `connectObservatoryWsUrl`, `getVMInfo`, `getIsolate`, `setIsolateId`, and `clearTimeline` require the VM Service. Native app launch, installation, activation and termination, physical device rotation, and native contexts require a mobile session.
 
 ### Doctor
 Since driver version 2.4.0 you can automate the validation for the most of the above requirements as well as various optional ones needed by driver extensions by running the `appium driver doctor flutter` server command.

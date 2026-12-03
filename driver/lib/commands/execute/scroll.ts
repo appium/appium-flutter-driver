@@ -83,120 +83,80 @@ const shouldRetry = (startAt: number, waitTimeoutMilliseconds?: number): boolean
   return Date.now() - startAt < _.toInteger(waitTimeoutMilliseconds);
 };
 
-export const scrollUntilVisible = async (
-  self: FlutterDriver,
-  elementBase64: string,
-  opts: {
-    item: string;
-    alignment: number;
-    dxScroll: number;
-    dyScroll: number;
-    durationMilliseconds: number;
-    frequency?: number;
-    waitTimeoutMilliseconds?: number;
-  },
-) => {
-  const {
-    item,
-    alignment = 0.0,
-    dxScroll = 0,
-    dyScroll = 0,
-    durationMilliseconds = 100,
-    frequency,
-    waitTimeoutMilliseconds,
-  } = opts;
+const scrollUntil =
+  (wait: typeof waitFor, command: 'waitFor' | 'waitForTappable') =>
+  async (
+    self: FlutterDriver,
+    elementBase64: string,
+    opts: {
+      item: string;
+      alignment: number;
+      dxScroll: number;
+      dyScroll: number;
+      durationMilliseconds: number;
+      frequency?: number;
+      waitTimeoutMilliseconds?: number;
+    },
+  ) => {
+    const {
+      item,
+      alignment = 0.0,
+      dxScroll = 0,
+      dyScroll = 0,
+      durationMilliseconds = 100,
+      frequency,
+      waitTimeoutMilliseconds,
+    } = opts;
 
-  if (!validateOps(alignment, dxScroll, dyScroll)) {
-    throw new Error(`${opts} is not a valid options`);
-  }
+    if (!validateOps(alignment, dxScroll, dyScroll)) {
+      throw new Error(`${opts} is not a valid options`);
+    }
 
-  // An expectation for checking that an element, known to be present on the widget tree, is visible
-  let isVisible = false;
-  void (async () => {
-    try {
-      await waitFor(self, item, waitTimeoutMilliseconds);
-      isVisible = true;
-    } catch {}
-  })();
-  const startAt = Date.now();
-  while (!isVisible && shouldRetry(startAt, waitTimeoutMilliseconds)) {
-    try {
-      await scroll(self, elementBase64, {
-        dx: dxScroll,
-        dy: dyScroll,
+    if (self.desktopChrome) {
+      const center = await self.executeElementCommand('get_offset', elementBase64, {offsetType: 'center'});
+      await self.desktopChrome.scrollUntil(
+        command,
+        item,
+        center,
+        {dx: dxScroll, dy: dyScroll},
         durationMilliseconds,
         frequency,
-      });
-    } catch {
-      /* go to the next scroll */
+        waitTimeoutMilliseconds,
+      );
+      return scrollIntoView(self, item, {alignment});
     }
-  }
 
-  if (!isVisible) {
-    throw new Error(`Stop scrolling as timeout ${waitTimeoutMilliseconds}`);
-  }
-
-  return scrollIntoView(self, item, {alignment});
-};
-
-export const scrollUntilTapable = async (
-  self: FlutterDriver,
-  elementBase64: string,
-  opts: {
-    item: string;
-    alignment: number;
-    dxScroll: number;
-    dyScroll: number;
-    durationMilliseconds: number;
-    frequency?: number;
-    waitTimeoutMilliseconds?: number;
-  },
-) => {
-  const {
-    item,
-    alignment = 0.0,
-    dxScroll = 0,
-    dyScroll = 0,
-    durationMilliseconds = 100,
-    frequency,
-    waitTimeoutMilliseconds,
-  } = opts;
-
-  if (!validateOps(alignment, dxScroll, dyScroll)) {
-    throw new Error(`${opts} is not a valid options`);
-  }
-
-  // Kick off an (unawaited) waitForTappable that will complete when the item we're
-  // looking for finally scrolls onscreen and can be hit-tested. We add an initial pause to give it
-  // the chance to complete if the item is already onscreen; if not, scroll
-  // repeatedly until we either find the item or time out.
-  let isVisible = false;
-  void (async () => {
-    try {
-      await waitForTappable(self, item, waitTimeoutMilliseconds);
-      isVisible = true;
-    } catch {}
-  })();
-  const startAt = Date.now();
-  while (!isVisible && shouldRetry(startAt, waitTimeoutMilliseconds)) {
-    try {
-      await scroll(self, elementBase64, {
-        dx: dxScroll,
-        dy: dyScroll,
-        durationMilliseconds,
-        frequency,
-      });
-    } catch {
-      /* go to the next scroll */
+    // An expectation for checking that an element, known to be present on the widget tree, is visible
+    let isVisible = false;
+    void (async () => {
+      try {
+        await wait(self, item, waitTimeoutMilliseconds);
+        isVisible = true;
+      } catch {}
+    })();
+    const startAt = Date.now();
+    while (!isVisible && shouldRetry(startAt, waitTimeoutMilliseconds)) {
+      try {
+        await scroll(self, elementBase64, {
+          dx: dxScroll,
+          dy: dyScroll,
+          durationMilliseconds,
+          frequency,
+        });
+      } catch {
+        /* go to the next scroll */
+      }
     }
-  }
 
-  if (!isVisible) {
-    throw new Error(`Stop scrolling as timeout ${waitTimeoutMilliseconds}`);
-  }
+    if (!isVisible) {
+      throw new Error(`Stop scrolling as timeout ${waitTimeoutMilliseconds}`);
+    }
 
-  return scrollIntoView(self, item, {alignment});
-};
+    return scrollIntoView(self, item, {alignment});
+  };
+
+export const scrollUntilVisible = scrollUntil(waitFor, 'waitFor');
+export const scrollUntilTapable = scrollUntil(waitForTappable, 'waitForTappable');
 
 export const scrollIntoView = async (
   self: FlutterDriver,
