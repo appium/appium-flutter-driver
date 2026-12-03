@@ -93,6 +93,7 @@ const driver = await remote({
   capabilities: {
     platformName: 'Mac',
     browserName: 'chrome',
+    'wdio:enforceWebDriverClassic': true,
     'appium:automationName': 'Flutter',
   },
 });
