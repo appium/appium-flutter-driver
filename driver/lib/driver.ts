@@ -10,7 +10,7 @@ import type {
 } from '@appium/types';
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
-import {BaseDriver} from 'appium/driver.js';
+import {BaseDriver, errors} from 'appium/driver.js';
 // @ts-ignore: no 'errors' export module
 import _ from 'lodash';
 
@@ -176,7 +176,9 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
 
   public async setUrl(url: string) {
     if (!this.desktopChrome) {
-      throw new Error('URL navigation requires a desktop Chrome session in the FLUTTER context');
+      throw new errors.UnsupportedOperationError(
+        'URL navigation requires a desktop Chrome session in the FLUTTER context',
+      );
     }
     await this.desktopChrome.navigate(url);
   }
