@@ -59,9 +59,52 @@ export async function connectAndroidSession(
   caps: Record<string, any>,
   clearLog: boolean = false,
 ): Promise<IsolateSocket> {
-  const observatoryWsUri = await getObservatoryWsUri.bind(this)(androiddriver, caps, clearLog);
-  this.connectedVmServiceUrl = observatoryWsUri;
-  return await connectSocket.bind(this)(observatoryWsUri, caps);
+  const connect = async () => {
+    const url = await getObservatoryWsUri.call(this, androiddriver, caps);
+    this.connectedVmServiceUrl = url;
+    return await connectSocket.call(this, url, caps);
+  };
+
+  if (clearLog && this._logmon) {
+    const socket = await tryPreviousVmAnnouncement.call(this, androiddriver, caps, this._logmon, connect);
+    if (socket) {
+      return socket;
+    }
+  }
+  return await connect();
+}
+
+async function tryPreviousVmAnnouncement(
+  this: FlutterDriver,
+  androiddriver: AndroidUiautomator2Driver,
+  caps: Record<string, any>,
+  monitor: LogMonitor,
+  connect: () => Promise<IsolateSocket>,
+): Promise<IsolateSocket | null> {
+  // Start listening for a fresh announcement before checking the previous process with ADB.
+  const previous = monitor.lastMatch;
+  monitor.reset();
+  const appPackage = caps.appPackage ?? androiddriver.opts.appPackage;
+  const logcatPid = previous?.message.match(/^\d{2}-\d{2}\s+[\d:.]+\s+(\d+)\s+\d+\s+[VDIWEF]\s/)?.[1];
+  if (!logcatPid || !appPackage || caps.observatoryWsUri) {
+    return null;
+  }
+
+  try {
+    const runningPids = await androiddriver.adb.listAppProcessIds(appPackage);
+    if (!runningPids.includes(Number(logcatPid)) || monitor.lastMatch) {
+      return null;
+    }
+    monitor.restoreLastMatch(previous);
+    return await connect();
+  } catch (e) {
+    this.log.debug(`Could not reuse the previous Android VM service URL: ${e.message}`);
+    // Keep any newer announcement for the caller's next connection attempt.
+    if (monitor.lastMatch === previous) {
+      monitor.clearlastMatch();
+    }
+    return null;
+  }
 }
 
 /**
