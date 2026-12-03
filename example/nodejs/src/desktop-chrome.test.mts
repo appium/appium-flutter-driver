@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {byValueKey} from 'appium-flutter-finder';
+import {byText, byValueKey} from 'appium-flutter-finder';
 import {remote} from 'webdriverio';
 
 test('waits for a Flutter widget, taps it, and reads the updated counter', async () => {
@@ -23,7 +23,10 @@ test('waits for a Flutter widget, taps it, and reads the updated counter', async
     const count = byValueKey('count');
     await driver.execute('flutter:waitFor', button, 30000);
     assert.equal(await driver.getElementText(count), '0');
+    assert.equal(await driver.execute('flutter:waitForTappable', button, 5000), button);
     await driver.elementClick(button);
+    const previousCount = byText('0');
+    assert.equal(await driver.execute('flutter:waitForAbsent', previousCount, 5000), previousCount);
     assert.equal(await driver.getElementText(count), '1');
   } finally {
     await driver.deleteSession();

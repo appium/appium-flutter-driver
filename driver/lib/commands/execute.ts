@@ -8,7 +8,7 @@ import {reConnectFlutterDriver} from '../sessions/session.js';
 import {launchApp} from './../ios/app.js';
 import {assertVisible, assertNotVisible, assertTappable, type FinderInput} from './assertions.js';
 import {longTap, scroll, scrollIntoView, scrollUntilVisible, scrollUntilTapable} from './execute/scroll.js';
-import {waitFor, waitForAbsent, waitForTappable} from './execute/wait.js';
+import {FLUTTER_WAIT_COMMANDS, waitFor, waitForAbsent, waitForTappable} from './execute/wait.js';
 
 const flutterCommandRegex = /^[\s]*flutter[\s]*:(.+)/;
 
@@ -193,7 +193,7 @@ export const execute = async function (this: FlutterDriver, rawCommand: string, 
   }
 
   const command = matching[1].trim();
-  if (this.desktopChrome && !['waitFor', 'clickElement'].includes(command)) {
+  if (this.desktopChrome && ![...FLUTTER_WAIT_COMMANDS, 'clickElement'].includes(command)) {
     throw new errors.UnsupportedOperationError(`Unsupported desktop Chrome command: ${rawCommand}`);
   }
   const handler = commandHandlers[command];

@@ -108,7 +108,7 @@ try {
 }
 ```
 
-These three operations use the Flutter web driver extension in the `FLUTTER` context. The default command timeout is 10 seconds. If an operation times out while Flutter still has a reply pending, reload the page before retrying. Navigation resets the extension and the application's state.
+The `FLUTTER` context also supports `flutter:waitForTappable` to wait until a widget can receive a tap and `flutter:waitForAbsent` to wait until a finder matches no widgets. Both accept a finder and an optional timeout in milliseconds, just like `flutter:waitFor`. The default command timeout is 10 seconds. If an operation times out while Flutter still has a reply pending, reload the page before retrying. Navigation resets the extension and the application's state.
 
 ### Doctor
 Since driver version 2.4.0 you can automate the validation for the most of the above requirements as well as various optional ones needed by driver extensions by running the `appium driver doctor flutter` server command.

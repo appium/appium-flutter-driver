@@ -3,6 +3,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
 
+import {FLUTTER_WAIT_COMMANDS} from '../commands/execute/wait.js';
+
 const DEFAULT_TIMEOUT_MS = 10000;
 
 // Flutter publishes all replies to one slot. If a command times out, only start
@@ -48,7 +50,7 @@ export class DesktopChrome {
   }
 
   async execute(command: Record<string, any>) {
-    if (!['waitFor', 'tap', 'get_text'].includes(command.command)) {
+    if (![...FLUTTER_WAIT_COMMANDS, 'tap', 'get_text'].includes(command.command)) {
       throw new errors.UnsupportedOperationError(`Unsupported desktop Chrome command: ${command.command}`);
     }
     const timeout = command.timeout ?? DEFAULT_TIMEOUT_MS;

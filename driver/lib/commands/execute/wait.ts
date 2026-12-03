@@ -1,7 +1,9 @@
 import type {FlutterDriver} from '../../driver.js';
 
+export const FLUTTER_WAIT_COMMANDS = ['waitFor', 'waitForAbsent', 'waitForTappable'] as const;
+
 const waitForConstructor =
-  (command: `waitForAbsent` | `waitFor` | `waitForTappable`) =>
+  (command: (typeof FLUTTER_WAIT_COMMANDS)[number]) =>
   async (self: FlutterDriver, elementBase64: string, durationMilliseconds?: number): Promise<string> => {
     let args = {};
 
