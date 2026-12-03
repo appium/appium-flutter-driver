@@ -1,3 +1,9 @@
+## [4.3.0](https://github.com/appium/appium-flutter-driver/compare/v4.2.2...v4.3.0) (2026-12-03)
+
+### Features
+
+* support Flutter widget commands in desktop Chrome ([#973](https://github.com/appium/appium-flutter-driver/issues/973)) ([275d232](https://github.com/appium/appium-flutter-driver/commit/275d232fe5b8ed5c2056ac0073344cbefdb6ddcb))
+
 ## [4.2.2](https://github.com/appium/appium-flutter-driver/compare/v4.2.1...v4.2.2) (2026-12-03)
 
 ### Bug Fixes
