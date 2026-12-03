@@ -1,3 +1,9 @@
+## [4.2.2](https://github.com/appium/appium-flutter-driver/compare/v4.2.1...v4.2.2) (2026-12-03)
+
+### Bug Fixes
+
+* **android:** reconnect to a running Flutter VM without a new log line ([#970](https://github.com/appium/appium-flutter-driver/issues/970)) ([5b4a1ec](https://github.com/appium/appium-flutter-driver/commit/5b4a1ecde9978ccbf596bbfae64bbd371fcdcf18))
+
 ## [4.2.1](https://github.com/appium/appium-flutter-driver/compare/v4.2.0...v4.2.1) (2026-12-02)
 
 ### Bug Fixes
