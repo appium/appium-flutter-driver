@@ -1,0 +1,63 @@
+name: Desktop Chrome integration test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &test_paths
+      - 'driver/**'
+      - 'example/flutter_web_counter/**'
+      - 'example/nodejs/package.json'
+      - 'example/nodejs/src/desktop-chrome.test.mts'
+      - '.github/workflows/desktop-chrome.yml'
+  pull_request:
+    branches: [main]
+    paths: *test_paths
+
+permissions:
+  contents: read
+
+jobs:
+  desktop_chrome_test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.6'
+          cache: true
+      - name: Build Flutter web counter
+        run: flutter build web --no-web-resources-cdn
+        working-directory: example/flutter_web_counter
+      - name: Install driver from checkout
+        run: |
+          npm install -g appium@3
+          npm install --prefix driver
+          appium driver install --source=local "$GITHUB_WORKSPACE/driver"
+      - run: npm install
+        working-directory: example/nodejs
+      - name: Run headless Chrome test
+        run: |
+          export CHROMEDRIVER_EXECUTABLE="$(command -v chromedriver)"
+          "$CHROMEDRIVER_EXECUTABLE" --version
+          google-chrome --version
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory example/flutter_web_counter/build/web > fixture.log 2>&1 &
+          fixture_pid=$!
+          appium --address 127.0.0.1 > appium.log 2>&1 &
+          appium_pid=$!
+          trap 'kill "$fixture_pid" "$appium_pid" || true' EXIT
+          for url in http://127.0.0.1:8080 http://127.0.0.1:4723/status; do
+            curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 "$url" --output /dev/null
+          done
+          node --test example/nodejs/src/desktop-chrome.test.mts
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: desktop-chrome-logs
+          path: |
+            appium.log
+            fixture.log
