@@ -1,10 +1,12 @@
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import type {XCUITestDriver} from 'appium-xcuitest-driver';
+import {errors} from 'appium/driver.js';
 import _ from 'lodash';
 
 import type {FlutterDriver} from '../driver.js';
 import {PLATFORM} from '../platform.js';
 import {startAndroidSession, connectAndroidSession} from './android.js';
+import {DesktopChrome} from './desktop-chrome.js';
 import {startIOSSession, connectIOSSession} from './ios.js';
 
 export const reConnectFlutterDriver = async function (
@@ -45,6 +47,16 @@ export const createSession: any = async function (this: FlutterDriver, sessionId
   try {
     // setup proxies - if platformName is not empty, make it less case sensitive
     switch (_.toLower(caps.platformName)) {
+      case 'mac':
+      case 'linux':
+      case 'windows': {
+        if (caps.browserName?.toLowerCase() !== 'chrome') {
+          throw new errors.SessionNotCreatedError('Desktop Flutter sessions require browserName "chrome"');
+        }
+        this.desktopChrome = new DesktopChrome(caps.chromedriverPort);
+        const browserCaps = await this.desktopChrome.start(caps.headless);
+        return [sessionId, {...this.opts, browserVersion: browserCaps.browserVersion}];
+      }
       case PLATFORM.IOS:
         [this.proxydriver, this.socket] = await startIOSSession.bind(this)(caps, ...args);
         (this.proxydriver as XCUITestDriver).relaxedSecurityEnabled = this.relaxedSecurityEnabled;

@@ -10,7 +10,7 @@ import type {
 } from '@appium/types';
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
-import {BaseDriver} from 'appium/driver.js';
+import {BaseDriver, errors} from 'appium/driver.js';
 // @ts-ignore: no 'errors' export module
 import _ from 'lodash';
 
@@ -31,6 +31,7 @@ import {desiredCapConstraints} from './desired-caps.js';
 import {log as logger} from './logger.js';
 import {PLATFORM} from './platform.js';
 import {reconnectAfterAppLaunch} from './sessions/app-launch.js';
+import {DesktopChrome} from './sessions/desktop-chrome.js';
 import type {IsolateSocket} from './sessions/isolate_socket.js';
 import type {LogMonitor} from './sessions/log-monitor.js';
 import {executeElementCommand, executeGetVMCommand, executeGetIsolateCommand} from './sessions/observatory.js';
@@ -56,6 +57,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   public socket: IsolateSocket | null;
   public locatorStrategies = [`key`, `css selector`];
   public proxydriver: XCUITestDriver | AndroidUiautomator2Driver | null;
+  public desktopChrome?: DesktopChrome;
   public device: any;
 
   public portForwardLocalPort: string | null;
@@ -164,7 +166,21 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
       this.proxydriver = null;
     }
 
-    await super.deleteSession();
+    try {
+      await this.desktopChrome?.stop();
+    } finally {
+      this.desktopChrome = undefined;
+      await super.deleteSession();
+    }
+  }
+
+  public async setUrl(url: string) {
+    if (!this.desktopChrome) {
+      throw new errors.UnsupportedOperationError(
+        'URL navigation requires a desktop Chrome session in the FLUTTER context',
+      );
+    }
+    await this.desktopChrome.navigate(url);
   }
 
   public async installApp(appPath: string, opts = {}) {

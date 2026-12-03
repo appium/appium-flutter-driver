@@ -1,3 +1,5 @@
+import {errors} from 'appium/driver.js';
+
 import type {FlutterDriver} from '../driver.js';
 import {log} from '../logger.js';
 
@@ -9,6 +11,9 @@ export const getCurrentContext = async function (this: FlutterDriver): Promise<s
 };
 
 export const setContext = async function (this: FlutterDriver, context: string) {
+  if (this.desktopChrome && context !== FLUTTER_CONTEXT_NAME) {
+    throw new errors.UnsupportedOperationError('Desktop Chrome sessions only support the FLUTTER context');
+  }
   if ([FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME].includes(context)) {
     this.proxyWebViewActive = false;
     // Set 'native context' when flutter driver sets the context to FLUTTER_CONTEXT_NAME

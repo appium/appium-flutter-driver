@@ -199,7 +199,10 @@ export async function executeElementCommand(
   extraArgs = {},
 ) {
   const elementObject = elementBase64 ? JSON.parse(decode(elementBase64)) : {};
-  const serializedCommand = {command, ...elementObject, ...extraArgs};
+  const serializedCommand = {...elementObject, ...extraArgs, command};
+  if (this.desktopChrome) {
+    return await this.desktopChrome.execute(serializedCommand);
+  }
   this.log.debug(`>>> ${JSON.stringify(serializedCommand)}`);
   const data = await (this.socket as IsolateSocket).executeSocketCommand(serializedCommand);
   this.log.debug(`<<< ${JSON.stringify(data)} | previous command ${command}`);

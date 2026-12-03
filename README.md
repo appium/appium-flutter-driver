@@ -78,6 +78,37 @@ This snippet, taken from [example directory](example), is a script written as an
 
 Each client needs [each finder](finder) module to handle [Finders](#Finders). Appium Flutter Driver communicates with the Dart VM directory in the `FLUTTER` context.
 
+### Desktop Chrome (Flutter web)
+
+On the Appium host, install Chrome and set `CHROMEDRIVER_EXECUTABLE` to the absolute path of a matching ChromeDriver before starting Appium. Serve a Flutter web test build that calls `enableFlutterDriverExtension()` before `runApp()`.
+
+The example uses WebdriverIO and two widgets with the value keys `increment` and `count`. Use the host platform name (`Mac`, `Windows`, or `Linux`). Set `appium:headless` to `true` for headless Chrome. For parallel sessions, give each session a distinct `appium:chromedriverPort` (default 9515).
+
+```js
+import { remote } from 'webdriverio';
+import { byValueKey } from 'appium-flutter-finder';
+
+const driver = await remote({
+  port: 4723,
+  capabilities: {
+    platformName: 'Mac',
+    browserName: 'chrome',
+    'appium:automationName': 'Flutter',
+  },
+});
+try {
+  await driver.url('http://localhost:8080');
+  const button = byValueKey('increment');
+  await driver.execute('flutter:waitFor', button, 5000);
+  await driver.elementClick(button);
+  console.log(await driver.getElementText(byValueKey('count')));
+} finally {
+  await driver.deleteSession();
+}
+```
+
+These three operations use the Flutter web driver extension in the `FLUTTER` context. The default command timeout is 10 seconds. If an operation times out while Flutter still has a reply pending, reload the page before retrying. Navigation resets the extension and the application's state.
+
 ### Doctor
 Since driver version 2.4.0 you can automate the validation for the most of the above requirements as well as various optional ones needed by driver extensions by running the `appium driver doctor flutter` server command.
 The check runs for Android for UIAutomator2 driver and iOS for XCUITest driver.

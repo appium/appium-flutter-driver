@@ -10,6 +10,7 @@
       "license": "MIT",
       "dependencies": {
         "appium-android-driver": "^14.0.6",
+        "appium-chromedriver": "^9.2.4",
         "appium-flutter-finder": "^0.3.0",
         "appium-ios-device": "^3.0.0",
         "appium-uiautomator2-driver": "^8.7.3",

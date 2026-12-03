@@ -193,6 +193,9 @@ export const execute = async function (this: FlutterDriver, rawCommand: string, 
   }
 
   const command = matching[1].trim();
+  if (this.desktopChrome && !['waitFor', 'clickElement'].includes(command)) {
+    throw new errors.UnsupportedOperationError(`Unsupported desktop Chrome command: ${rawCommand}`);
+  }
   const handler = commandHandlers[command];
 
   if (!handler) {
