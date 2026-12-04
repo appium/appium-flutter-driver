@@ -1,0 +1,65 @@
+name: Native desktop Flutter integration test
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'driver/**'
+      - 'example/flutter_web_counter/**'
+      - 'example/dart/**'
+      - 'example/nodejs/**'
+      - '.github/workflows/native-desktop.yml'
+permissions:
+  contents: read
+jobs:
+  native-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: macos
+          - os: windows-latest
+            target: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.6'
+          cache: true
+      - name: Build the native counter
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          flutter create --no-pub --platforms="$TARGET" --project-name flutter_web_counter example/native_counter
+          cp example/flutter_web_counter/pubspec.yaml example/native_counter/
+          cp example/flutter_web_counter/lib/main.dart example/native_counter/lib/
+          cp example/flutter_web_counter/integration_main.dart example/native_counter/
+          cd example/native_counter
+          flutter pub get
+          flutter build "$TARGET" --debug --no-pub --target integration_main.dart
+      - name: Install Appium and test dependencies
+        run: |
+          npm install -g appium@3
+          npm install --prefix driver
+          appium driver install --source=local "$GITHUB_WORKSPACE/driver"
+          npm install --prefix example/nodejs
+      - name: Exercise native Flutter widgets via Appium
+        env:
+          TARGET: ${{ matrix.target }}
+          FLUTTER_MACHINE_LOG: flutter-machine.log
+        run: |
+          appium --address 127.0.0.1 > appium.log 2>&1 &
+          server_pid=$!
+          (cd example/native_counter && flutter run -d "$TARGET" --machine --no-pub --target integration_main.dart) > "$FLUTTER_MACHINE_LOG" 2> flutter-errors.log &
+          app_pid=$!
+          trap 'kill "$app_pid" "$server_pid" || true' EXIT
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:4723/status -o /dev/null
+          node --test example/nodejs/src/native-desktop.test.mts

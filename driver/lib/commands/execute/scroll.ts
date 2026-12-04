@@ -136,7 +136,8 @@ export const scrollUntilVisible = async (
     throw new Error(`Stop scrolling as timeout ${waitTimeoutMilliseconds}`);
   }
 
-  return scrollIntoView(self, item, {alignment});
+  const timeout = waitTimeoutMilliseconds ? Math.max(1, waitTimeoutMilliseconds - (Date.now() - startAt)) : undefined;
+  return scrollIntoView(self, item, {alignment, timeout});
 };
 
 export const scrollUntilTapable = async (
@@ -195,7 +196,8 @@ export const scrollUntilTapable = async (
     throw new Error(`Stop scrolling as timeout ${waitTimeoutMilliseconds}`);
   }
 
-  return scrollIntoView(self, item, {alignment});
+  const timeout = waitTimeoutMilliseconds ? Math.max(1, waitTimeoutMilliseconds - (Date.now() - startAt)) : undefined;
+  return scrollIntoView(self, item, {alignment, timeout});
 };
 
 export const scrollIntoView = async (
