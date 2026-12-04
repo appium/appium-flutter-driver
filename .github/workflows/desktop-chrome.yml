@@ -54,13 +54,26 @@ jobs:
           appium driver install --source=local "$GITHUB_WORKSPACE/driver"
       - run: npm install
         working-directory: example/nodejs
+      - name: Locate Microsoft Edge WebDriver
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $driver = Get-Command msedgedriver.exe -ErrorAction SilentlyContinue
+          $path = if ($driver) { $driver.Source } else { 'C:\SeleniumWebDrivers\EdgeDriver\msedgedriver.exe' }
+          if (!(Test-Path $path)) {
+            $edge = Get-Item "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+            $version = $edge.VersionInfo.ProductVersion
+            $zip = Join-Path $env:RUNNER_TEMP edgedriver.zip
+            Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile $zip
+            $destination = Join-Path $env:RUNNER_TEMP edgedriver
+            Expand-Archive $zip $destination
+            $path = Join-Path $destination msedgedriver.exe
+          }
+          & $path --version
+          "MSEDGEDRIVER_EXECUTABLE=$path" >> $env:GITHUB_ENV
       - name: Run headless browser test
         run: |
-          if [[ "$RUNNER_OS" == "Windows" ]]; then
-            edge_driver="$(cygpath -u "$EDGEWEBDRIVER")/msedgedriver.exe"
-            "$edge_driver" --version
-            export MSEDGEDRIVER_EXECUTABLE="$(cygpath -w "$edge_driver")"
-          else
+          if [[ "$RUNNER_OS" != "Windows" ]]; then
             export CHROMEDRIVER_EXECUTABLE="$(command -v chromedriver)"
             "$CHROMEDRIVER_EXECUTABLE" --version
             google-chrome --version
