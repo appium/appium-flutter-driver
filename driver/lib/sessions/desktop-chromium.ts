@@ -20,20 +20,32 @@ const START_COMMAND = `
   return true;
 `;
 
-export class DesktopChrome {
+export class DesktopChromium {
   private readonly driver: Chromedriver;
 
-  constructor(port?: number) {
+  constructor(
+    port?: number,
+    private readonly browserName: 'chrome' | 'MicrosoftEdge' = 'chrome',
+  ) {
+    const executable =
+      browserName === 'MicrosoftEdge' ? process.env.MSEDGEDRIVER_EXECUTABLE : process.env.CHROMEDRIVER_EXECUTABLE;
+    if (browserName === 'MicrosoftEdge' && !executable) {
+      throw new errors.SessionNotCreatedError(
+        'Set MSEDGEDRIVER_EXECUTABLE to a matching Microsoft Edge WebDriver executable',
+      );
+    }
     this.driver = new Chromedriver({
       port: port?.toString(),
-      executable: process.env.CHROMEDRIVER_EXECUTABLE,
+      executable,
     });
   }
 
   start(headless = false): Promise<Record<string, unknown>> {
     return this.driver.start({
-      browserName: 'chrome',
-      'goog:chromeOptions': {args: headless ? ['--headless=new'] : []},
+      browserName: this.browserName,
+      [this.browserName === 'MicrosoftEdge' ? 'ms:edgeOptions' : 'goog:chromeOptions']: {
+        args: headless ? ['--headless=new'] : [],
+      },
     });
   }
 
@@ -55,14 +67,15 @@ export class DesktopChrome {
   }
 
   collectGarbage() {
-    return this.driver.sendCommand('/goog/cdp/execute', 'POST', {cmd: 'HeapProfiler.collectGarbage', params: {}});
+    const vendor = this.browserName === 'MicrosoftEdge' ? 'ms' : 'goog';
+    return this.driver.sendCommand(`/${vendor}/cdp/execute`, 'POST', {cmd: 'HeapProfiler.collectGarbage', params: {}});
   }
 
   // Respect the active page's clipboard permission, including headless sessions
   // where a permission prompt could otherwise block the command indefinitely.
   async clipboard(contentType = 'plaintext', content?: string) {
     if (contentType !== 'plaintext') {
-      throw new errors.UnsupportedOperationError('Desktop Chrome clipboard supports plaintext only');
+      throw new errors.UnsupportedOperationError('Desktop browser clipboard supports plaintext only');
     }
     const permission = content === undefined ? 'clipboard-read' : 'clipboard-write';
     const granted = await this.runScript(
@@ -70,7 +83,7 @@ export class DesktopChrome {
       [permission],
     );
     if (!granted) {
-      throw new errors.UnsupportedOperationError(`The active Chrome page requires the ${permission} permission`);
+      throw new errors.UnsupportedOperationError(`The active browser page requires the ${permission} permission`);
     }
     if (content !== undefined) {
       await this.runScript('return navigator.clipboard.writeText(arguments[0])', [
@@ -106,7 +119,7 @@ export class DesktopChrome {
     }
     const viewport = await this.runScript('return [window.innerWidth, window.innerHeight]');
     if (!Array.isArray(viewport)) {
-      throw new Error('Chrome did not return the viewport dimensions');
+      throw new Error('The browser did not return the viewport dimensions');
     }
     const x = Math.round(center.dx);
     const y = Math.round(center.dy);

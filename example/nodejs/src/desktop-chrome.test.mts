@@ -4,15 +4,18 @@ import {test} from 'node:test';
 import {byText, byType, byValueKey} from 'appium-flutter-finder';
 import {remote} from 'webdriverio';
 
-test('desktop Chrome Flutter commands', async (t) => {
+const platformName = {win32: 'Windows', darwin: 'Mac', linux: 'Linux'}[process.platform];
+const browserName = process.env.FLUTTER_TEST_BROWSER ?? 'chrome';
+
+test(`desktop ${browserName} Flutter commands`, async (t) => {
   const driver = await remote({
     hostname: '127.0.0.1',
     port: 4723,
     logLevel: 'error',
     connectionRetryCount: 0,
     capabilities: {
-      platformName: process.platform === 'darwin' ? 'Mac' : 'Linux',
-      browserName: 'chrome',
+      platformName,
+      browserName,
       'wdio:enforceWebDriverClassic': true,
       'appium:automationName': 'Flutter',
       'appium:headless': true,

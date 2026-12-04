@@ -112,9 +112,9 @@ const scrollUntil =
       throw new Error(`${opts} is not a valid options`);
     }
 
-    if (self.desktopChrome) {
+    if (self.desktopChromium) {
       const center = await self.executeElementCommand('get_offset', elementBase64, {offsetType: 'center'});
-      await self.desktopChrome.scrollUntil(
+      await self.desktopChromium.scrollUntil(
         command,
         item,
         center,

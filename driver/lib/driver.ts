@@ -31,7 +31,7 @@ import {desiredCapConstraints} from './desired-caps.js';
 import {log as logger} from './logger.js';
 import {PLATFORM} from './platform.js';
 import {reconnectAfterAppLaunch} from './sessions/app-launch.js';
-import {DesktopChrome} from './sessions/desktop-chrome.js';
+import {DesktopChromium} from './sessions/desktop-chromium.js';
 import type {IsolateSocket} from './sessions/isolate_socket.js';
 import type {LogMonitor} from './sessions/log-monitor.js';
 import {executeElementCommand, executeGetVMCommand, executeGetIsolateCommand} from './sessions/observatory.js';
@@ -57,7 +57,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   public socket: IsolateSocket | null;
   public locatorStrategies = [`key`, `css selector`];
   public proxydriver: XCUITestDriver | AndroidUiautomator2Driver | null;
-  public desktopChrome?: DesktopChrome;
+  public desktopChromium?: DesktopChromium;
   public device: any;
 
   public portForwardLocalPort: string | null;
@@ -167,20 +167,20 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     }
 
     try {
-      await this.desktopChrome?.stop();
+      await this.desktopChromium?.stop();
     } finally {
-      this.desktopChrome = undefined;
+      this.desktopChromium = undefined;
       await super.deleteSession();
     }
   }
 
   public async setUrl(url: string) {
-    if (!this.desktopChrome) {
+    if (!this.desktopChromium) {
       throw new errors.UnsupportedOperationError(
-        'URL navigation requires a desktop Chrome session in the FLUTTER context',
+        'URL navigation requires a desktop browser session in the FLUTTER context',
       );
     }
-    await this.desktopChrome.navigate(url);
+    await this.desktopChromium.navigate(url);
   }
 
   public async installApp(appPath: string, opts = {}) {
@@ -201,16 +201,16 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   }
 
   public async back() {
-    if (this.desktopChrome) {
-      return this.desktopChrome.back();
+    if (this.desktopChromium) {
+      return this.desktopChromium.back();
     }
     // @ts-expect-error this exist in xcuitestdriver or uia2 driver
     return await this.proxydriver?.back();
   }
 
   public async getOrientation(): Promise<string | null> {
-    if (this.desktopChrome) {
-      return this.desktopChrome.getOrientation();
+    if (this.desktopChromium) {
+      return this.desktopChromium.getOrientation();
     }
     if (!this.proxydriver) {
       return null;
@@ -260,7 +260,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   }
 
   public async executeCommand(cmd: string, ...args: [string, [{skipAttachObservatoryUrl: string; any: any}]]) {
-    if (this.desktopChrome) {
+    if (this.desktopChromium) {
       const deviceCommands = ['setOrientation', 'installApp', 'activateApp', 'terminateApp'];
       if (
         deviceCommands.includes(cmd) ||
