@@ -4,7 +4,7 @@ import {compileFunction} from 'node:vm';
 
 import {Chromedriver} from 'appium-chromedriver';
 
-import {DesktopChrome} from '../build/lib/sessions/desktop-chrome.js';
+import {DesktopChromium} from '../build/lib/sessions/desktop-chromium.js';
 
 it('keeps a late Flutter web reply separate from the next command', async (t) => {
   const received: Record<string, string>[] = [];
@@ -22,7 +22,7 @@ it('keeps a late Flutter web reply separate from the next command', async (t) =>
     compileFunction(script, [], {contextExtensions: [{window: page}]})(...args),
   );
 
-  const browser = new DesktopChrome();
+  const browser = new DesktopChromium();
   const finder = {finderType: 'ByText', text: 'a "quoted" label'};
   await assert.rejects(browser.execute({command: 'waitFor', ...finder, timeout: 0}), /timed out/);
   await assert.rejects(browser.execute({command: 'tap', ...finder}), /previous Flutter command is pending/);
@@ -58,7 +58,7 @@ it('uses the active origin clipboard permission and preserves base64 plaintext',
   t.mock.method(Chromedriver.prototype, 'sendCommand', async (_url, _method, {script, args}) =>
     compileFunction(script, [], {contextExtensions: [{navigator}]})(...args),
   );
-  const chrome = new DesktopChrome();
+  const chrome = new DesktopChromium();
   const encoded = Buffer.from('改行\n"quoted"').toString('base64');
   await chrome.clipboard('plaintext', encoded);
   assert.equal(await chrome.clipboard('plaintext'), encoded);

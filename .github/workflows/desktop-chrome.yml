@@ -1,4 +1,4 @@
-name: Desktop Chrome integration test
+name: Desktop browser integration test
 
 on:
   workflow_dispatch:
@@ -12,7 +12,6 @@ on:
       - 'example/nodejs/src/desktop-chrome.test.mts'
       - '.github/workflows/desktop-chrome.yml'
   pull_request:
-    branches: [main]
     paths: *test_paths
 
 permissions:
@@ -20,7 +19,21 @@ permissions:
 
 jobs:
   desktop_chrome_test:
-    runs-on: ubuntu-latest
+    name: desktop_${{ matrix.browser }}_test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            browser: chrome
+          - os: windows-latest
+            browser: MicrosoftEdge
+    runs-on: ${{ matrix.os }}
+    env:
+      FLUTTER_TEST_BROWSER: ${{ matrix.browser }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -41,12 +54,18 @@ jobs:
           appium driver install --source=local "$GITHUB_WORKSPACE/driver"
       - run: npm install
         working-directory: example/nodejs
-      - name: Run headless Chrome test
+      - name: Run headless browser test
         run: |
-          export CHROMEDRIVER_EXECUTABLE="$(command -v chromedriver)"
-          "$CHROMEDRIVER_EXECUTABLE" --version
-          google-chrome --version
-          python3 -m http.server 8080 --bind 127.0.0.1 --directory example/flutter_web_counter/build/web > fixture.log 2>&1 &
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            edge_driver="$(cygpath -u "$EDGEWEBDRIVER")/msedgedriver.exe"
+            "$edge_driver" --version
+            export MSEDGEDRIVER_EXECUTABLE="$(cygpath -w "$edge_driver")"
+          else
+            export CHROMEDRIVER_EXECUTABLE="$(command -v chromedriver)"
+            "$CHROMEDRIVER_EXECUTABLE" --version
+            google-chrome --version
+          fi
+          python -m http.server 8080 --bind 127.0.0.1 --directory example/flutter_web_counter/build/web > fixture.log 2>&1 &
           fixture_pid=$!
           appium --address 127.0.0.1 > appium.log 2>&1 &
           appium_pid=$!
@@ -58,7 +77,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: failure()
         with:
-          name: desktop-chrome-logs
+          name: desktop-${{ matrix.browser }}-logs
           path: |
             appium.log
             fixture.log

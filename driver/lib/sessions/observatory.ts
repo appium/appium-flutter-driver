@@ -193,7 +193,7 @@ export async function executeGetVMCommand(this: FlutterDriver) {
  * Send a command through the active Flutter transport, preserving the extension response envelope.
  */
 export function sendFlutterCommand(driver: FlutterDriver, args: {command: string; [key: string]: unknown}) {
-  return driver.desktopChrome ? driver.desktopChrome.execute(args) : driver.socket!.executeSocketCommand(args);
+  return driver.desktopChromium ? driver.desktopChromium.execute(args) : driver.socket!.executeSocketCommand(args);
 }
 
 export async function executeElementCommand(

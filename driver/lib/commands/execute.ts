@@ -91,8 +91,8 @@ const mobileCommandHandlers: CommandMap = {
 
 const commandHandlers: CommandMap = {
   forceGC: async (driver) => {
-    if (driver.desktopChrome) {
-      await driver.desktopChrome.collectGarbage();
+    if (driver.desktopChromium) {
+      await driver.desktopChromium.collectGarbage();
       return;
     }
     const response = (await driver.socket!.call('_collectAllGarbage', {
@@ -211,7 +211,7 @@ export const execute = async function (this: FlutterDriver, rawCommand: string, 
   }
 
   const command = matching[1].trim();
-  if (Object.hasOwn(mobileCommandHandlers, command) && this.desktopChrome) {
+  if (Object.hasOwn(mobileCommandHandlers, command) && this.desktopChromium) {
     throw new errors.UnsupportedOperationError(`${rawCommand} requires a mobile app or a Dart VM Service connection`);
   }
   const handlers = Object.hasOwn(mobileCommandHandlers, command) ? mobileCommandHandlers : commandHandlers;
