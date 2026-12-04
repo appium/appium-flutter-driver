@@ -77,6 +77,16 @@ const commandHandlers: CommandMap = {
   getVMServiceUrl: async (driver) => driver.connectedVmServiceUrl,
   getVMInfo: async (driver) => await driver.executeGetVMCommand(),
   getRenderTree: async (driver) => (await driver.executeElementCommand('get_render_tree')).tree,
+  getBottomLeft: async (driver, finder: string) =>
+    driver.executeElementCommand('get_offset', finder, {offsetType: 'bottomLeft'}),
+  getBottomRight: async (driver, finder: string) =>
+    driver.executeElementCommand('get_offset', finder, {offsetType: 'bottomRight'}),
+  getCenter: async (driver, finder: string) =>
+    driver.executeElementCommand('get_offset', finder, {offsetType: 'center'}),
+  getTopLeft: async (driver, finder: string) =>
+    driver.executeElementCommand('get_offset', finder, {offsetType: 'topLeft'}),
+  getTopRight: async (driver, finder: string) =>
+    driver.executeElementCommand('get_offset', finder, {offsetType: 'topRight'}),
   getOffset: async (driver, elementBase64: string, options: OffsetOptions) =>
     await driver.executeElementCommand('get_offset', elementBase64, options),
   waitForCondition: async (driver, conditionName: string) =>
@@ -84,6 +94,13 @@ const commandHandlers: CommandMap = {
       conditionName,
     }),
   forceGC: async (driver) => {
+    if (driver.nativeDesktop) {
+      const result = await driver.socket!.call('getAllocationProfile', {isolateId: driver.socket!.isolateId, gc: true});
+      if (result?.type !== 'AllocationProfile') {
+        throw new Error('The Dart VM did not return an allocation profile after garbage collection');
+      }
+      return;
+    }
     const response = (await driver.socket!.call('_collectAllGarbage', {
       isolateId: driver.socket!.isolateId,
     })) as {type: string};
@@ -98,6 +115,13 @@ const commandHandlers: CommandMap = {
   getIsolate: async (driver, isolateId?: string) =>
     await driver.executeGetIsolateCommand(isolateId || driver.socket!.isolateId!),
   clearTimeline: async (driver) => {
+    if (driver.nativeDesktop) {
+      const result = await driver.socket!.call('clearVMTimeline');
+      if (result?.type !== 'Success') {
+        throw new Error('The Dart VM did not clear the timeline');
+      }
+      return;
+    }
     const call1 = driver.socket!.call('_clearVMTimeline');
     const call2 = driver.socket!.call('clearVMTimeline');
     const response = await B.any([call1, call2]);

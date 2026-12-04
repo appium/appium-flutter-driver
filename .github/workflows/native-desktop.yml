@@ -5,6 +5,7 @@ on:
     paths:
       - 'driver/**'
       - 'example/flutter_web_counter/**'
+      - 'example/dart/**'
       - 'example/nodejs/**'
       - '.github/workflows/native-desktop.yml'
 permissions:
@@ -37,12 +38,13 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          flutter create --no-pub --platforms="$TARGET" --project-name flutter_web_counter native_counter
-          cp example/flutter_web_counter/pubspec.yaml native_counter/
-          cp example/flutter_web_counter/lib/main.dart native_counter/lib/
-          cd native_counter
+          flutter create --no-pub --platforms="$TARGET" --project-name flutter_web_counter example/native_counter
+          cp example/flutter_web_counter/pubspec.yaml example/native_counter/
+          cp example/flutter_web_counter/lib/main.dart example/native_counter/lib/
+          cp example/flutter_web_counter/integration_main.dart example/native_counter/
+          cd example/native_counter
           flutter pub get
-          flutter build "$TARGET" --debug --no-pub
+          flutter build "$TARGET" --debug --no-pub --target integration_main.dart
       - name: Install Appium and test dependencies
         run: |
           npm install -g appium@3
@@ -56,7 +58,7 @@ jobs:
         run: |
           appium --address 127.0.0.1 > appium.log 2>&1 &
           server_pid=$!
-          (cd native_counter && flutter run -d "$TARGET" --machine --no-pub) > "$FLUTTER_MACHINE_LOG" 2> flutter-errors.log &
+          (cd example/native_counter && flutter run -d "$TARGET" --machine --no-pub --target integration_main.dart) > "$FLUTTER_MACHINE_LOG" 2> flutter-errors.log &
           app_pid=$!
           trap 'kill "$app_pid" "$server_pid" || true' EXIT
           curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:4723/status -o /dev/null

@@ -260,6 +260,26 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   }
 
   public async executeCommand(cmd: string, ...args: [string, [{skipAttachObservatoryUrl: string; any: any}]]) {
+    if (this.nativeDesktop) {
+      const needsPlatformDriver = [
+        'activateApp',
+        'terminateApp',
+        'installApp',
+        'back',
+        'getOrientation',
+        'setOrientation',
+        'getClipboard',
+        'setClipboard',
+      ];
+      if (
+        needsPlatformDriver.includes(cmd) ||
+        (['execute', 'executeAsync'].includes(cmd) && /^\s*(mobile\s*:|flutter\s*:\s*launchApp\s*$)/.test(args[0]))
+      ) {
+        throw new errors.UnsupportedOperationError(
+          `${cmd} requires a platform driver; this session is attached to a Flutter VM`,
+        );
+      }
+    }
     if (new RegExp(/^[\s]*mobile:[\s]*(activateApp|launchApp)$/).test(args[0])) {
       const {skipAttachObservatoryUrl = false} = args[1]?.[0] ?? {};
       const isActivateApp = /^[\s]*mobile:[\s]*activateApp$/.test(args[0]);

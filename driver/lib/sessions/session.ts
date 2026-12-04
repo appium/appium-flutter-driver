@@ -20,6 +20,13 @@ export const reConnectFlutterDriver = async function (
     this.log.errorWithException(new Error(`No platformName was given`));
   }
 
+  if (this.nativeDesktop) {
+    const nextSocket = await connectSocket.call(this, caps.observatoryWsUri, caps);
+    this.socket?.dispose();
+    this.socket = nextSocket;
+    return;
+  }
+
   if (this.socket) {
     try {
       this.socket.close();
