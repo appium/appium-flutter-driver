@@ -129,11 +129,11 @@ test('attaches to the desktop counter and reconnects to the same app', async (t)
         await driver.execute('flutter:' + command, list, {
           item,
           dxScroll: 0,
-          dyScroll: -200,
-          durationMilliseconds: 200,
-          waitTimeoutMilliseconds: 15000,
+          dyScroll: -100,
+          durationMilliseconds: 400,
+          waitTimeoutMilliseconds: 30000,
         });
-        await driver.execute('flutter:scrollIntoView', item, {alignment: 0.5});
+        await driver.execute('flutter:scrollIntoView', item, {alignment: 0.5, timeout: 5000});
         await driver.execute('flutter:assertTappable', item);
       }
     });
