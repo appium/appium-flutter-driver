@@ -106,6 +106,8 @@ const commandHandlers: CommandMap = {
   // The observatory WS URL the driver discovered + connected to (ws://host:port/[auth-code]/ws), or
   // null if not connected. Lets an external client attach its own Dart VM Service connection.
   getVMServiceUrl: async (driver) => driver.connectedVmServiceUrl,
+  getLayerTree: async (driver, timeout?: number) =>
+    (await driver.executeElementCommand('get_layer_tree', '', {timeout})).tree,
   getRenderTree: async (driver) => (await driver.executeElementCommand('get_render_tree')).tree,
   getBottomLeft: async (driver, finder: string) =>
     driver.executeElementCommand('get_offset', finder, {offsetType: 'bottomLeft'}),
@@ -138,6 +140,13 @@ const commandHandlers: CommandMap = {
       includeProperties,
       subtreeDepth,
     });
+  },
+  setSemantics: async (driver, enabled: boolean, timeout?: number) => {
+    if (typeof enabled !== 'boolean') {
+      throw new errors.InvalidArgumentError('setSemantics expects a boolean');
+    }
+    const result = await driver.executeElementCommand('set_semantics', '', {enabled, timeout});
+    return result.changedState;
   },
   getSemanticsId: async (driver, elementBase64: string) =>
     (await driver.executeElementCommand('get_semantics_id', elementBase64)).id,
@@ -175,6 +184,8 @@ const commandHandlers: CommandMap = {
     }),
   longTap: async (driver, finder: string, durationOrOptions: LongTapOptions) =>
     await longTap(driver, finder, durationOrOptions),
+  waitUntilNoTransientCallbacks: async (driver, timeout?: number) =>
+    driver.executeElementCommand('waitForCondition', '', {conditionName: 'NoTransientCallbacksCondition', timeout}),
   waitForFirstFrame: async (driver) =>
     await driver.executeElementCommand('waitForCondition', '', {
       conditionName: 'FirstFrameRasterizedCondition',

@@ -50,6 +50,7 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
         assert.equal(reply.isError, false);
       }
       await driver.execute('flutter:waitForCondition', 'NoTransientCallbacksCondition');
+      await driver.execute('flutter:waitUntilNoTransientCallbacks', 5000);
       await driver.execute('flutter:waitForFirstFrame');
       const message = 'data: "こんにちは"';
       const reply = await driver.execute('flutter:requestData', message);
@@ -65,12 +66,17 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
         const point = await driver.execute('flutter:get' + corner, button);
         assert.ok(Number.isFinite(point.dx) && Number.isFinite(point.dy));
       }
+      assert.match(await driver.execute('flutter:getLayerTree'), /Layer/);
       assert.match(await driver.execute('flutter:getRenderTree'), /Render/);
       for (const command of ['getWidgetDiagnostics', 'getRenderObjectDiagnostics']) {
         const result = await driver.execute('flutter:' + command, count, {subtreeDepth: 1, includeProperties: false});
         assert.ok(result.description);
       }
+      assert.equal(typeof (await driver.execute('flutter:setSemantics', true, 5000)), 'boolean');
+      assert.equal(await driver.execute('flutter:setSemantics', true), false);
       assert.ok(Number.isInteger(await driver.execute('flutter:getSemanticsId', button)));
+      assert.equal(typeof (await driver.execute('flutter:setSemantics', false)), 'boolean');
+      await assert.rejects(driver.execute('flutter:setSemantics', 'true'), /expects a boolean/);
       assert.equal(
         Buffer.from(await driver.takeScreenshot(), 'base64')
           .subarray(1, 4)
