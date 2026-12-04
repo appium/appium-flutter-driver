@@ -54,6 +54,7 @@ const WEBVIEW_NO_PROXY = [
 ] as RouteMatcher[];
 
 class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
+  public nativeDesktop = false;
   public socket: IsolateSocket | null;
   public locatorStrategies = [`key`, `css selector`];
   public proxydriver: XCUITestDriver | AndroidUiautomator2Driver | null;
@@ -154,6 +155,11 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
         break;
     }
 
+    if (this.nativeDesktop) {
+      this.socket?.dispose();
+      this.socket = null;
+      this.nativeDesktop = false;
+    }
     this.connectedVmServiceUrl = null;
 
     if (this.proxydriver) {

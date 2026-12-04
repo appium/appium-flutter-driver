@@ -76,6 +76,9 @@ export async function connectSocket(
       socket.removeListener(`error`, onErrorListener);
       socket.removeListener(`timeout`, onTimeoutListener);
       socket.removeListener(`open`, onOpenListener);
+      if (!r) {
+        socket.dispose();
+      }
       resolve(r);
     };
 
@@ -153,7 +156,6 @@ export async function connectSocket(
       setUpSocket().catch((e) => {
         this.log.error(`Cannot set up the connection to ${dartObservatoryURL}: ${e.message}`);
         removeListenerAndResolve(null);
-        socket.dispose();
       });
     };
     socket.on(`open`, onOpenListener);

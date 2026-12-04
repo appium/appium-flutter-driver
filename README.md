@@ -78,6 +78,20 @@ This snippet, taken from [example directory](example), is a script written as an
 
 Each client needs [each finder](finder) module to handle [Finders](#Finders). Appium Flutter Driver communicates with the Dart VM directory in the `FLUTTER` context.
 
+### Native desktop apps (macOS and Windows)
+
+To attach to a running Flutter desktop app, call `enableFlutterDriverExtension()` before `runApp()` in the test entry point and launch a debug build. Pass its Dart VM Service WebSocket URL (including the authentication token and trailing `/ws`) to Appium. Omit `browserName` and use `Mac` or `Windows` for the app's platform.
+
+```js
+const capabilities = {
+  platformName: 'Mac',
+  'appium:automationName': 'Flutter',
+  'appium:observatoryWsUri': process.env.FLUTTER_VM_SERVICE_WS_URI,
+};
+```
+
+Use the existing Flutter finders in the `FLUTTER` context. Ending the Appium session detaches from the VM and leaves the app running. The test harness owns application startup and shutdown.
+
 ### Desktop Chrome (Flutter web)
 
 On the Appium host, install Chrome and set `CHROMEDRIVER_EXECUTABLE` to the absolute path of a matching ChromeDriver before starting Appium. Serve a Flutter web test build that calls `enableFlutterDriverExtension()` before `runApp()`.
