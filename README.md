@@ -78,9 +78,13 @@ This snippet, taken from [example directory](example), is a script written as an
 
 Each client needs [each finder](finder) module to handle [Finders](#Finders). Appium Flutter Driver communicates with the Dart VM directory in the `FLUTTER` context.
 
-### Desktop Chrome (Flutter web)
+### Desktop Chromium (Flutter web)
 
-On the Appium host, install Chrome and set `CHROMEDRIVER_EXECUTABLE` to the absolute path of a matching ChromeDriver before starting Appium. Serve a Flutter web test build that calls `enableFlutterDriverExtension()` before `runApp()`.
+Windows also supports Microsoft Edge. Install Edge and a matching Microsoft Edge WebDriver on the Appium host, set `MSEDGEDRIVER_EXECUTABLE` to the absolute path of `msedgedriver.exe`, and request `platformName: 'Windows'` with `browserName: 'MicrosoftEdge'`.
+
+For Chrome, install Chrome on the Appium host and set `CHROMEDRIVER_EXECUTABLE` to the absolute path of a matching ChromeDriver before starting Appium. Serve a Flutter web test build that calls `enableFlutterDriverExtension()` before `runApp()`.
+
+In the Flutter web test entry point, import `driverLog` from `package:flutter_driver/flutter_driver.dart` and set `driverLog = (source, message) => debugPrint('$source: $message');` before enabling the extension. Flutter 3.41’s default driver logger writes to stderr, which can prevent failed commands from publishing their reply in a browser. See the [counter entry point](example/flutter_web_counter/lib/main.dart).
 
 The example uses WebdriverIO and two widgets with the value keys `increment` and `count`. Use the host platform name (`Mac`, `Windows`, or `Linux`). Set `appium:headless` to `true` for headless Chrome. For parallel sessions, give each session a distinct `appium:chromedriverPort` (default 9515).
 
@@ -108,7 +112,11 @@ try {
 }
 ```
 
-These three operations use the Flutter web driver extension in the `FLUTTER` context. The default command timeout is 10 seconds. If an operation times out while Flutter still has a reply pending, reload the page before retrying. Navigation resets the extension and the application's state.
+Desktop Chromium uses the same Flutter finders, command arguments, and result shapes as the mobile `FLUTTER` context. See the [command table](#commands) for platform support and the [shortcut commands](#-supported-shortcut-commands) for assertions. Browser navigation and back use Chrome history, screenshots capture the viewport, and orientation lookup reports the screen orientation. Clipboard commands use base64-encoded plaintext on a secure origin. The system clipboard can normalize line endings (for example, to CRLF on Windows). Set `appium:clipboardOrigin` to the app’s exact origin (for example, `http://127.0.0.1:8080` or `https://example.com`) to grant clipboard access to that origin in this browser session, including in headless mode. When omitted, the commands require an existing browser permission. Use `driver.execute('flutter:setClipboard', base64Text)` and `driver.execute('flutter:getClipboard')` in desktop Chromium sessions.
+
+Use a debug build for detailed diagnostics, enable semantics in the app for `getSemanticsId`, and register a data handler for `requestData`. Chrome runs `forceGC` on the page's JavaScript heap through DevTools. For `scrollUntilVisible` and `scrollUntilTapable`, omitting `waitTimeoutMilliseconds` waits up to 10 seconds on Chromium and indefinitely on mobile. The default timeout for other Chromium Flutter commands is also 10 seconds. If Flutter still has a reply pending after a timeout, reload the page before retrying.
+
+A compiled web app has no Dart VM Service connection. `getVMServiceUrl` returns `null`. `connectObservatoryWsUrl`, `getVMInfo`, `getIsolate`, `setIsolateId`, and `clearTimeline` require the VM Service. Native app launch, installation, activation and termination, physical device rotation, and native contexts require a mobile session.
 
 ### Doctor
 Since driver version 2.4.0 you can automate the validation for the most of the above requirements as well as various optional ones needed by driver extensions by running the `appium driver doctor flutter` server command.
@@ -276,6 +284,8 @@ Legend:
 
 ### Finders
 
+These finders are available on Android, iOS, and Desktop Chromium.
+
 | Flutter Driver API | Status | WebDriver example |
 | - | - | - |
 | [ancestor](https://api.flutter.dev/flutter/flutter_driver/CommonFinders/ancestor.html) | :ok: |  |
@@ -289,60 +299,74 @@ Legend:
 
 ### Commands
 
+✅ = supported. ❌ = unsupported. **Desktop Chromium** means Google Chrome on macOS, Windows, and Linux, and Microsoft Edge on Windows.
+
 The below _WebDriver example_ is by webdriverio.
 `flutter:` prefix commands are [`mobile:` command in appium for Android and iOS](https://appium.io/docs/en/latest/guides/execute-methods/).
 Please replace them properly with your client.
 
-| Flutter API                                                                                                                        | Status | WebDriver example (JavaScript, webdriverio) | Scope             |
-|------------------------------------------------------------------------------------------------------------------------------------| - | - |-------------------|
-| [FlutterDriver.connectedTo](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/FlutterDriver.connectedTo.html)           | :ok: | [`wdio.remote(opts)`](https://github.com/appium/appium-flutter-driver/blob/5df7386b59bb99008cb4cff262552c7259bb2af2/example/src/index.js#L33) | Session           |
-| [checkHealth](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/checkHealth.html)                                       | :ok: | `driver.execute('flutter:checkHealth')` | Session           |
-| clearTextbox                                                                                                                       | :ok: | `driver.elementClear(find.byType('TextField'))` | Session           |
-| [clearTimeline](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/clearTimeline.html)                                   | :ok: | `driver.execute('flutter:clearTimeline')` | Session           |
-| [enterText](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/enterText.html)                                           | :ok: | `driver.elementSendKeys(find.byType('TextField'), 'I can enter text')` (no focus required) <br/> `driver.elementClick(find.byType('TextField')); driver.execute('flutter:enterText', 'I can enter text')` (focus required by tap/click first) | Session           |
-| [forceGC](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/forceGC.html)                                               | :ok: | `driver.execute('flutter:forceGC')` | Session           |
-| [getBottomLeft](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getBottomLeft.html)                                   | :ok: | `driver.execute('flutter:getBottomLeft', buttonFinder)` | Widget            |
-| [getBottomRight](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getBottomRight.html)                                 | :ok: | `driver.execute('flutter:getBottomRight', buttonFinder)` | Widget            |
-| [getCenter](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getCenter.html)                                           | :ok: | `driver.execute('flutter:getCenter', buttonFinder)` | Widget            |
-| [getRenderObjectDiagnostics](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getRenderObjectDiagnostics.html)         | :ok: | `driver.execute('flutter:getRenderObjectDiagnostics', counterTextFinder, { includeProperties: true, subtreeDepth: 2 })` | Widget            |
-| [getWidgetDiagnostics](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getWidgetDiagnostics.html)                     | :ok: (v2.8.0+) | `driver.execute('flutter:getWidgetDiagnostics', counterTextFinder, { includeProperties: true, subtreeDepth: 2 })` | Widget            |
-| [getRenderTree](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getRenderTree.html)                                   | :ok: | `driver.execute('flutter: getRenderTree')` | Session           |
-| [getSemanticsId](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getSemanticsId.html)                                 | :ok: | `driver.execute('flutter:getSemanticsId', counterTextFinder)` | Widget            |
-| [getText](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getText.html)                                               | :ok: | [`driver.getElementText(counterTextFinder)`](https://github.com/appium/appium-flutter-driver/blob/5df7386b59bb99008cb4cff262552c7259bb2af2/example/src/index.js#L44) | Widget            |
-| [getTopLeft](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getTopLeft.html)                                         | :ok: | `driver.execute('flutter:getTopLeft', buttonFinder)` | Widget            |
-| [getTopRight](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getTopRight.html)                                       | :ok: | `driver.execute('flutter:getTopRight', buttonFinder)` | Widget            |
-| [getVmFlags](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getVmFlags.html)                                         | :x: |  | Session           |
-| [requestData](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/requestData.html)                                       | :ok: | `driver.execute('flutter:requestData', json.dumps({"deepLink": "myapp://item/id1"}))`  | Session           |
-| [runUnsynchronized](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/runUnsynchronized.html)                           | :x: |  | Session           |
-| [setFrameSync](https://api.flutter.dev/flutter/flutter_driver/SetFrameSync-class.html)                                             |:ok:| `driver.execute('flutter:setFrameSync', bool , durationMilliseconds)`| Session           |
-| [screenshot](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/screenshot.html)                                         | :ok: | `driver.takeScreenshot()` | Session           |
-| [screenshot](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/screenshot.html)                                         | :ok: | `driver.saveScreenshot('a.png')` | Session           |
-| [scroll](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/scroll.html)                                                 | :ok: | `driver.execute('flutter:scroll', find.byType('ListView'), {dx: 50, dy: -100, durationMilliseconds: 200, frequency: 30})` | Widget            |
-| [scrollIntoView](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/scrollIntoView.html)                                 | :ok: | `driver.execute('flutter:scrollIntoView', find.byType('TextField'), {alignment: 0.1})` <br/> `driver.execute('flutter:scrollIntoView', find.byType('TextField'), {alignment: 0.1, timeout: 30000})` | Widget            |
-| [scrollUntilVisible](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/scrollUntilVisible.html)                         | :ok: | `driver.execute('flutter:scrollUntilVisible', find.byType('ListView'), {item:find.byType('TextField'), dxScroll: 90, dyScroll: -400});`, `driver.execute('flutter:scrollUntilVisible', find.byType('ListView'), {item:find.byType('TextField'), dxScroll: 90, dyScroll: -400, waitTimeoutMilliseconds: 20000});` | Widget            |
-| [scrollUntilTapable](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/scrollUntilVisible.html)                         | :ok: | `driver.execute('flutter:scrollUntilTapable', find.byType('ListView'), {item:find.byType('TextField'), dxScroll: 90, dyScroll: -400});`, `driver.execute('flutter:scrollUntilTapable', find.byType('ListView'), {item:find.byType('TextField'), dxScroll: 90, dyScroll: -400, waitTimeoutMilliseconds: 20000});` | Widget            |
-| [sendTextInputAction](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/sendTextInputAction.html)                       | :ok: | `driver.execute('flutter:sendTextInputAction', 'done')` (requires Flutter ≥3.19; see [`TextInputAction`](https://api.flutter.dev/flutter/flutter_driver/TextInputAction.html) for valid values) | Session           |
-| [setSemantics](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/setSemantics.html)                                     | :x: |  | Session           |
-| [setTextEntryEmulation](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/setTextEntryEmulation.html)                   | :ok: | `driver.execute('flutter:setTextEntryEmulation', false)` | Session           |
-| [startTracing](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/startTracing.html)                                     | :x: |  | Session           |
-| [stopTracingAndDownloadTimeline](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/stopTracingAndDownloadTimeline.html) | :x: |  | Session           |
-| [tap](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/tap.html)                                                       | :ok: | [`driver.elementClick(buttonFinder)`](https://github.com/appium/appium-flutter-driver/blob/5df7386b59bb99008cb4cff262552c7259bb2af2/example/src/index.js#L46) | Widget            |
-| [tap](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/tap.html)                                                       | :ok: | [`driver.touchAction({action: 'tap', element: {elementId: buttonFinder}})`](https://github.com/appium/appium-flutter-driver/blob/5df7386b59bb99008cb4cff262552c7259bb2af2/example/src/index.js#L47) | Widget            |
-| [tap](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/tap.html)                                                       | :ok: | [`driver.execute('flutter:clickElement', buttonFinder, {timeout:5000})`](https://github.com/appium/appium-flutter-driver/blob/5df7386b59bb99008cb4cff262552c7259bb2af2/example/src/index.js#L47) | Widget            |
-| [traceAction](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/traceAction.html)                                       | :x: |  | Session           |
-| [waitFor](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/waitFor.html)                                               | :ok: | `driver.execute('flutter:waitFor', buttonFinder, 100)` | Widget            |
-| [waitForAbsent](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/waitForAbsent.html)                                   | :ok: | `driver.execute('flutter:waitForAbsent', buttonFinder)` | Widget            |
-| [waitForTappable](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/waitForTappable.html)                               | :ok: | `driver.execute('flutter:waitForTappable', buttonFinder)` | Widget            |
-| [waitUntilNoTransientCallbacks](https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/waitUntilNoTransientCallbacks.html)   | :x: |  | Widget            |
-| -                                                                                                                                  | :ok: | `driver.execute('flutter:getVMInfo')` | System            |
-| -                                                                                                                                  | :ok: | `driver.execute('flutter:getVMServiceUrl')` — the connected Dart VM Service URL (`ws://host:port/[auth-code]/ws`) or `null` | System            |
-| -                                                                                                                                  | :ok: | `driver.execute('flutter:setIsolateId', 'isolates/2978358234363215')` | System            |
-| -                                                                                                                                  | :ok: | `driver.execute('flutter:getIsolate', 'isolates/2978358234363215')` or `driver.execute('flutter:getIsolate')` | System            |
-| :question:                                                                                                                         | :ok: | `driver.execute('flutter:longTap', find.byValueKey('increment'), {durationMilliseconds: 10000, frequency: 30})` | Widget            |
-| :question:                                                                                                                         | :ok: | `driver.execute('flutter:waitForFirstFrame')` | Widget            |
-| -                                                                                                                                  | :ok: | (Ruby) `driver.execute_script 'flutter:connectObservatoryWsUrl'` | Flutter Driver    |
-| -                                                                                                                                  | :ok: | (Ruby) `driver.execute_script 'flutter:launchApp', 'bundleId', {arguments: ['arg1'], environment: {ENV1: 'env'}}` | Flutter Driver    |
-| dragAndDropWithCommandExtension                                                                                                    | :ok: | (Python) `driver.execute_script('flutter:dragAndDropWithCommandExtension', payload)` | Command Extension |
+<table>
+  <thead>
+    <tr><th rowspan="2">Flutter API / command</th><th colspan="3">Platform</th><th rowspan="2">WebDriver example (JavaScript, WebdriverIO)</th><th rowspan="2">Scope</th></tr>
+    <tr><th>Android</th><th>iOS</th><th>Desktop Chromium (web)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/FlutterDriver.connectedTo.html">FlutterDriver.connectedTo</a></td><td>✅</td><td>✅</td><td>✅</td><td><a href="https://github.com/appium/appium-flutter-driver/blob/5df7386b59bb99008cb4cff262552c7259bb2af2/example/src/index.js#L33"><code>wdio.remote(opts)</code></a></td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/checkHealth.html">checkHealth</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:checkHealth')</code></td><td>Session</td></tr>
+    <tr><td>clearTextbox</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.elementClear(find.byType('TextField'))</code></td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/clearTimeline.html">clearTimeline</a></td><td>✅</td><td>✅</td><td>❌</td><td><code>driver.execute('flutter:clearTimeline')</code></td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/enterText.html">enterText</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.elementSendKeys(find.byType('TextField'), 'I can enter text')</code> (no focus required) <br> <code>driver.elementClick(find.byType('TextField')); driver.execute('flutter:enterText', 'I can enter text')</code> (focus required by tap/click first)</td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/forceGC.html">forceGC</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:forceGC')</code></td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getBottomLeft.html">getBottomLeft</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getBottomLeft', buttonFinder)</code></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getBottomRight.html">getBottomRight</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getBottomRight', buttonFinder)</code></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getCenter.html">getCenter</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getCenter', buttonFinder)</code></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getRenderObjectDiagnostics.html">getRenderObjectDiagnostics</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getRenderObjectDiagnostics', counterTextFinder, { includeProperties: true, subtreeDepth: 2 })</code></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getWidgetDiagnostics.html">getWidgetDiagnostics</a> (v2.8.0+)</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getWidgetDiagnostics', counterTextFinder, { includeProperties: true, subtreeDepth: 2 })</code></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getLayerTree.html">getLayerTree</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getLayerTree')</code></td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getRenderTree.html">getRenderTree</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getRenderTree')</code></td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getSemanticsId.html">getSemanticsId</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getSemanticsId', counterTextFinder)</code></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getText.html">getText</a></td><td>✅</td><td>✅</td><td>✅</td><td><a href="https://github.com/appium/appium-flutter-driver/blob/5df7386b59bb99008cb4cff262552c7259bb2af2/example/src/index.js#L44"><code>driver.getElementText(counterTextFinder)</code></a></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getTopLeft.html">getTopLeft</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getTopLeft', buttonFinder)</code></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getTopRight.html">getTopRight</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getTopRight', buttonFinder)</code></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/getVmFlags.html">getVmFlags</a></td><td>❌</td><td>❌</td><td>❌</td><td></td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/requestData.html">requestData</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:requestData', json.dumps({"deepLink": "myapp://item/id1"}))</code></td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/runUnsynchronized.html">runUnsynchronized</a></td><td>❌</td><td>❌</td><td>❌</td><td></td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/SetFrameSync-class.html">setFrameSync</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:setFrameSync', bool , durationMilliseconds)</code></td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/screenshot.html">screenshot</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.takeScreenshot()</code></td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/screenshot.html">screenshot</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.saveScreenshot('a.png')</code></td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/scroll.html">scroll</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:scroll', find.byType('ListView'), {dx: 50, dy: -100, durationMilliseconds: 200, frequency: 30})</code></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/scrollIntoView.html">scrollIntoView</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:scrollIntoView', find.byType('TextField'), {alignment: 0.1})</code> <br> <code>driver.execute('flutter:scrollIntoView', find.byType('TextField'), {alignment: 0.1, timeout: 30000})</code></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/scrollUntilVisible.html">scrollUntilVisible</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:scrollUntilVisible', find.byType('ListView'), {item:find.byType('TextField'), dxScroll: 90, dyScroll: -400});</code>, <code>driver.execute('flutter:scrollUntilVisible', find.byType('ListView'), {item:find.byType('TextField'), dxScroll: 90, dyScroll: -400, waitTimeoutMilliseconds: 20000});</code></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/scrollUntilVisible.html">scrollUntilTapable</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:scrollUntilTapable', find.byType('ListView'), {item:find.byType('TextField'), dxScroll: 90, dyScroll: -400});</code>, <code>driver.execute('flutter:scrollUntilTapable', find.byType('ListView'), {item:find.byType('TextField'), dxScroll: 90, dyScroll: -400, waitTimeoutMilliseconds: 20000});</code></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/sendTextInputAction.html">sendTextInputAction</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:sendTextInputAction', 'done')</code> (requires Flutter ≥3.19; see <a href="https://api.flutter.dev/flutter/flutter_driver/TextInputAction.html"><code>TextInputAction</code></a> for valid values)</td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/setSemantics.html">setSemantics</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:setSemantics', true)</code> returns whether the semantics state changed</td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/setTextEntryEmulation.html">setTextEntryEmulation</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:setTextEntryEmulation', false)</code></td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/startTracing.html">startTracing</a></td><td>❌</td><td>❌</td><td>❌</td><td></td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/stopTracingAndDownloadTimeline.html">stopTracingAndDownloadTimeline</a></td><td>❌</td><td>❌</td><td>❌</td><td></td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/tap.html">tap</a></td><td>✅</td><td>✅</td><td>✅</td><td><a href="https://github.com/appium/appium-flutter-driver/blob/5df7386b59bb99008cb4cff262552c7259bb2af2/example/src/index.js#L46"><code>driver.elementClick(buttonFinder)</code></a></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/tap.html">tap</a></td><td>❌</td><td>❌</td><td>❌</td><td><a href="https://github.com/appium/appium-flutter-driver/blob/5df7386b59bb99008cb4cff262552c7259bb2af2/example/src/index.js#L47"><code>driver.touchAction({action: 'tap', element: {elementId: buttonFinder}})</code></a> (legacy API; use <code>elementClick</code> with Appium 3)</td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/tap.html">tap</a></td><td>✅</td><td>✅</td><td>✅</td><td><a href="https://github.com/appium/appium-flutter-driver/blob/5df7386b59bb99008cb4cff262552c7259bb2af2/example/src/index.js#L47"><code>driver.execute('flutter:clickElement', buttonFinder, {timeout:5000})</code></a></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/traceAction.html">traceAction</a></td><td>❌</td><td>❌</td><td>❌</td><td></td><td>Session</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/waitFor.html">waitFor</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:waitFor', buttonFinder, 100)</code></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/waitForAbsent.html">waitForAbsent</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:waitForAbsent', buttonFinder)</code></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/waitForTappable.html">waitForTappable</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:waitForTappable', buttonFinder)</code></td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/waitUntilNoTransientCallbacks.html">waitUntilNoTransientCallbacks</a></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:waitUntilNoTransientCallbacks', 5000)</code></td><td>Session</td></tr>
+    <tr><td><code>getVMInfo</code></td><td>✅</td><td>✅</td><td>❌</td><td><code>driver.execute('flutter:getVMInfo')</code></td><td>System</td></tr>
+    <tr><td><code>getVMServiceUrl</code></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getVMServiceUrl')</code> — the connected Dart VM Service URL (<code>ws://host:port/[auth-code]/ws</code>) or <code>null</code> (returns <code>null</code> on Chromium)</td><td>System</td></tr>
+    <tr><td><code>setIsolateId</code></td><td>✅</td><td>✅</td><td>❌</td><td><code>driver.execute('flutter:setIsolateId', 'isolates/2978358234363215')</code></td><td>System</td></tr>
+    <tr><td><code>getIsolate</code></td><td>✅</td><td>✅</td><td>❌</td><td><code>driver.execute('flutter:getIsolate', 'isolates/2978358234363215')</code> or <code>driver.execute('flutter:getIsolate')</code></td><td>System</td></tr>
+    <tr><td><code>longTap</code></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:longTap', find.byValueKey('increment'), {durationMilliseconds: 10000, frequency: 30})</code></td><td>Widget</td></tr>
+    <tr><td><code>waitForFirstFrame</code></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:waitForFirstFrame')</code></td><td>Widget</td></tr>
+    <tr><td><code>connectObservatoryWsUrl</code></td><td>✅</td><td>✅</td><td>❌</td><td>(Ruby) <code>driver.execute_script 'flutter:connectObservatoryWsUrl'</code></td><td>Flutter Driver</td></tr>
+    <tr><td><code>launchApp</code></td><td>❌</td><td>✅</td><td>❌</td><td>(Ruby) <code>driver.execute_script 'flutter:launchApp', 'bundleId', {arguments: ['arg1'], environment: {ENV1: 'env'}}</code> (physical iOS devices)</td><td>Flutter Driver</td></tr>
+    <tr><td>dragAndDropWithCommandExtension</td><td>✅</td><td>✅</td><td>✅</td><td>(Python) <code>driver.execute_script('flutter:dragAndDropWithCommandExtension', payload)</code></td><td>Command Extension</td></tr>
+    <tr><td>getOffset</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getOffset', buttonFinder, {offsetType: 'center'})</code></td><td>Widget</td></tr>
+    <tr><td>waitForCondition</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:waitForCondition', 'NoTransientCallbacksCondition')</code></td><td>Session</td></tr>
+    <tr><td>getTextWithCommandExtension</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getTextWithCommandExtension', {findBy: counterTextFinder})</code></td><td>Command Extension</td></tr>
+    <tr><td><code>flutter:getClipboard</code></td><td>❌</td><td>❌</td><td>✅</td><td><code>driver.execute('flutter:getClipboard')</code> returns base64-encoded plaintext</td><td>Session</td></tr>
+    <tr><td><code>flutter:setClipboard</code></td><td>❌</td><td>❌</td><td>✅</td><td><code>driver.execute('flutter:setClipboard', base64Text)</code></td><td>Session</td></tr>
+  </tbody>
+</table>
 
 # Flutter Visibility Assertions for Appium
 
@@ -350,11 +374,17 @@ This module extends the `appium-flutter-driver` with custom visibility-related c
 
 ## ✅ Supported Shortcut Commands
 
-| **Command**         | **Status** | **Example Usage**                                                                                                         | **Target** |
-|---------------------|------------|--------------------------------------------------------------------------------------------------------------------------|------------|
-| `assertVisible`     | ✅         | `driver.execute('flutter:assertVisible', { key: 'myKey' })`<br>`driver.execute('flutter:assertVisible', { text: 'Login' })` | Widget     |
-| `assertNotVisible`  | ✅         | `driver.execute('flutter:assertNotVisible', { key: 'hiddenWidget' })`                                                   | Widget     |
-| `assertTappable`    | ✅         | `driver.execute('flutter:assertTappable', { label: 'Submit' })`                                                          | Widget     |
+<table>
+  <thead>
+    <tr><th rowspan="2">Command</th><th colspan="3">Platform</th><th rowspan="2">Example usage</th><th rowspan="2">Scope</th></tr>
+    <tr><th>Android</th><th>iOS</th><th>Desktop Chromium (web)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>assertVisible</code></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:assertVisible', { key: 'myKey' })</code><br><code>driver.execute('flutter:assertVisible', { text: 'Login' })</code></td><td>Widget</td></tr>
+    <tr><td><code>assertNotVisible</code></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:assertNotVisible', { key: 'hiddenWidget' })</code></td><td>Widget</td></tr>
+    <tr><td><code>assertTappable</code></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:assertTappable', { label: 'Submit' })</code></td><td>Widget</td></tr>
+  </tbody>
+</table>
 
 ## 🔍 Input Formats
 

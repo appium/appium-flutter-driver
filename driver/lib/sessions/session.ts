@@ -6,7 +6,7 @@ import _ from 'lodash';
 import type {FlutterDriver} from '../driver.js';
 import {PLATFORM} from '../platform.js';
 import {startAndroidSession, connectAndroidSession} from './android.js';
-import {DesktopChrome} from './desktop-chrome.js';
+import {DesktopChromium} from './desktop-chromium.js';
 import {startIOSSession, connectIOSSession} from './ios.js';
 
 export const reConnectFlutterDriver = async function (
@@ -50,11 +50,15 @@ export const createSession: any = async function (this: FlutterDriver, sessionId
       case 'mac':
       case 'linux':
       case 'windows': {
-        if (caps.browserName?.toLowerCase() !== 'chrome') {
-          throw new errors.SessionNotCreatedError('Desktop Flutter sessions require browserName "chrome"');
+        const isEdge =
+          caps.platformName.toLowerCase() === 'windows' && caps.browserName?.toLowerCase() === 'microsoftedge';
+        if (!isEdge && caps.browserName?.toLowerCase() !== 'chrome') {
+          throw new errors.SessionNotCreatedError(
+            'Desktop Flutter sessions require browserName "chrome" or, on Windows, "MicrosoftEdge"',
+          );
         }
-        this.desktopChrome = new DesktopChrome(caps.chromedriverPort);
-        const browserCaps = await this.desktopChrome.start(caps.headless);
+        this.desktopChromium = new DesktopChromium(caps.chromedriverPort, isEdge ? 'MicrosoftEdge' : 'chrome');
+        const browserCaps = await this.desktopChromium.start(caps.headless, caps.clipboardOrigin);
         return [sessionId, {...this.opts, browserVersion: browserCaps.browserVersion}];
       }
       case PLATFORM.IOS:

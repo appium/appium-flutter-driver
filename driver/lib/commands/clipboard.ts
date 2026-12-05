@@ -7,6 +7,9 @@ import type {FlutterDriver} from '../driver.js';
  * @param contentType the contentType to set the data type
  */
 export const setClipboard = async function (this: FlutterDriver, content: string, contentType: string) {
+  if (this.desktopChromium) {
+    return this.desktopChromium.clipboard(contentType, content);
+  }
   // @ts-expect-error this exist in xcuitestdriver or uia2 driver
   await this.proxydriver?.setClipboard(content, contentType);
 };
@@ -17,6 +20,9 @@ export const setClipboard = async function (this: FlutterDriver, content: string
  * @param contentType the contentType to set the data type
  */
 export const getClipboard = async function (this: FlutterDriver, contentType: string) {
+  if (this.desktopChromium) {
+    return this.desktopChromium.clipboard(contentType);
+  }
   // @ts-expect-error this exist in xcuitestdriver or uia2 driver
   await this.proxydriver?.getClipboard(contentType);
 };

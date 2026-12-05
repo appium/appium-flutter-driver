@@ -1,8 +1,23 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_driver/driver_extension.dart';
+import 'package:flutter_driver/flutter_driver.dart' show driverLog;
 
-void main() {
-  enableFlutterDriverExtension();
+void main() => startCounter();
+
+void startCounter({List<CommandExtension> commands = const []}) {
+  if (kIsWeb) {
+    driverLog = (source, message) => debugPrint('$source: $message');
+  }
+  enableFlutterDriverExtension(
+    handler: (message) async {
+      if (message == 'semanticsHandleCount') {
+        return WidgetsBinding.instance.debugOutstandingSemanticsHandles.toString();
+      }
+      return message ?? '';
+    },
+    commands: commands,
+  );
   runApp(const MaterialApp(home: Counter()));
 }
 
@@ -15,6 +30,7 @@ class Counter extends StatefulWidget {
 
 class _CounterState extends State<Counter> {
   int count = 0;
+  String submitted = '';
 
   @override
   Widget build(BuildContext context) {
@@ -22,10 +38,23 @@ class _CounterState extends State<Counter> {
       body: Column(
         children: [
           Text('$count', key: const ValueKey('count')),
+          TextField(
+            key: const ValueKey('field'),
+            onSubmitted: (value) => setState(() => submitted = value),
+          ),
+          Text(submitted, key: const ValueKey('submitted')),
           TextButton(
             key: const ValueKey('increment'),
             onPressed: () => setState(() => count++),
             child: const Text('Increment'),
+          ),
+          Expanded(
+            child: ListView.builder(
+              key: const ValueKey('list'),
+              itemExtent: 60,
+              itemCount: 80,
+              itemBuilder: (_, index) => ListTile(title: Text('Item $index')),
+            ),
           ),
         ],
       ),

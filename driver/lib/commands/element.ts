@@ -16,7 +16,7 @@ export const setValue = async function (this: FlutterDriver, textInput: string |
     throw new Error(`Invalid textInput: ${textInput}`);
   }
   await clickPromise;
-  await this.execute(`flutter:enterText`, [text]);
+  await this.executeElementCommand('enter_text', '', {text});
 };
 
 export const clear = async function (this: FlutterDriver, el: string) {
