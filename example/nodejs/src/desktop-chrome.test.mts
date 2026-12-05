@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {EOL} from 'node:os';
 import {test} from 'node:test';
 
 import {byText, byType, byValueKey} from 'appium-flutter-finder';
@@ -151,7 +152,7 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
     });
 
     await t.test('round-trips clipboard text on the configured origin', async () => {
-      const encoded = Buffer.from('こんにちは\nFlutter').toString('base64');
+      const encoded = Buffer.from(`こんにちは${EOL}Flutter`).toString('base64');
       await driver.execute('flutter:setClipboard', encoded);
       assert.equal(await driver.execute('flutter:getClipboard'), encoded);
     });
