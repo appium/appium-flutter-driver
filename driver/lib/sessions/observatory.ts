@@ -13,9 +13,11 @@ const truncateLength = 500;
 //  e.g. 'Observatory listening on http://127.0.0.1:52817/_w_SwaKs9-g=/'
 // https://github.com/flutter/flutter/blob/52ae102f182afaa0524d0d01d21b2d86d15a11dc/packages/flutter_tools/lib/src/resident_runner.dart#L1386-L1389
 //  e.g. 'An Observatory debugger and profiler on ${device.device.name} is available at: http://127.0.0.1:52817/_w_SwaKs9-g=/'
+//  e.g. 'A Dart VM Service on ${device.device.name} is available at: http://127.0.0.1:65015/Aaj81SrdP9Y=/'
 export const OBSERVATORY_URL_PATTERN = new RegExp(
   `(Observatory listening on |` +
     `An Observatory debugger and profiler on\\s.+\\sis available at: |` +
+    `A Dart VM Service on\\s.+\\sis available at: |` +
     `The Dart VM service is listening on )` +
     `((http|//)[a-zA-Z0-9:/=_\\-.\\[\\]]+)`,
 );
@@ -229,7 +231,7 @@ export function extractObservatoryUrl(logEntry: LogEntry): URL | null {
   try {
     const result = new URL(match[2]);
     result.protocol = `ws`;
-    result.pathname += `ws`;
+    result.pathname = result.pathname.endsWith(`/`) ? `${result.pathname}ws` : `${result.pathname}/ws`;
     return result;
   } catch {
     return null;
