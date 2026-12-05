@@ -1,3 +1,5 @@
+import {errors} from 'appium/driver.js';
+
 import type {FlutterDriver} from '../../driver.js';
 
 const waitForConstructor =
@@ -10,8 +12,7 @@ const waitForConstructor =
         timeout: durationMilliseconds,
       };
     } else if (typeof durationMilliseconds !== `undefined`) {
-      // @todo BaseDriver's errors.InvalidArgumentError();
-      throw new Error(`durationMilliseconds is not a valid options`);
+      throw new errors.InvalidArgumentError('durationMilliseconds must be a number');
     }
 
     await self.executeElementCommand(command, elementBase64, args);

@@ -1,4 +1,5 @@
 import {byValueKey, byText, byTooltip, type SerializableFinder} from 'appium-flutter-finder';
+import {errors} from 'appium/driver.js';
 
 import type {FlutterDriver} from '../driver.js';
 
@@ -34,19 +35,23 @@ function getFinderBase64(input: FinderInput): string {
     return serializeFinder(input);
   }
 
-  if ('key' in input) {
-    return byValueKey(input.key);
+  if (input && typeof input === 'object') {
+    if ('key' in input) {
+      return byValueKey(input.key);
+    }
+
+    if ('text' in input) {
+      return byText(input.text);
+    }
+
+    if ('label' in input) {
+      return byTooltip(input.label);
+    }
   }
 
-  if ('text' in input) {
-    return byText(input.text);
-  }
-
-  if ('label' in input) {
-    return byTooltip(input.label);
-  }
-
-  throw new Error('Invalid finder input: must provide key, text, label, raw finder, or FlutterElement');
+  throw new errors.InvalidArgumentError(
+    'Invalid finder input: must provide key, text, label, raw finder, or FlutterElement',
+  );
 }
 
 // Generic helper to wrap assert commands

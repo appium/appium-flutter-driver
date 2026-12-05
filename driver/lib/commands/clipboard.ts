@@ -8,10 +8,14 @@ export function validateClipboardContent(content: unknown, contentType: unknown 
   if (typeof content !== 'string') {
     throw new errors.InvalidArgumentError('Clipboard content must be a base64-encoded string');
   }
+  if (content === '') {
+    return;
+  }
   const normalized = content.replace(/[ \t\r\n]/g, '');
   const bytes = Buffer.from(normalized, 'base64');
   const encoded = bytes.toString('base64');
-  if ((!normalized && content) || (normalized !== encoded && normalized !== encoded.replace(/=+$/, ''))) {
+  const expected = normalized.endsWith('=') ? encoded : encoded.replace(/=+$/, '');
+  if (!normalized || normalized !== expected) {
     throw new errors.InvalidArgumentError('Invalid base64 clipboard content');
   }
   if (contentType === 'plaintext' && !isUtf8(bytes)) {

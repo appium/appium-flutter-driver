@@ -25,13 +25,11 @@ export const scroll = async (
     typeof durationMilliseconds !== `number` ||
     typeof frequency !== `number`
   ) {
-    // @todo BaseDriver's errors.InvalidArgumentError();
-    throw new Error(`${opts} is not a valid options`);
+    throw new errors.InvalidArgumentError('dx, dy, durationMilliseconds and frequency must be numbers');
   }
 
   if (dx === 0 && dy === 0) {
-    // @todo BaseDriver's errors.InvalidArgumentError();
-    throw new Error(`${opts} is not a valid options`);
+    throw new errors.InvalidArgumentError('At least one of dx and dy must be nonzero');
   }
 
   return await self.executeElementCommand(`scroll`, elementBase64, {
@@ -56,7 +54,7 @@ export const longTap = async (
   const {durationMilliseconds = 1000, frequency = 60} = options;
 
   if (typeof durationMilliseconds !== 'number' || typeof frequency !== 'number') {
-    throw new Error(`Invalid longTap options: ${JSON.stringify(options)}`);
+    throw new errors.InvalidArgumentError('durationMilliseconds and frequency must be numbers');
   }
 
   return await self.executeElementCommand('scroll', elementBase64, {
@@ -101,7 +99,12 @@ const scrollUntil =
       waitTimeoutMilliseconds: timeout,
     } = opts;
     if (!validateOps(alignment, dxScroll, dyScroll)) {
-      throw new Error(`${opts} is not a valid options`);
+      throw new errors.InvalidArgumentError(
+        'alignment, dxScroll and dyScroll must be numbers, and at least one scroll delta must be nonzero',
+      );
+    }
+    if (typeof durationMilliseconds !== 'number' || (frequency !== undefined && typeof frequency !== 'number')) {
+      throw new errors.InvalidArgumentError('durationMilliseconds and frequency must be numbers');
     }
     if (timeout !== undefined && (!Number.isSafeInteger(timeout) || timeout < 0)) {
       throw new errors.InvalidArgumentError('waitTimeoutMilliseconds must be a non-negative integer');
@@ -135,7 +138,7 @@ const scrollUntil =
       try {
         await bounded(scroll(self, element, {dx: dxScroll, dy: dyScroll, durationMilliseconds, frequency}, ms), ms);
       } catch (error) {
-        if (error instanceof errors.TimeoutError) {
+        if (error instanceof errors.TimeoutError || error instanceof errors.InvalidArgumentError) {
           throw error;
         }
         // A transient gesture error can be retried while the finder is pending.
@@ -163,8 +166,7 @@ export const scrollIntoView = async (
 ) => {
   const {alignment = 0.0, timeout} = opts;
   if (typeof alignment !== `number` || (typeof timeout !== `undefined` && typeof timeout !== `number`)) {
-    // @todo BaseDriver's errors.InvalidArgumentError();
-    throw new Error(`${opts} is not a valid options`);
+    throw new errors.InvalidArgumentError('alignment and timeout must be numbers');
   }
 
   const args = typeof timeout === `number` ? {alignment, timeout} : {alignment};

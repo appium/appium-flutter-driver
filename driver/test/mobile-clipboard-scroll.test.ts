@@ -24,12 +24,16 @@ it('validates clipboard writes before forwarding and preserves binary content', 
     ['!!!', 'image'],
     ['/w==', 'plaintext'],
     ['=', 'plaintext'],
+    [' \t\n', 'plaintext'],
+    ['YQ=', 'plaintext'],
+    ['YR', 'plaintext'],
   ]) {
     await assert.rejects(setClipboard.call(driver, value, type), errors.InvalidArgumentError);
   }
   for (const [value, type] of [
     ['', 'plaintext'],
     ['YQ', 'plaintext'],
+    ['Y Q==\n', 'plaintext'],
     ['/w==', 'image'],
     ['YQ==', 'url'],
   ]) {
@@ -38,6 +42,7 @@ it('validates clipboard writes before forwarding and preserves binary content', 
   assert.deepEqual(writes, [
     ['', 'plaintext'],
     ['YQ', 'plaintext'],
+    ['Y Q==\n', 'plaintext'],
     ['/w==', 'image'],
     ['YQ==', 'url'],
   ]);
@@ -48,6 +53,20 @@ for (const [wait, scrollUntil] of [
   ['waitForTappable', scrollUntilTapable],
 ] as const) {
   const options = {item: 'target', alignment: 0.5, dxScroll: 0, dyScroll: -60, durationMilliseconds: 50};
+
+  it(`${wait}: rejects invalid gesture options before waiting for the target`, async () => {
+    const calls: string[] = [];
+    const driver = {
+      executeElementCommand: async (cmd: string) => calls.push(cmd),
+    } as unknown as FlutterDriver;
+    for (const invalid of [{dyScroll: 0}, {frequency: 'fast'}, {durationMilliseconds: '50'}]) {
+      await assert.rejects(
+        scrollUntil(driver, 'list', {...options, ...invalid} as typeof options),
+        errors.InvalidArgumentError,
+      );
+    }
+    assert.deepEqual(calls, []);
+  });
 
   it(`${wait}: skips a gesture longer than the remaining timeout`, async () => {
     const calls: string[] = [];

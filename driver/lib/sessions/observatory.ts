@@ -213,6 +213,8 @@ export async function executeElementCommand(
     );
   }
   if (data.isError) {
+    // Flutter Driver returns TimeoutException as a message without an error code.
+    // Match its command-specific prefix so exception details and stack traces can vary.
     if (typeof data.response === 'string' && data.response.startsWith(`Timeout while executing ${command}:`)) {
       throw new errors.TimeoutError(data.response);
     }
