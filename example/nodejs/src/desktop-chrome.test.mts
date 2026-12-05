@@ -74,10 +74,16 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
         const result = await driver.execute('flutter:' + command, count, {subtreeDepth: 1, includeProperties: false});
         assert.ok(result.description);
       }
-      assert.equal(typeof (await driver.execute('flutter:setSemantics', true, 5000)), 'boolean');
+      assert.equal(await driver.execute('flutter:setSemantics', true, 5000), true);
       assert.equal(await driver.execute('flutter:setSemantics', true), false);
       assert.ok(Number.isInteger(await driver.execute('flutter:getSemanticsId', button)));
-      assert.equal(typeof (await driver.execute('flutter:setSemantics', false)), 'boolean');
+      const handleCount = async () => Number((await driver.execute('flutter:requestData', 'semanticsHandleCount')).response.message);
+      const beforeRelease = await handleCount();
+      const changed = await driver.execute('flutter:setSemantics', false);
+      const afterRelease = await handleCount();
+      assert.ok(afterRelease < beforeRelease);
+      assert.equal(changed, afterRelease === 0);
+      assert.equal(await driver.execute('flutter:setSemantics', false), false);
       await assert.rejects(driver.execute('flutter:setSemantics', 'true'), /expects a boolean/);
       assert.equal(
         Buffer.from(await driver.takeScreenshot(), 'base64')
@@ -89,10 +95,10 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
 
     await t.test('text entry, clearing, and submitting', async () => {
       const field = byValueKey('field');
-      for (const enabled of [false, true]) {
-        const reply = await driver.execute('flutter:setTextEntryEmulation', enabled);
-        assert.equal(reply.isError, false);
-      }
+      await driver.execute('flutter:setTextEntryEmulation', false);
+      await assert.rejects(driver.elementSendKeys(field, 'disabled'), /Text emulation is disabled/);
+      assert.equal(await driver.execute('flutter:checkHealth'), 'ok');
+      await driver.execute('flutter:setTextEntryEmulation', true);
       await driver.elementSendKeys(field, 'initial');
       assert.equal(await driver.getElementText(byType('EditableText')), 'initial');
       await driver.elementClear(field);
@@ -121,6 +127,16 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
         await driver.execute('flutter:scrollIntoView', item, {alignment: 0.5});
         await driver.execute('flutter:assertTappable', item);
       }
+    });
+    await t.test('returns a WebDriver timeout when a gesture exceeds the scroll budget', async () => {
+      const response = await fetch(`http://127.0.0.1:4723/session/${driver.sessionId}/execute/sync`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({script: 'flutter:scrollUntilTapable', args: [byValueKey('list'), {
+          item: byText('absent'), dyScroll: -120, durationMilliseconds: 3000, waitTimeoutMilliseconds: 350,
+        }]}),
+      });
+      assert.equal((await response.json()).value.error, 'timeout');
     });
     await t.test('registered application command extensions', async () => {
       const text = await driver.execute('flutter:getTextWithCommandExtension', {findBy: count});
@@ -168,7 +184,10 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
     await t.test('round-trips clipboard text on the configured origin', async () => {
       const encoded = Buffer.from(`こんにちは${EOL}Flutter`).toString('base64');
       await driver.execute('flutter:setClipboard', encoded);
+      await assert.rejects(driver.execute('flutter:setClipboard', '!!!'), /base64-encoded plaintext/);
       assert.equal(await driver.execute('flutter:getClipboard'), encoded);
+      await driver.execute('flutter:setClipboard', '');
+      assert.equal(await driver.execute('flutter:getClipboard'), '');
     });
 
     await t.test('navigates back to the Flutter app', async () => {

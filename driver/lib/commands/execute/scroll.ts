@@ -3,7 +3,7 @@ import _ from 'lodash';
 
 import type {FlutterDriver} from '../../driver.js';
 import {decode} from '../../sessions/base64url.js';
-import type {DesktopChromium} from '../../sessions/desktop-chromium.js';
+import {DEFAULT_BROWSER_TIMEOUT_MS, type DesktopChromium} from '../../sessions/desktop-chromium.js';
 import {waitFor, waitForTappable} from './wait.js';
 
 export const scroll = async (
@@ -100,14 +100,8 @@ async function scrollUntilInBrowser(
   browser: DesktopChromium,
   command: 'waitFor' | 'waitForTappable',
   center: {dx: number; dy: number},
-  {
-    item,
-    dxScroll = 0,
-    dyScroll = 0,
-    durationMilliseconds: duration = 100,
-    frequency = 60,
-    waitTimeoutMilliseconds,
-  }: ScrollUntilOptions,
+  {item, dxScroll = 0, dyScroll = 0, durationMilliseconds: duration = 100, frequency = 60}: ScrollUntilOptions,
+  deadline: number,
 ) {
   if (!Number.isFinite(duration) || duration < 0 || !Number.isFinite(frequency) || frequency <= 0) {
     throw new errors.InvalidArgumentError('Scroll duration must be non-negative and frequency must be positive');
@@ -129,29 +123,34 @@ async function scrollUntilInBrowser(
     y: y + Math.round(((endY - y) * (i + 1)) / steps),
     duration: Math.round((duration * (i + 1)) / steps) - Math.round((duration * i) / steps),
   }));
+  const releasePauseMs = 100;
   const actions = [
     {type: 'pointerMove', x, y, duration: 0},
     {type: 'pointerDown', button: 0},
     ...moves,
     // Release after the pointer stops so a fling cannot skip the target
     // while Flutter waits for the next idle frame.
-    {type: 'pause', duration: 100},
+    {type: 'pause', duration: releasePauseMs},
     {type: 'pointerUp', button: 0},
   ];
   // Flutter has one reply slot. Keep polling it even when ChromeDriver rejects a gesture.
-  const result = await browser.execute(
-    {...JSON.parse(decode(item)), command, timeout: waitTimeoutMilliseconds},
-    async () => {
-      try {
-        await browser.performActions([
-          {type: 'pointer', id: 'flutter-scroll', parameters: {pointerType: 'touch'}, actions},
-        ]);
-      } catch {
-        // A rejected sequence may have left a pointer down. Reset before retrying.
-        await browser.releaseActions().catch(() => {});
-      }
-    },
-  );
+  const timeout = deadline - Date.now();
+  if (timeout <= 0) {
+    throw new errors.TimeoutError(`Flutter ${command} exceeded the scroll timeout`);
+  }
+  const result = await browser.execute({...JSON.parse(decode(item)), command, timeout}, async (remainingMs) => {
+    if (duration + releasePauseMs > remainingMs) {
+      return;
+    }
+    try {
+      await browser.performActions([
+        {type: 'pointer', id: 'flutter-scroll', parameters: {pointerType: 'touch'}, actions},
+      ]);
+    } catch {
+      // A rejected sequence may have left a pointer down. Reset before retrying.
+      await browser.releaseActions().catch(() => {});
+    }
+  });
   if (result.isError) {
     throw new Error(`Flutter ${command} failed: ${JSON.stringify(result.response)}`);
   }
@@ -175,9 +174,12 @@ const scrollUntil =
     }
 
     if (self.desktopChromium) {
-      const center = await self.executeElementCommand('get_offset', elementBase64, {offsetType: 'center'});
-      await scrollUntilInBrowser(self.desktopChromium, command, center, opts);
-      return scrollIntoView(self, item, {alignment});
+      const timeout = waitTimeoutMilliseconds ?? DEFAULT_BROWSER_TIMEOUT_MS;
+      const deadline = Date.now() + timeout;
+      const remainingMs = () => Math.max(0, deadline - Date.now());
+      const center = await self.executeElementCommand('get_offset', elementBase64, {offsetType: 'center', timeout});
+      await scrollUntilInBrowser(self.desktopChromium, command, center, opts, deadline);
+      return scrollIntoView(self, item, {alignment, timeout: remainingMs()});
     }
 
     // An expectation for checking that an element, known to be present on the widget tree, is visible

@@ -67,6 +67,10 @@ it('uses the active origin clipboard permission and preserves base64 plaintext',
   await chrome.clipboard('plaintext', encoded);
   assert.equal(await chrome.clipboard('plaintext'), encoded);
   assert.deepEqual(permissions, ['clipboard-write', 'clipboard-read']);
+  for (const invalid of ['!!!', 'Y===', '/w==', '   ']) {
+    await assert.rejects(chrome.clipboard('plaintext', invalid), errors.InvalidArgumentError);
+    assert.equal(Buffer.from(text).toString('base64'), encoded);
+  }
   permission = 'prompt';
   await assert.rejects(chrome.clipboard('plaintext', ''), /clipboard-write permission/);
   assert.equal(Buffer.from(text).toString('base64'), encoded);
@@ -84,7 +88,7 @@ it('clamps an offscreen drag and continues the pending wait after a rejected ges
         this.$flutterDriverResult = JSON.stringify({isError: false, response: {status: 'ok'}});
       } else {
         assert.equal(command.command, 'waitForTappable');
-        assert.equal(command.timeout, '10000');
+        assert.ok(Number(command.timeout) > 0 && Number(command.timeout) <= 10000);
       }
     },
   };
@@ -131,4 +135,31 @@ it('reports unsupported operations for unknown execute commands', async () => {
       message: `Command not supported: "${command}"`,
     });
   }
+});
+
+it('skips gestures longer than the remaining finder wait', async (t) => {
+  const browser = new DesktopChromium();
+  t.mock.method(browser, 'viewportSize', async () => [400, 300]);
+  const perform = t.mock.method(browser, 'performActions', async () => {});
+  t.mock.method(browser, 'execute', async (_command, whilePending) => {
+    await whilePending(350);
+    return {isError: true, response: 'target missing'};
+  });
+  const self = {
+    desktopChromium: browser,
+    executeElementCommand: async () => ({dx: 100, dy: 100}),
+  } as unknown as FlutterDriver;
+  const item = Buffer.from(JSON.stringify({finderType: 'ByText', text: 'absent'})).toString('base64');
+  await assert.rejects(
+    scrollUntilTapable(self, item, {
+      item,
+      alignment: 0,
+      dxScroll: 0,
+      dyScroll: -120,
+      durationMilliseconds: 3000,
+      waitTimeoutMilliseconds: 350,
+    }),
+    /target missing/,
+  );
+  assert.equal(perform.mock.callCount(), 0);
 });

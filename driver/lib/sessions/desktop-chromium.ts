@@ -1,9 +1,10 @@
+import {isUtf8} from 'node:buffer';
 import {setTimeout as delay} from 'node:timers/promises';
 
 import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
 
-const DEFAULT_TIMEOUT_MS = 10000;
+export const DEFAULT_BROWSER_TIMEOUT_MS = 10000;
 
 // Flutter publishes all replies to one slot. If a command times out, only start
 // another once the late reply arrives or navigation creates a new document.
@@ -100,9 +101,17 @@ export class DesktopChromium {
       throw new errors.UnsupportedOperationError(`The active browser page requires the ${permission} permission`);
     }
     if (content !== undefined) {
-      await this.runScript('return navigator.clipboard.writeText(arguments[0])', [
-        Buffer.from(content, 'base64').toString('utf8'),
-      ]);
+      const normalized = content.replace(/[ \t\r\n]/g, '');
+      const bytes = Buffer.from(normalized, 'base64');
+      const encoded = bytes.toString('base64');
+      if (
+        (!normalized && content) ||
+        (normalized !== encoded && normalized !== encoded.replace(/=+$/, '')) ||
+        !isUtf8(bytes)
+      ) {
+        throw new errors.InvalidArgumentError('Clipboard content must be base64-encoded plaintext');
+      }
+      await this.runScript('return navigator.clipboard.writeText(arguments[0])', [bytes.toString('utf8')]);
       return;
     }
     const text = await this.runScript('return navigator.clipboard.readText()');
@@ -129,8 +138,8 @@ export class DesktopChromium {
     return this.driver.sendCommand('/actions', 'DELETE');
   }
 
-  async execute(command: Record<string, any>, whilePending?: () => Promise<void>) {
-    const timeout = command.timeout ?? DEFAULT_TIMEOUT_MS;
+  async execute(command: Record<string, any>, whilePending?: (remainingMs: number) => Promise<void>) {
+    const timeout = command.timeout ?? DEFAULT_BROWSER_TIMEOUT_MS;
     if (!Number.isSafeInteger(timeout) || timeout < 0) {
       throw new errors.InvalidArgumentError('Flutter timeout must be a non-negative integer in milliseconds');
     }
@@ -139,19 +148,36 @@ export class DesktopChromium {
     const payload = JSON.stringify(Object.fromEntries(params.map(([key, value]) => [key, String(value)])));
     const deadline = Date.now() + timeout;
     let started = false;
-    do {
+    while (true) {
       if (!started) {
         started = Boolean(await this.runScript(START_COMMAND, [payload]));
       }
       if (started) {
         const result = await this.runScript('return window.$flutterDriverResult');
         if (typeof result === 'string') {
-          return JSON.parse(result) as {isError: boolean; response: any};
+          const reply = JSON.parse(result) as {isError: boolean; response: any};
+          if (
+            reply.isError &&
+            typeof reply.response === 'string' &&
+            reply.response.startsWith(`Timeout while executing ${command.command}:`)
+          ) {
+            throw new errors.TimeoutError(reply.response);
+          }
+          return reply;
         }
-        await whilePending?.();
+      }
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) {
+        break;
+      }
+      if (started) {
+        await whilePending?.(remainingMs);
       }
       await delay(Math.min(100, Math.max(0, deadline - Date.now())));
-    } while (Date.now() < deadline);
+      if (!started && Date.now() >= deadline) {
+        break;
+      }
+    }
     throw new errors.TimeoutError(
       started
         ? `Flutter ${command.command} timed out after ${timeout} ms`
