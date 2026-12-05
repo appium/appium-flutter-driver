@@ -248,11 +248,27 @@ it('closes existing socket and forwarding connections before restarting localSer
 });
 
 for (const context of ['FLUTTER', 'NATIVE_APP']) {
+  it(`normalizes clipboard execute names before forwarding in ${context}`, async () => {
+    const driver = fakeDriver();
+    driver.currentContext = context;
+    for (const space of ['', ' ', '   ']) {
+      for (const method of ['setClipboard', 'getClipboard']) {
+        const params = method === 'setClipboard' ? [{content: 'YQ=='}] : [];
+        await FlutterDriver.prototype.executeCommand.call(driver, 'execute', `mobile:${space}${method}`, params);
+        assert.deepEqual(driver.proxydriver.executeCommand.mock.calls.at(-1)?.arguments, [
+          'execute',
+          `mobile: ${method}`,
+          params,
+        ]);
+      }
+    }
+  });
+
   it(`validates mobile clipboard writes and forwards native options in ${context}`, async () => {
     const driver = fakeDriver();
     driver.currentContext = context;
     await assert.rejects(
-      FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: setClipboard', [
+      FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile:   setClipboard', [
         {content: '/w==', contentType: 'plaintext'},
       ]),
       errors.InvalidArgumentError,

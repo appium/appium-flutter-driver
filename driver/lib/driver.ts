@@ -288,12 +288,15 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
       logger.debug(`Executing FlutterDriver command '${cmd}'`);
       return await super.executeCommand(cmd, ...args);
     } else {
-      const clipboardExecute =
-        cmd === 'execute' &&
-        this.proxydriver &&
-        (args[0] === 'mobile: setClipboard' || args[0] === 'mobile: getClipboard');
-      if (clipboardExecute || this.driverShouldDoProxyCmd(cmd)) {
-        if (clipboardExecute && args[0] === 'mobile: setClipboard') {
+      const clipboardMethod =
+        cmd === 'execute' && this.proxydriver && typeof args[0] === 'string'
+          ? /^\s*mobile\s*:\s*(getClipboard|setClipboard)\s*$/.exec(args[0])?.[1]
+          : undefined;
+      if (clipboardMethod || this.driverShouldDoProxyCmd(cmd)) {
+        if (clipboardMethod) {
+          args[0] = `mobile: ${clipboardMethod}`;
+        }
+        if (clipboardMethod === 'setClipboard') {
           const payload = args[1]?.[0] as {content?: unknown; contentType?: unknown} | undefined;
           validateClipboardContent(payload?.content, payload?.contentType);
         } else if (cmd === 'setClipboard') {
