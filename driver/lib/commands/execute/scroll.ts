@@ -6,6 +6,8 @@ import B from 'bluebird';
 import type {FlutterDriver} from '../../driver.js';
 import {waitFor, waitForTappable} from './wait.js';
 
+const MAX_TIMER_MS = 2_147_483_647;
+
 export const scroll = async (
   self: FlutterDriver,
   elementBase64: string,
@@ -32,15 +34,20 @@ export const scroll = async (
     throw new errors.InvalidArgumentError('At least one of dx and dy must be nonzero');
   }
 
-  return await self.executeElementCommand(`scroll`, elementBase64, {
-    dx,
-    dy,
-    // 'scroll' expects microseconds
-    // https://github.com/flutter/flutter/blob/master/packages/flutter_driver/lib/src/common/gesture.dart#L33-L38
-    duration: durationMilliseconds * 1000,
-    frequency,
-    ...(timeout === undefined ? {} : {timeout}),
-  });
+  return await self.executeElementCommand(
+    `scroll`,
+    elementBase64,
+    {
+      dx,
+      dy,
+      // 'scroll' expects microseconds
+      // https://github.com/flutter/flutter/blob/master/packages/flutter_driver/lib/src/common/gesture.dart#L33-L38
+      duration: durationMilliseconds * 1000,
+      frequency,
+      ...(timeout === undefined ? {} : {timeout}),
+    },
+    timeout,
+  );
 };
 
 export const longTap = async (
@@ -106,8 +113,8 @@ const scrollUntil =
     if (typeof durationMilliseconds !== 'number' || (frequency !== undefined && typeof frequency !== 'number')) {
       throw new errors.InvalidArgumentError('durationMilliseconds and frequency must be numbers');
     }
-    if (timeout !== undefined && (!Number.isSafeInteger(timeout) || timeout < 0)) {
-      throw new errors.InvalidArgumentError('waitTimeoutMilliseconds must be a non-negative integer');
+    if (timeout !== undefined && (!Number.isSafeInteger(timeout) || timeout < 0 || timeout > MAX_TIMER_MS)) {
+      throw new errors.InvalidArgumentError(`waitTimeoutMilliseconds must be an integer between 0 and ${MAX_TIMER_MS}`);
     }
 
     const deadline = timeout === undefined ? Infinity : performance.now() + timeout;
@@ -128,7 +135,8 @@ const scrollUntil =
       ms === undefined ? operation : B.resolve(operation).timeout(ms, timeoutError());
 
     // Observe the finder immediately so a failure during a gesture is retained.
-    const target = B.resolve(wait(self, item, remaining())).reflect();
+    const finderTimeout = remaining();
+    const target = B.resolve(wait(self, item, finderTimeout, finderTimeout)).reflect();
     while (target.isPending()) {
       const ms = remaining();
       if (ms !== undefined && durationMilliseconds >= ms) {
@@ -150,7 +158,7 @@ const scrollUntil =
       throw result.reason();
     }
     const ms = remaining();
-    return await bounded(scrollIntoView(self, item, {alignment, timeout: ms}), ms);
+    return await bounded(scrollIntoView(self, item, {alignment, timeout: ms}, ms), ms);
   };
 
 export const scrollUntilVisible = scrollUntil(waitFor);
@@ -163,6 +171,7 @@ export const scrollIntoView = async (
     alignment: number;
     timeout?: number;
   },
+  replyTimeout?: number,
 ) => {
   const {alignment = 0.0, timeout} = opts;
   if (typeof alignment !== `number` || (typeof timeout !== `undefined` && typeof timeout !== `number`)) {
@@ -171,5 +180,5 @@ export const scrollIntoView = async (
 
   const args = typeof timeout === `number` ? {alignment, timeout} : {alignment};
 
-  return await self.executeElementCommand(`scrollIntoView`, elementBase64, args);
+  return await self.executeElementCommand(`scrollIntoView`, elementBase64, args, replyTimeout);
 };

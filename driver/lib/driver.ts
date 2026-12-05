@@ -14,7 +14,7 @@ import {BaseDriver, errors} from 'appium/driver.js';
 // @ts-ignore: no 'errors' export module
 import _ from 'lodash';
 
-import {getClipboard, setClipboard, validateClipboardContent} from './commands/clipboard.js';
+import {getClipboard, setClipboard, prepareClipboardContent} from './commands/clipboard.js';
 import {
   driverShouldDoProxyCmd,
   FLUTTER_CONTEXT_NAME,
@@ -260,7 +260,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     return result;
   }
 
-  public async executeCommand(cmd: string, ...args: [string, [{skipAttachObservatoryUrl: string; any: any}]]) {
+  public async executeCommand(cmd: string, ...args: any[]) {
     const mobileMethod = getMobileMethodName(cmd, args[0]);
     if (mobileMethod) {
       args[0] = `mobile: ${mobileMethod}`;
@@ -301,11 +301,17 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
       const isClipboardExecute =
         cmd === 'execute' && this.proxydriver && (mobileMethod === 'getClipboard' || mobileMethod === 'setClipboard');
       if (isClipboardExecute || this.driverShouldDoProxyCmd(cmd)) {
+        const payload = isClipboardExecute ? args[1]?.[0] : undefined;
+        // XCUITest's RemoteXPC pasteboard uses raw strings for text and URLs.
+        const xpcText =
+          payload?.mode === 'xpc' &&
+          _.toLower(this.internalCaps.platformName) === 'ios' &&
+          [undefined, 'plaintext', 'url'].includes(payload.contentType);
         if (isClipboardExecute && mobileMethod === 'setClipboard') {
-          const payload = args[1]?.[0] as {content?: unknown; contentType?: unknown} | undefined;
-          validateClipboardContent(payload?.content, payload?.contentType);
+          const content = prepareClipboardContent(payload?.content, payload?.contentType, xpcText);
+          args[1] = [{...payload, content}, ...args[1].slice(1)];
         } else if (cmd === 'setClipboard') {
-          validateClipboardContent(args[0], args[1]);
+          args[0] = prepareClipboardContent(args[0], args[1]);
         }
         logger.debug(`Executing proxied driver command '${cmd}'`);
 
@@ -315,7 +321,8 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
         // Here we manually reset the FlutterDriver CommandTimeout for commands that goes to proxy.
         await this.clearNewCommandTimeout();
         try {
-          return await this.proxydriver?.executeCommand(cmd, ...args);
+          const result = await this.proxydriver?.executeCommand(cmd, ...args);
+          return mobileMethod === 'getClipboard' && xpcText ? Buffer.from(result, 'utf8').toString('base64') : result;
         } finally {
           await this.startNewCommandTimeout();
         }

@@ -4,7 +4,12 @@ import type {FlutterDriver} from '../../driver.js';
 
 const waitForConstructor =
   (command: `waitForAbsent` | `waitFor` | `waitForTappable`) =>
-  async (self: FlutterDriver, elementBase64: string, durationMilliseconds?: number): Promise<string> => {
+  async (
+    self: FlutterDriver,
+    elementBase64: string,
+    durationMilliseconds?: number,
+    replyTimeout?: number,
+  ): Promise<string> => {
     let args = {};
 
     if (typeof durationMilliseconds === `number`) {
@@ -15,7 +20,7 @@ const waitForConstructor =
       throw new errors.InvalidArgumentError('durationMilliseconds must be a number');
     }
 
-    await self.executeElementCommand(command, elementBase64, args);
+    await self.executeElementCommand(command, elementBase64, args, replyTimeout);
     return elementBase64;
   };
 

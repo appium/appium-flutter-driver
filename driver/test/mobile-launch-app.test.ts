@@ -303,7 +303,7 @@ for (const context of ['FLUTTER', 'NATIVE_APP']) {
     );
     assert.equal(driver.proxydriver.executeCommand.mock.callCount(), 0);
     for (const params of [
-      {content: 'YQ==', label: 'Android'},
+      {content: 'YQ', label: 'Android'},
       {content: '/w==', contentType: 'image', mode: 'xpc'},
     ]) {
       await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: setClipboard', [params]);
@@ -319,3 +319,40 @@ for (const context of ['FLUTTER', 'NATIVE_APP']) {
     );
   });
 }
+
+it('converts iOS XPC text and URLs at the native clipboard boundary', async () => {
+  for (const [contentType, text] of [
+    [undefined, '日本語'],
+    ['plaintext', ''],
+    ['url', 'https://example.com/'],
+  ] as const) {
+    const driver = fakeDriver();
+    const options = {mode: 'xpc', contentType};
+    const content = Buffer.from(text).toString('base64');
+    await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: setClipboard', [
+      {...options, content},
+    ]);
+    assert.deepEqual(driver.proxydriver.executeCommand.mock.calls[0].arguments, [
+      'execute',
+      'mobile: setClipboard',
+      [{...options, content: text}],
+    ]);
+    const reader = {...driver, proxydriver: {executeCommand: async () => text}};
+    assert.equal(
+      await FlutterDriver.prototype.executeCommand.call(reader, 'execute', 'mobile: getClipboard', [options]),
+      content,
+    );
+  }
+});
+
+it('normalizes base64 for the proxied native clipboard endpoint', async () => {
+  const driver = fakeDriver();
+  driver.currentContext = 'NATIVE_APP';
+  await FlutterDriver.prototype.executeCommand.call(driver, 'setClipboard', 'Y Q', 'plaintext', 'label');
+  assert.deepEqual(driver.proxydriver.executeCommand.mock.calls[0].arguments, [
+    'setClipboard',
+    'YQ==',
+    'plaintext',
+    'label',
+  ]);
+});

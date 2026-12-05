@@ -41,8 +41,8 @@ it('validates clipboard writes before forwarding and preserves binary content', 
   }
   assert.deepEqual(writes, [
     ['', 'plaintext'],
-    ['YQ', 'plaintext'],
-    ['Y Q==\n', 'plaintext'],
+    ['YQ==', 'plaintext'],
+    ['YQ==', 'plaintext'],
     ['/w==', 'image'],
     ['YQ==', 'url'],
   ]);
@@ -59,7 +59,12 @@ for (const [wait, scrollUntil] of [
     const driver = {
       executeElementCommand: async (cmd: string) => calls.push(cmd),
     } as unknown as FlutterDriver;
-    for (const invalid of [{dyScroll: 0}, {frequency: 'fast'}, {durationMilliseconds: '50'}]) {
+    for (const invalid of [
+      {dyScroll: 0},
+      {frequency: 'fast'},
+      {durationMilliseconds: '50'},
+      {waitTimeoutMilliseconds: 2_147_483_648},
+    ]) {
       await assert.rejects(
         scrollUntil(driver, 'list', {...options, ...invalid} as typeof options),
         errors.InvalidArgumentError,

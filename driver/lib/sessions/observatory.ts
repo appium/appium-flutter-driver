@@ -198,6 +198,7 @@ export async function executeElementCommand(
   command: string,
   elementBase64?: string,
   extraArgs = {},
+  replyTimeout?: number,
 ) {
   const elementObject = elementBase64 ? JSON.parse(decode(elementBase64)) : {};
   const serializedCommand = {...elementObject, ...extraArgs, command};
@@ -205,7 +206,7 @@ export async function executeElementCommand(
     return await this.desktopChrome.execute(serializedCommand);
   }
   this.log.debug(`>>> ${JSON.stringify(serializedCommand)}`);
-  const data = await (this.socket as IsolateSocket).executeSocketCommand(serializedCommand);
+  const data = await (this.socket as IsolateSocket).executeSocketCommand(serializedCommand, replyTimeout);
   this.log.debug(`<<< ${JSON.stringify(data)} | previous command ${command}`);
   if (!data) {
     throw new Error(
