@@ -1,7 +1,6 @@
 import {setTimeout as delay} from 'node:timers/promises';
 
 import {errors} from 'appium/driver.js';
-import B from 'bluebird';
 
 import type {FlutterDriver} from '../../driver.js';
 import {waitFor, waitForTappable} from './wait.js';
@@ -94,6 +93,38 @@ interface ScrollUntilOptions {
   waitTimeoutMilliseconds?: number;
 }
 
+function createScrollDeadline(timeout?: number) {
+  const deadline = timeout === undefined ? Infinity : performance.now() + timeout;
+  const timeoutError = () => new errors.TimeoutError(`Stop scrolling as timeout ${timeout} ms`);
+  const remainingMs = () => {
+    if (timeout === undefined) {
+      return undefined;
+    }
+    const ms = Math.ceil(deadline - performance.now());
+    if (ms <= 0) {
+      throw timeoutError();
+    }
+    return ms;
+  };
+  // The VM normally enforces the timeout itself. Bound the caller's wait even
+  // when the socket stays connected without delivering a reply.
+  const waitForReply = async <T>(operation: Promise<T>, ms?: number): Promise<T> => {
+    if (ms === undefined) {
+      return operation;
+    }
+    let timer: NodeJS.Timeout | undefined;
+    const expiry = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(timeoutError()), ms);
+    });
+    try {
+      return await Promise.race([operation, expiry]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  return {remainingMs, waitForReply};
+}
+
 const scrollUntil =
   (wait: typeof waitFor) => async (self: FlutterDriver, element: string, opts: ScrollUntilOptions) => {
     const {
@@ -117,48 +148,35 @@ const scrollUntil =
       throw new errors.InvalidArgumentError(`waitTimeoutMilliseconds must be an integer between 0 and ${MAX_TIMER_MS}`);
     }
 
-    const deadline = timeout === undefined ? Infinity : performance.now() + timeout;
-    const timeoutError = () => new errors.TimeoutError(`Stop scrolling as timeout ${timeout} ms`);
-    const remaining = () => {
-      if (timeout === undefined) {
-        return undefined;
-      }
-      const ms = Math.ceil(deadline - performance.now());
-      if (ms <= 0) {
-        throw timeoutError();
-      }
-      return ms;
-    };
-    // The VM normally enforces the timeout itself. Bound the caller's wait even
-    // when the socket stays connected without delivering a reply.
-    const bounded = <T>(operation: Promise<T>, ms?: number) =>
-      ms === undefined ? operation : B.resolve(operation).timeout(ms, timeoutError());
-
+    const {remainingMs, waitForReply} = createScrollDeadline(timeout);
     // Observe the finder immediately so a failure during a gesture is retained.
-    const finderTimeout = remaining();
-    const target = B.resolve(wait(self, item, finderTimeout, finderTimeout)).reflect();
-    while (target.isPending()) {
-      const ms = remaining();
+    const finderTimeout = remainingMs();
+    const target = wait(self, item, finderTimeout, finderTimeout);
+    let pending = true;
+    const markSettled = () => {
+      pending = false;
+    };
+    void target.then(markSettled, markSettled);
+    const gesture = {dx: dxScroll, dy: dyScroll, durationMilliseconds, frequency};
+    while (pending) {
+      const ms = remainingMs();
       if (ms !== undefined && durationMilliseconds >= ms) {
-        await bounded(target, ms);
+        await waitForReply(target, ms);
         break;
       }
       try {
-        await bounded(scroll(self, element, {dx: dxScroll, dy: dyScroll, durationMilliseconds, frequency}, ms), ms);
+        await waitForReply(scroll(self, element, gesture, ms), ms);
       } catch (error) {
         if (error instanceof errors.TimeoutError || error instanceof errors.InvalidArgumentError) {
           throw error;
         }
         // A transient gesture error can be retried while the finder is pending.
-        await delay(Math.min(10, remaining() ?? 10));
+        await delay(Math.min(10, remainingMs() ?? 10));
       }
     }
-    const result = await target;
-    if (result.isRejected()) {
-      throw result.reason();
-    }
-    const ms = remaining();
-    return await bounded(scrollIntoView(self, item, {alignment, timeout: ms}, ms), ms);
+    await target;
+    const ms = remainingMs();
+    return await waitForReply(scrollIntoView(self, item, {alignment, timeout: ms}, ms), ms);
   };
 
 export const scrollUntilVisible = scrollUntil(waitFor);
