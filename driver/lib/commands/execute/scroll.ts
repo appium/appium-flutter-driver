@@ -71,18 +71,6 @@ export const longTap = async (
   });
 };
 
-const validateOps = (alignment: any, dxScroll: any, dyScroll: any): boolean => {
-  if (typeof alignment !== `number` || typeof dxScroll !== `number` || typeof dyScroll !== `number`) {
-    return false;
-  }
-
-  if (dxScroll === 0 && dyScroll === 0) {
-    return false;
-  }
-
-  return true;
-};
-
 interface ScrollUntilOptions {
   item: string;
   alignment?: number;
@@ -91,6 +79,36 @@ interface ScrollUntilOptions {
   durationMilliseconds?: number;
   frequency?: number;
   waitTimeoutMilliseconds?: number;
+}
+
+function parseScrollUntilOptions(opts: ScrollUntilOptions) {
+  const {
+    item,
+    alignment = 0,
+    dxScroll = 0,
+    dyScroll = 0,
+    durationMilliseconds = 100,
+    frequency,
+    waitTimeoutMilliseconds: timeout,
+  } = opts;
+  if (
+    typeof alignment !== 'number' ||
+    typeof dxScroll !== 'number' ||
+    typeof dyScroll !== 'number' ||
+    (dxScroll === 0 && dyScroll === 0)
+  ) {
+    throw new errors.InvalidArgumentError(
+      'alignment, dxScroll and dyScroll must be numbers, and at least one scroll delta must be nonzero',
+    );
+  }
+  if (typeof durationMilliseconds !== 'number' || (frequency !== undefined && typeof frequency !== 'number')) {
+    throw new errors.InvalidArgumentError('durationMilliseconds and frequency must be numbers');
+  }
+  if (timeout !== undefined && (!Number.isSafeInteger(timeout) || timeout < 0 || timeout > MAX_TIMER_MS)) {
+    throw new errors.InvalidArgumentError(`waitTimeoutMilliseconds must be an integer between 0 and ${MAX_TIMER_MS}`);
+  }
+  const gesture = {dx: dxScroll, dy: dyScroll, durationMilliseconds, frequency};
+  return {item, alignment, gesture, timeout};
 }
 
 function createScrollDeadline(timeout?: number) {
@@ -127,27 +145,7 @@ function createScrollDeadline(timeout?: number) {
 
 const scrollUntil =
   (wait: typeof waitFor) => async (self: FlutterDriver, element: string, opts: ScrollUntilOptions) => {
-    const {
-      item,
-      alignment = 0,
-      dxScroll = 0,
-      dyScroll = 0,
-      durationMilliseconds = 100,
-      frequency,
-      waitTimeoutMilliseconds: timeout,
-    } = opts;
-    if (!validateOps(alignment, dxScroll, dyScroll)) {
-      throw new errors.InvalidArgumentError(
-        'alignment, dxScroll and dyScroll must be numbers, and at least one scroll delta must be nonzero',
-      );
-    }
-    if (typeof durationMilliseconds !== 'number' || (frequency !== undefined && typeof frequency !== 'number')) {
-      throw new errors.InvalidArgumentError('durationMilliseconds and frequency must be numbers');
-    }
-    if (timeout !== undefined && (!Number.isSafeInteger(timeout) || timeout < 0 || timeout > MAX_TIMER_MS)) {
-      throw new errors.InvalidArgumentError(`waitTimeoutMilliseconds must be an integer between 0 and ${MAX_TIMER_MS}`);
-    }
-
+    const {item, alignment, gesture, timeout} = parseScrollUntilOptions(opts);
     const {remainingMs, waitForReply} = createScrollDeadline(timeout);
     // Observe the finder immediately so a failure during a gesture is retained.
     const finderTimeout = remainingMs();
@@ -157,10 +155,9 @@ const scrollUntil =
       pending = false;
     };
     void target.then(markSettled, markSettled);
-    const gesture = {dx: dxScroll, dy: dyScroll, durationMilliseconds, frequency};
     while (pending) {
       const ms = remainingMs();
-      if (ms !== undefined && durationMilliseconds >= ms) {
+      if (ms !== undefined && gesture.durationMilliseconds >= ms) {
         await waitForReply(target, ms);
         break;
       }
