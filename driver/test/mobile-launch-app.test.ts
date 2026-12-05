@@ -247,6 +247,34 @@ it('closes existing socket and forwarding connections before restarting localSer
   }
 });
 
+it('normalizes mobile extension names for lifecycle and other native commands', async () => {
+  const driver = fakeDriver();
+  driver.currentContext = 'NATIVE_APP';
+  for (const method of ['activateApp', 'launchApp', 'terminateApp', 'deviceInfo']) {
+    const params = [{skipAttachObservatoryUrl: true}];
+    for (const space of ['', ' ', '   ']) {
+      await FlutterDriver.prototype.executeCommand.call(driver, 'execute', `mobile:${space}${method}`, params);
+      assert.deepEqual(driver.proxydriver.executeCommand.mock.calls.at(-1)?.arguments, [
+        'execute',
+        `mobile: ${method}`,
+        params,
+      ]);
+    }
+  }
+});
+
+it('leaves mobile-prefixed text in regular command arguments untouched', async () => {
+  const driver = fakeDriver();
+  driver.currentContext = 'NATIVE_APP';
+  await FlutterDriver.prototype.executeCommand.call(driver, 'setValue', 'mobile:terminateApp', 'element');
+  assert.deepEqual(driver.proxydriver.executeCommand.mock.calls[0].arguments, [
+    'setValue',
+    'mobile:terminateApp',
+    'element',
+  ]);
+  assert.deepEqual(driver.events, ['clearTimeout', 'proxy', 'startTimeout']);
+});
+
 for (const context of ['FLUTTER', 'NATIVE_APP']) {
   it(`normalizes clipboard execute names before forwarding in ${context}`, async () => {
     const driver = fakeDriver();

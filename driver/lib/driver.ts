@@ -53,6 +53,13 @@ const WEBVIEW_NO_PROXY = [
   [`POST`, new RegExp(`^/session/[^/]+/touch/perform`)],
 ] as RouteMatcher[];
 
+function getMobileMethodName(command: string, script: unknown): string | undefined {
+  if ((command !== 'execute' && command !== 'executeAsync') || typeof script !== 'string') {
+    return undefined;
+  }
+  return /^\s*mobile\s*:\s*([a-zA-Z]\w*)\s*$/.exec(script)?.[1];
+}
+
 class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   public socket: IsolateSocket | null;
   public locatorStrategies = [`key`, `css selector`];
@@ -254,9 +261,12 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   }
 
   public async executeCommand(cmd: string, ...args: [string, [{skipAttachObservatoryUrl: string; any: any}]]) {
-    if (new RegExp(/^[\s]*mobile:[\s]*(activateApp|launchApp)$/).test(args[0])) {
+    const mobileMethod = getMobileMethodName(cmd, args[0]);
+    if (mobileMethod) {
+      args[0] = `mobile: ${mobileMethod}`;
+    }
+    if (mobileMethod === 'activateApp' || mobileMethod === 'launchApp') {
       const {skipAttachObservatoryUrl = false} = args[1]?.[0] ?? {};
-      const isActivateApp = /^[\s]*mobile:[\s]*activateApp$/.test(args[0]);
       // This bypasses BaseDriver.executeCommand, so pause the FlutterDriver CommandTimeout here:
       // the reconnect can wait for the observatory URL much longer than newCommandTimeout.
       await this.clearNewCommandTimeout();
@@ -267,12 +277,12 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
         }
         await reconnectAfterAppLaunch.bind(this)(async () => {
           await this.proxydriver?.executeCommand(cmd, ...args);
-        }, isActivateApp);
+        }, mobileMethod === 'activateApp');
         return;
       } finally {
         await this.startNewCommandTimeout();
       }
-    } else if (new RegExp(/^[\s]*mobile:[\s]*terminateApp$/).test(args[0])) {
+    } else if (mobileMethod === 'terminateApp') {
       // to make the behavior as same as this.terminateApp
       return await this.proxydriver?.executeCommand(cmd, ...args);
     } else if (cmd === `receiveAsyncResponse`) {
@@ -288,15 +298,10 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
       logger.debug(`Executing FlutterDriver command '${cmd}'`);
       return await super.executeCommand(cmd, ...args);
     } else {
-      const clipboardMethod =
-        cmd === 'execute' && this.proxydriver && typeof args[0] === 'string'
-          ? /^\s*mobile\s*:\s*(getClipboard|setClipboard)\s*$/.exec(args[0])?.[1]
-          : undefined;
-      if (clipboardMethod || this.driverShouldDoProxyCmd(cmd)) {
-        if (clipboardMethod) {
-          args[0] = `mobile: ${clipboardMethod}`;
-        }
-        if (clipboardMethod === 'setClipboard') {
+      const isClipboardExecute =
+        cmd === 'execute' && this.proxydriver && (mobileMethod === 'getClipboard' || mobileMethod === 'setClipboard');
+      if (isClipboardExecute || this.driverShouldDoProxyCmd(cmd)) {
+        if (isClipboardExecute && mobileMethod === 'setClipboard') {
           const payload = args[1]?.[0] as {content?: unknown; contentType?: unknown} | undefined;
           validateClipboardContent(payload?.content, payload?.contentType);
         } else if (cmd === 'setClipboard') {
