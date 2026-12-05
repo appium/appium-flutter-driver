@@ -3,6 +3,7 @@ import {it} from 'node:test';
 import {compileFunction} from 'node:vm';
 
 import {Chromedriver} from 'appium-chromedriver';
+import {errors} from 'appium/driver.js';
 
 import {execute} from '../build/lib/commands/execute.js';
 import {scrollUntilTapable} from '../build/lib/commands/execute/scroll.js';
@@ -122,10 +123,11 @@ it('clamps an offscreen drag and continues the pending wait after a rejected ges
   await assert.rejects(scrollUntilTapable(self, item, opts), /"reason":"missing target"/);
 });
 
-it('preserves the mobile error type for unknown execute commands', async () => {
+it('reports unsupported operations for unknown execute commands', async () => {
   for (const command of ['flutter:unknownCommand', 'unknownCommand']) {
     await assert.rejects(execute.call({} as FlutterDriver, command, []), {
-      name: 'Error',
+      constructor: errors.UnsupportedOperationError,
+      error: 'unsupported operation',
       message: `Command not supported: "${command}"`,
     });
   }

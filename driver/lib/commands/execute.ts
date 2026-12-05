@@ -218,7 +218,7 @@ const commandHandlers: CommandMap = {
 export const execute = async function (this: FlutterDriver, rawCommand: string, args: any[]) {
   const matching = rawCommand.match(flutterCommandRegex);
   if (!matching) {
-    throw new Error(`Command not supported: "${rawCommand}"`);
+    throw new errors.UnsupportedOperationError(`Command not supported: "${rawCommand}"`);
   }
 
   const command = matching[1].trim();
@@ -237,7 +237,7 @@ export const execute = async function (this: FlutterDriver, rawCommand: string, 
   }
   const handlers = Object.hasOwn(mobileCommandHandlers, command) ? mobileCommandHandlers : commandHandlers;
   if (!Object.hasOwn(handlers, command)) {
-    throw new Error(`Command not supported: "${rawCommand}"`);
+    throw new errors.UnsupportedOperationError(`Command not supported: "${rawCommand}"`);
   }
   const handler = handlers[command];
   return await handler(this, ...args);
