@@ -4,6 +4,9 @@ import {compileFunction} from 'node:vm';
 
 import {Chromedriver} from 'appium-chromedriver';
 
+import {execute} from '../build/lib/commands/execute.js';
+import {scrollUntilTapable} from '../build/lib/commands/execute/scroll.js';
+import type {FlutterDriver} from '../build/lib/driver.js';
 import {DesktopChromium} from '../build/lib/sessions/desktop-chromium.js';
 
 it('keeps a late Flutter web reply separate from the next command', async (t) => {
@@ -67,4 +70,63 @@ it('uses the active origin clipboard permission and preserves base64 plaintext',
   await assert.rejects(chrome.clipboard('plaintext', ''), /clipboard-write permission/);
   assert.equal(Buffer.from(text).toString('base64'), encoded);
   await assert.rejects(chrome.clipboard('image'), /plaintext only/);
+});
+
+it('clamps an offscreen drag and continues the pending wait after a rejected gesture', async (t) => {
+  const page = {
+    innerWidth: 100,
+    innerHeight: 80,
+    $flutterDriverResult: null as string | null,
+    $flutterDriver(payload: string) {
+      const command = JSON.parse(payload);
+      if (command.command === 'get_health') {
+        this.$flutterDriverResult = JSON.stringify({isError: false, response: {status: 'ok'}});
+      } else {
+        assert.equal(command.command, 'waitForTappable');
+        assert.equal(command.timeout, '10000');
+      }
+    },
+  };
+  let attempts = 0;
+  let releases = 0;
+  t.mock.method(Chromedriver.prototype, 'sendCommand', async (url, method, body) => {
+    if (url === '/execute/sync') {
+      return compileFunction(body.script, [], {contextExtensions: [{window: page}]})(...body.args);
+    }
+    assert.equal(url, '/actions');
+    if (method === 'DELETE') {
+      releases++;
+      return;
+    }
+    const moves = body.actions[0].actions.filter((a: {type: string}) => a.type === 'pointerMove');
+    assert.deepEqual([moves[0].x, moves[0].y], [0, 79]);
+    assert.deepEqual([moves.at(-1).x, moves.at(-1).y], [99, 0]);
+    if (++attempts === 1) {
+      throw new Error('move target out of bounds');
+    }
+    page.$flutterDriverResult = JSON.stringify({isError: false, response: {}});
+  });
+  const browser = new DesktopChromium();
+  const self = {
+    desktopChromium: browser,
+    executeElementCommand: async (cmd: string) => (cmd === 'get_offset' ? {dx: -10, dy: 100} : {}),
+  } as FlutterDriver;
+  const item = Buffer.from(JSON.stringify({finderType: 'ByText', text: 'Item 35'})).toString('base64');
+  const opts = {item, alignment: 0, dxScroll: 150, dyScroll: -150, durationMilliseconds: 100};
+  await scrollUntilTapable(self, item, opts);
+  assert.equal(attempts, 2);
+  assert.equal(releases, 1);
+  assert.equal((await browser.execute({command: 'get_health'})).response.status, 'ok');
+
+  t.mock.method(browser, 'execute', async () => ({isError: true, response: {reason: 'missing target'}}));
+  await assert.rejects(scrollUntilTapable(self, item, opts), /"reason":"missing target"/);
+});
+
+it('preserves the mobile error type for unknown execute commands', async () => {
+  for (const command of ['flutter:unknownCommand', 'unknownCommand']) {
+    await assert.rejects(execute.call({} as FlutterDriver, command, []), {
+      name: 'Error',
+      message: `Command not supported: "${command}"`,
+    });
+  }
 });

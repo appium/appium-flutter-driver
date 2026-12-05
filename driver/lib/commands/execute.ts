@@ -222,12 +222,22 @@ export const execute = async function (this: FlutterDriver, rawCommand: string, 
   }
 
   const command = matching[1].trim();
+  if (this.desktopChromium && command === 'getClipboard') {
+    return this.desktopChromium.clipboard(args[0]);
+  }
+  if (this.desktopChromium && command === 'setClipboard') {
+    const [content, contentType] = args;
+    if (typeof content !== 'string') {
+      throw new errors.InvalidArgumentError('setClipboard expects a base64-encoded string');
+    }
+    return this.desktopChromium.clipboard(contentType, content);
+  }
   if (Object.hasOwn(mobileCommandHandlers, command) && this.desktopChromium) {
     throw new errors.UnsupportedOperationError(`${rawCommand} requires a mobile app or a Dart VM Service connection`);
   }
   const handlers = Object.hasOwn(mobileCommandHandlers, command) ? mobileCommandHandlers : commandHandlers;
   if (!Object.hasOwn(handlers, command)) {
-    throw new errors.UnsupportedOperationError(`Command not supported: "${rawCommand}"`);
+    throw new Error(`Command not supported: "${rawCommand}"`);
   }
   const handler = handlers[command];
   return await handler(this, ...args);

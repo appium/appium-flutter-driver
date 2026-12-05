@@ -1,6 +1,9 @@
+import {errors} from 'appium/driver.js';
 import _ from 'lodash';
 
 import type {FlutterDriver} from '../../driver.js';
+import {decode} from '../../sessions/base64url.js';
+import type {DesktopChromium} from '../../sessions/desktop-chromium.js';
 import {waitFor, waitForTappable} from './wait.js';
 
 export const scroll = async (
@@ -83,21 +86,80 @@ const shouldRetry = (startAt: number, waitTimeoutMilliseconds?: number): boolean
   return Date.now() - startAt < _.toInteger(waitTimeoutMilliseconds);
 };
 
+interface ScrollUntilOptions {
+  item: string;
+  alignment: number;
+  dxScroll: number;
+  dyScroll: number;
+  durationMilliseconds: number;
+  frequency?: number;
+  waitTimeoutMilliseconds?: number;
+}
+
+async function scrollUntilInBrowser(
+  browser: DesktopChromium,
+  command: 'waitFor' | 'waitForTappable',
+  center: {dx: number; dy: number},
+  {
+    item,
+    dxScroll = 0,
+    dyScroll = 0,
+    durationMilliseconds: duration = 100,
+    frequency = 60,
+    waitTimeoutMilliseconds,
+  }: ScrollUntilOptions,
+) {
+  if (!Number.isFinite(duration) || duration < 0 || !Number.isFinite(frequency) || frequency <= 0) {
+    throw new errors.InvalidArgumentError('Scroll duration must be non-negative and frequency must be positive');
+  }
+  const viewport = await browser.viewportSize();
+  if (!Array.isArray(viewport)) {
+    throw new Error('The browser did not return the viewport dimensions');
+  }
+  const clamp = (coordinate: number, size: number) => Math.max(0, Math.min(size - 1, Math.round(coordinate)));
+  const x = clamp(center.dx, viewport[0]);
+  const y = clamp(center.dy, viewport[1]);
+  const endX = clamp(x + dxScroll, viewport[0]);
+  const endY = clamp(y + dyScroll, viewport[1]);
+  const distance = Math.max(Math.abs(endX - x), Math.abs(endY - y));
+  const steps = Math.max(1, Math.min(distance, Math.round((duration * frequency) / 1000)));
+  const moves = Array.from({length: steps}, (_, i) => ({
+    type: 'pointerMove',
+    x: x + Math.round(((endX - x) * (i + 1)) / steps),
+    y: y + Math.round(((endY - y) * (i + 1)) / steps),
+    duration: Math.round((duration * (i + 1)) / steps) - Math.round((duration * i) / steps),
+  }));
+  const actions = [
+    {type: 'pointerMove', x, y, duration: 0},
+    {type: 'pointerDown', button: 0},
+    ...moves,
+    // Release after the pointer stops so a fling cannot skip the target
+    // while Flutter waits for the next idle frame.
+    {type: 'pause', duration: 100},
+    {type: 'pointerUp', button: 0},
+  ];
+  // Flutter has one reply slot. Keep polling it even when ChromeDriver rejects a gesture.
+  const result = await browser.execute(
+    {...JSON.parse(decode(item)), command, timeout: waitTimeoutMilliseconds},
+    async () => {
+      try {
+        await browser.performActions([
+          {type: 'pointer', id: 'flutter-scroll', parameters: {pointerType: 'touch'}, actions},
+        ]);
+      } catch {
+        // A rejected sequence may have left a pointer down. Reset before retrying.
+        await browser.releaseActions().catch(() => {});
+      }
+    },
+  );
+  if (result.isError) {
+    throw new Error(`Flutter ${command} failed: ${JSON.stringify(result.response)}`);
+  }
+}
+
 const scrollUntil =
   (wait: typeof waitFor, command: 'waitFor' | 'waitForTappable') =>
-  async (
-    self: FlutterDriver,
-    elementBase64: string,
-    opts: {
-      item: string;
-      alignment: number;
-      dxScroll: number;
-      dyScroll: number;
-      durationMilliseconds: number;
-      frequency?: number;
-      waitTimeoutMilliseconds?: number;
-    },
-  ) => {
+  async (self: FlutterDriver, elementBase64: string, opts: ScrollUntilOptions) => {
     const {
       item,
       alignment = 0.0,
@@ -114,15 +176,7 @@ const scrollUntil =
 
     if (self.desktopChromium) {
       const center = await self.executeElementCommand('get_offset', elementBase64, {offsetType: 'center'});
-      await self.desktopChromium.scrollUntil(
-        command,
-        item,
-        center,
-        {dx: dxScroll, dy: dyScroll},
-        durationMilliseconds,
-        frequency,
-        waitTimeoutMilliseconds,
-      );
+      await scrollUntilInBrowser(self.desktopChromium, command, center, opts);
       return scrollIntoView(self, item, {alignment});
     }
 

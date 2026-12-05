@@ -3,8 +3,6 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
 
-import {decode} from './base64url.js';
-
 const DEFAULT_TIMEOUT_MS = 10000;
 
 // Flutter publishes all replies to one slot. If a command times out, only start
@@ -40,13 +38,25 @@ export class DesktopChromium {
     });
   }
 
-  start(headless = false): Promise<Record<string, unknown>> {
-    return this.driver.start({
+  async start(headless = false, clipboardOrigin?: string): Promise<Record<string, unknown>> {
+    if (clipboardOrigin !== undefined) {
+      const url = URL.canParse(clipboardOrigin) ? new URL(clipboardOrigin) : undefined;
+      if (!url || !['https:', 'http:'].includes(url.protocol) || url.origin !== clipboardOrigin) {
+        throw new errors.InvalidArgumentError('clipboardOrigin must be an HTTP(S) origin without a path');
+      }
+    }
+    const caps = await this.driver.start({
       browserName: this.browserName,
       [this.browserName === 'MicrosoftEdge' ? 'ms:edgeOptions' : 'goog:chromeOptions']: {
         args: headless ? ['--headless=new'] : [],
       },
     });
+    if (clipboardOrigin !== undefined) {
+      for (const name of ['clipboard-read', 'clipboard-write']) {
+        await this.cdp('Browser.setPermission', {origin: clipboardOrigin, permission: {name}, setting: 'granted'});
+      }
+    }
+    return caps;
   }
 
   stop() {
@@ -66,9 +76,13 @@ export class DesktopChromium {
     return String(type).startsWith('portrait') ? 'PORTRAIT' : 'LANDSCAPE';
   }
 
-  collectGarbage() {
+  private cdp(cmd: string, params: Record<string, unknown>) {
     const vendor = this.browserName === 'MicrosoftEdge' ? 'ms' : 'goog';
-    return this.driver.sendCommand(`/${vendor}/cdp/execute`, 'POST', {cmd: 'HeapProfiler.collectGarbage', params: {}});
+    return this.driver.sendCommand(`/${vendor}/cdp/execute`, 'POST', {cmd, params});
+  }
+
+  collectGarbage() {
+    return this.cdp('HeapProfiler.collectGarbage', {});
   }
 
   // Respect the active page's clipboard permission, including headless sessions
@@ -103,53 +117,16 @@ export class DesktopChromium {
     return this.driver.sendCommand('/back', 'POST', {});
   }
 
-  // Flutter web has a single reply slot. Keep the Flutter finder wait active and
-  // scroll through ChromeDriver so the gestures cannot overwrite that reply.
-  async scrollUntil(
-    wait: 'waitFor' | 'waitForTappable',
-    finder: string,
-    center: {dx: number; dy: number},
-    delta: {dx: number; dy: number},
-    duration: number,
-    frequency = 60,
-    timeout?: number,
-  ) {
-    if (!Number.isFinite(duration) || duration < 0 || !Number.isFinite(frequency) || frequency <= 0) {
-      throw new errors.InvalidArgumentError('Scroll duration must be non-negative and frequency must be positive');
-    }
-    const viewport = await this.runScript('return [window.innerWidth, window.innerHeight]');
-    if (!Array.isArray(viewport)) {
-      throw new Error('The browser did not return the viewport dimensions');
-    }
-    const x = Math.round(center.dx);
-    const y = Math.round(center.dy);
-    const endX = Math.max(0, Math.min(viewport[0] - 1, Math.round(x + delta.dx)));
-    const endY = Math.max(0, Math.min(viewport[1] - 1, Math.round(y + delta.dy)));
-    const distance = Math.max(Math.abs(endX - x), Math.abs(endY - y));
-    const steps = Math.max(1, Math.min(distance, Math.round((duration * frequency) / 1000)));
-    const moves = Array.from({length: steps}, (_, i) => ({
-      type: 'pointerMove',
-      x: x + Math.round(((endX - x) * (i + 1)) / steps),
-      y: y + Math.round(((endY - y) * (i + 1)) / steps),
-      duration: Math.round((duration * (i + 1)) / steps) - Math.round((duration * i) / steps),
-    }));
-    const actions = [
-      {type: 'pointerMove', x, y, duration: 0},
-      {type: 'pointerDown', button: 0},
-      ...moves,
-      // Release after the pointer stops so a fling cannot skip the target
-      // while Flutter waits for the next idle frame.
-      {type: 'pause', duration: 100},
-      {type: 'pointerUp', button: 0},
-    ];
-    const result = await this.execute({...JSON.parse(decode(finder)), command: wait, timeout}, async () => {
-      await this.driver.sendCommand('/actions', 'POST', {
-        actions: [{type: 'pointer', id: 'flutter-scroll', parameters: {pointerType: 'touch'}, actions}],
-      });
-    });
-    if (result.isError) {
-      throw new Error(`Flutter ${wait} failed: ${result.response}`);
-    }
+  viewportSize() {
+    return this.runScript('return [window.innerWidth, window.innerHeight]');
+  }
+
+  performActions(actions: object[]) {
+    return this.driver.sendCommand('/actions', 'POST', {actions});
+  }
+
+  releaseActions() {
+    return this.driver.sendCommand('/actions', 'DELETE');
   }
 
   async execute(command: Record<string, any>, whilePending?: () => Promise<void>) {

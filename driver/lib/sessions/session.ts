@@ -58,7 +58,7 @@ export const createSession: any = async function (this: FlutterDriver, sessionId
           );
         }
         this.desktopChromium = new DesktopChromium(caps.chromedriverPort, isEdge ? 'MicrosoftEdge' : 'chrome');
-        const browserCaps = await this.desktopChromium.start(caps.headless);
+        const browserCaps = await this.desktopChromium.start(caps.headless, caps.clipboardOrigin);
         return [sessionId, {...this.opts, browserVersion: browserCaps.browserVersion}];
       }
       case PLATFORM.IOS:

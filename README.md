@@ -110,9 +110,9 @@ try {
 }
 ```
 
-Desktop Chromium uses the same Flutter finders, command arguments, and result shapes as the mobile `FLUTTER` context. See the [command table](#commands) for platform support and the [shortcut commands](#-supported-shortcut-commands) for assertions. Browser navigation and back use Chrome history, screenshots capture the viewport, and orientation lookup reports the screen orientation. Clipboard access requires a secure origin, the corresponding Chrome permission, and base64-encoded plaintext.
+Desktop Chromium uses the same Flutter finders, command arguments, and result shapes as the mobile `FLUTTER` context. See the [command table](#commands) for platform support and the [shortcut commands](#-supported-shortcut-commands) for assertions. Browser navigation and back use Chrome history, screenshots capture the viewport, and orientation lookup reports the screen orientation. Clipboard commands use base64-encoded plaintext on a secure origin. Set `appium:clipboardOrigin` to the app’s exact origin (for example, `http://127.0.0.1:8080` or `https://example.com`) to grant clipboard access to that origin in this browser session, including in headless mode. When omitted, the commands require an existing browser permission. Use `driver.execute('flutter:setClipboard', base64Text)` and `driver.execute('flutter:getClipboard')` in desktop Chromium sessions.
 
-Use a debug build for detailed diagnostics, enable semantics in the app for `getSemanticsId`, and register a data handler for `requestData`. Chrome runs `forceGC` on the page's JavaScript heap through DevTools. The default Flutter command timeout is 10 seconds. If Flutter still has a reply pending after a timeout, reload the page before retrying.
+Use a debug build for detailed diagnostics, enable semantics in the app for `getSemanticsId`, and register a data handler for `requestData`. Chrome runs `forceGC` on the page's JavaScript heap through DevTools. For `scrollUntilVisible` and `scrollUntilTapable`, omitting `waitTimeoutMilliseconds` waits up to 10 seconds on Chromium and indefinitely on mobile. The default timeout for other Chromium Flutter commands is also 10 seconds. If Flutter still has a reply pending after a timeout, reload the page before retrying.
 
 A compiled web app has no Dart VM Service connection. `getVMServiceUrl` returns `null`. `connectObservatoryWsUrl`, `getVMInfo`, `getIsolate`, `setIsolateId`, and `clearTimeline` require the VM Service. Native app launch, installation, activation and termination, physical device rotation, and native contexts require a mobile session.
 
@@ -361,6 +361,8 @@ Please replace them properly with your client.
     <tr><td>getOffset</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getOffset', buttonFinder, {offsetType: 'center'})</code></td><td>Widget</td></tr>
     <tr><td>waitForCondition</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:waitForCondition', 'NoTransientCallbacksCondition')</code></td><td>Session</td></tr>
     <tr><td>getTextWithCommandExtension</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getTextWithCommandExtension', {findBy: counterTextFinder})</code></td><td>Command Extension</td></tr>
+    <tr><td><code>flutter:getClipboard</code></td><td>❌</td><td>❌</td><td>✅</td><td><code>driver.execute('flutter:getClipboard')</code> returns base64-encoded plaintext</td><td>Session</td></tr>
+    <tr><td><code>flutter:setClipboard</code></td><td>❌</td><td>❌</td><td>✅</td><td><code>driver.execute('flutter:setClipboard', base64Text)</code></td><td>Session</td></tr>
   </tbody>
 </table>
 

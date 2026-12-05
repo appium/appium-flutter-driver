@@ -19,6 +19,7 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
       'wdio:enforceWebDriverClassic': true,
       'appium:automationName': 'Flutter',
       'appium:headless': true,
+      'appium:clipboardOrigin': 'http://127.0.0.1:8080',
     },
   });
   try {
@@ -147,6 +148,12 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
           /requires a mobile app or a Dart VM Service connection/,
         );
       }
+    });
+
+    await t.test('round-trips clipboard text on the configured origin', async () => {
+      const encoded = Buffer.from('こんにちは\nFlutter').toString('base64');
+      await driver.execute('flutter:setClipboard', encoded);
+      assert.equal(await driver.execute('flutter:getClipboard'), encoded);
     });
 
     await t.test('navigates back to the Flutter app', async () => {
