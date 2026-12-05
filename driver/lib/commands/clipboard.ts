@@ -1,22 +1,31 @@
+import {isUtf8} from 'node:buffer';
+
+import {errors} from 'appium/driver.js';
+
 import type {FlutterDriver} from '../driver.js';
 
-/**
- * Set clipboard content via each native app driver
- * @param this the FlutterDriver
- * @param content the content to get the clipboard
- * @param contentType the contentType to set the data type
- */
-export const setClipboard = async function (this: FlutterDriver, content: string, contentType: string) {
-  // @ts-expect-error this exist in xcuitestdriver or uia2 driver
+export function validateClipboardContent(content: unknown, contentType: unknown = 'plaintext') {
+  if (typeof content !== 'string') {
+    throw new errors.InvalidArgumentError('Clipboard content must be a base64-encoded string');
+  }
+  const normalized = content.replace(/[ \t\r\n]/g, '');
+  const bytes = Buffer.from(normalized, 'base64');
+  const encoded = bytes.toString('base64');
+  if ((!normalized && content) || (normalized !== encoded && normalized !== encoded.replace(/=+$/, ''))) {
+    throw new errors.InvalidArgumentError('Invalid base64 clipboard content');
+  }
+  if (contentType === 'plaintext' && !isUtf8(bytes)) {
+    throw new errors.InvalidArgumentError('Plaintext clipboard content must be valid UTF-8');
+  }
+}
+
+export const setClipboard = async function (this: FlutterDriver, content: string, contentType?: string) {
+  validateClipboardContent(content, contentType);
+  // @ts-expect-error The two native drivers declare different content types.
   await this.proxydriver?.setClipboard(content, contentType);
 };
 
-/**
- * Get the clipboard content via each native app driver
- * @param this the FlutterDriver
- * @param contentType the contentType to set the data type
- */
-export const getClipboard = async function (this: FlutterDriver, contentType: string) {
-  // @ts-expect-error this exist in xcuitestdriver or uia2 driver
-  await this.proxydriver?.getClipboard(contentType);
+export const getClipboard = async function (this: FlutterDriver, contentType?: string) {
+  // @ts-expect-error The two native drivers declare different content types.
+  return await this.proxydriver?.getClipboard(contentType);
 };

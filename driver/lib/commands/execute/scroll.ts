@@ -1,4 +1,7 @@
-import _ from 'lodash';
+import {setTimeout as delay} from 'node:timers/promises';
+
+import {errors} from 'appium/driver.js';
+import B from 'bluebird';
 
 import type {FlutterDriver} from '../../driver.js';
 import {waitFor, waitForTappable} from './wait.js';
@@ -12,6 +15,7 @@ export const scroll = async (
     durationMilliseconds: number;
     frequency?: number;
   },
+  timeout?: number,
 ) => {
   const {dx, dy, durationMilliseconds, frequency = 60} = opts;
 
@@ -37,6 +41,7 @@ export const scroll = async (
     // https://github.com/flutter/flutter/blob/master/packages/flutter_driver/lib/src/common/gesture.dart#L33-L38
     duration: durationMilliseconds * 1000,
     frequency,
+    ...(timeout === undefined ? {} : {timeout}),
   });
 };
 
@@ -74,129 +79,79 @@ const validateOps = (alignment: any, dxScroll: any, dyScroll: any): boolean => {
   return true;
 };
 
-const shouldRetry = (startAt: number, waitTimeoutMilliseconds?: number): boolean => {
-  if (!waitTimeoutMilliseconds) {
-    // Then, the scroll should continue infinitely
-    return true;
-  }
+interface ScrollUntilOptions {
+  item: string;
+  alignment?: number;
+  dxScroll?: number;
+  dyScroll?: number;
+  durationMilliseconds?: number;
+  frequency?: number;
+  waitTimeoutMilliseconds?: number;
+}
 
-  return Date.now() - startAt < _.toInteger(waitTimeoutMilliseconds);
-};
-
-export const scrollUntilVisible = async (
-  self: FlutterDriver,
-  elementBase64: string,
-  opts: {
-    item: string;
-    alignment: number;
-    dxScroll: number;
-    dyScroll: number;
-    durationMilliseconds: number;
-    frequency?: number;
-    waitTimeoutMilliseconds?: number;
-  },
-) => {
-  const {
-    item,
-    alignment = 0.0,
-    dxScroll = 0,
-    dyScroll = 0,
-    durationMilliseconds = 100,
-    frequency,
-    waitTimeoutMilliseconds,
-  } = opts;
-
-  if (!validateOps(alignment, dxScroll, dyScroll)) {
-    throw new Error(`${opts} is not a valid options`);
-  }
-
-  // An expectation for checking that an element, known to be present on the widget tree, is visible
-  let isVisible = false;
-  void (async () => {
-    try {
-      await waitFor(self, item, waitTimeoutMilliseconds);
-      isVisible = true;
-    } catch {}
-  })();
-  const startAt = Date.now();
-  while (!isVisible && shouldRetry(startAt, waitTimeoutMilliseconds)) {
-    try {
-      await scroll(self, elementBase64, {
-        dx: dxScroll,
-        dy: dyScroll,
-        durationMilliseconds,
-        frequency,
-      });
-    } catch {
-      /* go to the next scroll */
+const scrollUntil =
+  (wait: typeof waitFor) => async (self: FlutterDriver, element: string, opts: ScrollUntilOptions) => {
+    const {
+      item,
+      alignment = 0,
+      dxScroll = 0,
+      dyScroll = 0,
+      durationMilliseconds = 100,
+      frequency,
+      waitTimeoutMilliseconds: timeout,
+    } = opts;
+    if (!validateOps(alignment, dxScroll, dyScroll)) {
+      throw new Error(`${opts} is not a valid options`);
     }
-  }
-
-  if (!isVisible) {
-    throw new Error(`Stop scrolling as timeout ${waitTimeoutMilliseconds}`);
-  }
-
-  return scrollIntoView(self, item, {alignment});
-};
-
-export const scrollUntilTapable = async (
-  self: FlutterDriver,
-  elementBase64: string,
-  opts: {
-    item: string;
-    alignment: number;
-    dxScroll: number;
-    dyScroll: number;
-    durationMilliseconds: number;
-    frequency?: number;
-    waitTimeoutMilliseconds?: number;
-  },
-) => {
-  const {
-    item,
-    alignment = 0.0,
-    dxScroll = 0,
-    dyScroll = 0,
-    durationMilliseconds = 100,
-    frequency,
-    waitTimeoutMilliseconds,
-  } = opts;
-
-  if (!validateOps(alignment, dxScroll, dyScroll)) {
-    throw new Error(`${opts} is not a valid options`);
-  }
-
-  // Kick off an (unawaited) waitForTappable that will complete when the item we're
-  // looking for finally scrolls onscreen and can be hit-tested. We add an initial pause to give it
-  // the chance to complete if the item is already onscreen; if not, scroll
-  // repeatedly until we either find the item or time out.
-  let isVisible = false;
-  void (async () => {
-    try {
-      await waitForTappable(self, item, waitTimeoutMilliseconds);
-      isVisible = true;
-    } catch {}
-  })();
-  const startAt = Date.now();
-  while (!isVisible && shouldRetry(startAt, waitTimeoutMilliseconds)) {
-    try {
-      await scroll(self, elementBase64, {
-        dx: dxScroll,
-        dy: dyScroll,
-        durationMilliseconds,
-        frequency,
-      });
-    } catch {
-      /* go to the next scroll */
+    if (timeout !== undefined && (!Number.isSafeInteger(timeout) || timeout < 0)) {
+      throw new errors.InvalidArgumentError('waitTimeoutMilliseconds must be a non-negative integer');
     }
-  }
 
-  if (!isVisible) {
-    throw new Error(`Stop scrolling as timeout ${waitTimeoutMilliseconds}`);
-  }
+    const deadline = timeout === undefined ? Infinity : performance.now() + timeout;
+    const timeoutError = () => new errors.TimeoutError(`Stop scrolling as timeout ${timeout} ms`);
+    const remaining = () => {
+      if (timeout === undefined) {
+        return undefined;
+      }
+      const ms = Math.ceil(deadline - performance.now());
+      if (ms <= 0) {
+        throw timeoutError();
+      }
+      return ms;
+    };
+    // The VM normally enforces the timeout itself. Bound the caller's wait even
+    // when the socket stays connected without delivering a reply.
+    const bounded = <T>(operation: Promise<T>, ms?: number) =>
+      ms === undefined ? operation : B.resolve(operation).timeout(ms, timeoutError());
 
-  return scrollIntoView(self, item, {alignment});
-};
+    // Observe the finder immediately so a failure during a gesture is retained.
+    const target = B.resolve(wait(self, item, remaining())).reflect();
+    while (target.isPending()) {
+      const ms = remaining();
+      if (ms !== undefined && durationMilliseconds >= ms) {
+        await bounded(target, ms);
+        break;
+      }
+      try {
+        await bounded(scroll(self, element, {dx: dxScroll, dy: dyScroll, durationMilliseconds, frequency}, ms), ms);
+      } catch (error) {
+        if (error instanceof errors.TimeoutError) {
+          throw error;
+        }
+        // A transient gesture error can be retried while the finder is pending.
+        await delay(Math.min(10, remaining() ?? 10));
+      }
+    }
+    const result = await target;
+    if (result.isRejected()) {
+      throw result.reason();
+    }
+    const ms = remaining();
+    return await bounded(scrollIntoView(self, item, {alignment, timeout: ms}), ms);
+  };
+
+export const scrollUntilVisible = scrollUntil(waitFor);
+export const scrollUntilTapable = scrollUntil(waitForTappable);
 
 export const scrollIntoView = async (
   self: FlutterDriver,

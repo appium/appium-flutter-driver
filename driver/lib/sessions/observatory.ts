@@ -1,5 +1,6 @@
 import {URL} from 'node:url';
 
+import {errors} from 'appium/driver.js';
 import {retryInterval} from 'asyncbox';
 import _ from 'lodash';
 
@@ -212,6 +213,9 @@ export async function executeElementCommand(
     );
   }
   if (data.isError) {
+    if (typeof data.response === 'string' && data.response.startsWith(`Timeout while executing ${command}:`)) {
+      throw new errors.TimeoutError(data.response);
+    }
     throw new Error(`Cannot execute command ${command}, server response ${JSON.stringify(data, null, 2)}`);
   }
   return data.response;

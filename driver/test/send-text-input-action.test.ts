@@ -200,3 +200,21 @@ it('rejects when the Dart VM returns no response', async () => {
     /Cannot execute command send_text_input_action, no response from the Dart VM/,
   );
 });
+
+it('reports a Flutter finder deadline as a WebDriver timeout', async () => {
+  const driver = await createConnectedDriver();
+  nextResponse = {isError: true, response: 'Timeout while executing waitFor: TimeoutException'};
+  const finder = Buffer.from(JSON.stringify({finderType: 'ByText', text: 'absent'})).toString('base64');
+  await assert.rejects(
+    execute.call(driver, 'flutter:scrollUntilVisible', [
+      finder,
+      {
+        item: finder,
+        dyScroll: -100,
+        durationMilliseconds: 1000,
+        waitTimeoutMilliseconds: 500,
+      },
+    ]),
+    errors.TimeoutError,
+  );
+});

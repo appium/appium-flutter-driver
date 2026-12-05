@@ -4,6 +4,7 @@ import net from 'node:net';
 import {it, mock} from 'node:test';
 
 import {utilities} from 'appium-ios-device';
+import {errors} from 'appium/driver.js';
 import {Server} from 'rpc-websockets';
 
 import {driverShouldDoProxyCmd} from '../build/lib/commands/context.js';
@@ -245,3 +246,32 @@ it('closes existing socket and forwarding connections before restarting localSer
     await server.close();
   }
 });
+
+for (const context of ['FLUTTER', 'NATIVE_APP']) {
+  it(`validates mobile clipboard writes and forwards native options in ${context}`, async () => {
+    const driver = fakeDriver();
+    driver.currentContext = context;
+    await assert.rejects(
+      FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: setClipboard', [
+        {content: '/w==', contentType: 'plaintext'},
+      ]),
+      errors.InvalidArgumentError,
+    );
+    assert.equal(driver.proxydriver.executeCommand.mock.callCount(), 0);
+    for (const params of [
+      {content: 'YQ==', label: 'Android'},
+      {content: '/w==', contentType: 'image', mode: 'xpc'},
+    ]) {
+      await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: setClipboard', [params]);
+    }
+    assert.deepEqual(
+      driver.proxydriver.executeCommand.mock.calls.map((call) => (call.arguments as unknown[])[2]),
+      [[{content: 'YQ==', label: 'Android'}], [{content: '/w==', contentType: 'image', mode: 'xpc'}]],
+    );
+    const reader = {...driver, proxydriver: {executeCommand: async () => 'YQ=='}};
+    assert.equal(
+      await FlutterDriver.prototype.executeCommand.call(reader, 'execute', 'mobile: getClipboard', []),
+      'YQ==',
+    );
+  });
+}

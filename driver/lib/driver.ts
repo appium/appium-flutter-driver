@@ -14,7 +14,7 @@ import {BaseDriver, errors} from 'appium/driver.js';
 // @ts-ignore: no 'errors' export module
 import _ from 'lodash';
 
-import {getClipboard, setClipboard} from './commands/clipboard.js';
+import {getClipboard, setClipboard, validateClipboardContent} from './commands/clipboard.js';
 import {
   driverShouldDoProxyCmd,
   FLUTTER_CONTEXT_NAME,
@@ -288,7 +288,17 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
       logger.debug(`Executing FlutterDriver command '${cmd}'`);
       return await super.executeCommand(cmd, ...args);
     } else {
-      if (this.driverShouldDoProxyCmd(cmd)) {
+      const clipboardExecute =
+        cmd === 'execute' &&
+        this.proxydriver &&
+        (args[0] === 'mobile: setClipboard' || args[0] === 'mobile: getClipboard');
+      if (clipboardExecute || this.driverShouldDoProxyCmd(cmd)) {
+        if (clipboardExecute && args[0] === 'mobile: setClipboard') {
+          const payload = args[1]?.[0] as {content?: unknown; contentType?: unknown} | undefined;
+          validateClipboardContent(payload?.content, payload?.contentType);
+        } else if (cmd === 'setClipboard') {
+          validateClipboardContent(args[0], args[1]);
+        }
         logger.debug(`Executing proxied driver command '${cmd}'`);
 
         // There are 2 CommandTimeout (FlutterDriver and proxy)
@@ -296,9 +306,11 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
         // All proxy commands needs to reset the FlutterDriver CommandTimeout
         // Here we manually reset the FlutterDriver CommandTimeout for commands that goes to proxy.
         await this.clearNewCommandTimeout();
-        const result = await this.proxydriver?.executeCommand(cmd, ...args);
-        await this.startNewCommandTimeout();
-        return result;
+        try {
+          return await this.proxydriver?.executeCommand(cmd, ...args);
+        } finally {
+          await this.startNewCommandTimeout();
+        }
       } else {
         logger.debug(`Executing Flutter driver command '${cmd}'`);
         return await super.executeCommand(cmd, ...args);

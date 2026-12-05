@@ -130,7 +130,8 @@ SKIP_IOS=1 appium driver doctor flutter
 - `scrollUntilVisible` command : An expectation for checking that an element, known to be present on the widget tree, is visible. Using waitFor to wait element
 - `scrollUntilTapable` command : An expectation for checking an element is visible and enabled such that you can click it. Using waitTapable to wait element
 - `driver.activateApp(appId)` starts the given app and attaches to the observatory URL in the `FLUTTER` context. The method may raise an exception if no observaotry URL was found. The typical case is the `appId` is already running. Then, the driver will fail to find the observatory URL.
-- `getClipboard` and `setClipboard` depend on each `NATIVE_APP` context behavior
+- On iOS and Android, `waitTimeoutMilliseconds` covers the finder wait, scrolling gestures, and final alignment for `scrollUntilVisible` and `scrollUntilTapable`. Omit it to keep scrolling until the item is found.
+- On iOS and Android, `mobile: getClipboard` returns the native driver's base64 string. `mobile: setClipboard` accepts base64 content (UTF-8 for plaintext); an empty string clears the clipboard. Supported content types and device permissions depend on the native driver.
 - Launch via `flutter:launchApp` or 3rd party tool (via instrument service) and attach to the Dart VM for an iOS real device (profile build)
     1. Do not set `app` nor `bundleId` to start a session without launching apps
     2. Start the app process via 3rd party tools such as [go-ios](https://github.com/danielpaulus/go-ios) to start the app process with debug mode in the middle of the new session process in 1) the above.
