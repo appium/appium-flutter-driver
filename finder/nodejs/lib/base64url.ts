@@ -8,12 +8,12 @@ export const decode = (input: string | {[key: string]: string}) => {
   let base64String: string;
   if (typeof input === `string`) {
     base64String = input;
-  } else if (typeof input === `object` && W3C_ELEMENT in input) {
+  } else if (input && typeof input === `object` && W3C_ELEMENT in input) {
     base64String = input[W3C_ELEMENT];
-  } else if (typeof input === `object` && MJSON_ELEMENT in input) {
+  } else if (input && typeof input === `object` && MJSON_ELEMENT in input) {
     base64String = input[MJSON_ELEMENT];
   } else {
-    throw new Error(`input is invalid ${JSON.stringify(input)}`);
+    throw new TypeError(`input is invalid ${JSON.stringify(input)}`);
   }
   return Buffer.from(base64String, `base64`).toString();
 };

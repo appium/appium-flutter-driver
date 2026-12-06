@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {after, before, beforeEach, it} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
 
 import {errors} from 'appium/driver.js';
 import {Server} from 'rpc-websockets';
@@ -43,6 +44,9 @@ before(async () => {
     'ext.flutter.driver',
     (params) => {
       receivedCommands.push(params);
+      if (params.text === 'no VM reply') {
+        return new Promise(() => {});
+      }
       if (nextResponse) {
         const response = nextResponse;
         nextResponse = undefined;
@@ -199,4 +203,52 @@ it('rejects when the Dart VM returns no response', async () => {
     execute.call(driver, 'flutter:sendTextInputAction', ['done']),
     /Cannot execute command send_text_input_action, no response from the Dart VM/,
   );
+});
+
+it('reports a Flutter finder deadline as a WebDriver timeout', async () => {
+  const driver = await createConnectedDriver();
+  nextResponse = {isError: true, response: 'Timeout while executing waitFor: TimeoutException'};
+  const finder = Buffer.from(JSON.stringify({finderType: 'ByText', text: 'absent'})).toString('base64');
+  await assert.rejects(
+    execute.call(driver, 'flutter:scrollUntilVisible', [
+      finder,
+      {
+        item: finder,
+        dyScroll: -100,
+        durationMilliseconds: 1000,
+        waitTimeoutMilliseconds: 500,
+      },
+    ]),
+    errors.TimeoutError,
+  );
+});
+
+it('expires both unanswered scroll RPCs while the VM socket stays open', {timeout: 5000}, async () => {
+  const driver = await createConnectedDriver();
+  const finder = Buffer.from(JSON.stringify({finderType: 'ByText', text: 'no VM reply'})).toString('base64');
+  await assert.rejects(
+    execute.call(driver, 'flutter:scrollUntilVisible', [
+      finder,
+      {
+        item: finder,
+        dyScroll: -20,
+        durationMilliseconds: 1,
+        waitTimeoutMilliseconds: 100,
+      },
+    ]),
+    errors.TimeoutError,
+  );
+  assert.deepEqual(
+    receivedCommands.map((entry: {command: string}) => entry.command),
+    ['waitFor', 'scroll'],
+  );
+  // The caller's deadline and the transport timers can expire on successive event-loop turns.
+  const socket = driver.socket!;
+  const queue = (socket as unknown as {queue: Record<string, unknown>}).queue;
+  const deadline = performance.now() + 1000;
+  while (Object.keys(queue).length && performance.now() < deadline) {
+    await delay(5);
+  }
+  assert.deepEqual(Object.keys(queue), []);
+  assert.ok(socket.isConnected);
 });

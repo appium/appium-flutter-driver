@@ -4,6 +4,7 @@ import net from 'node:net';
 import {it, mock} from 'node:test';
 
 import {utilities} from 'appium-ios-device';
+import {errors} from 'appium/driver.js';
 import {Server} from 'rpc-websockets';
 
 import {driverShouldDoProxyCmd} from '../build/lib/commands/context.js';
@@ -244,4 +245,114 @@ it('closes existing socket and forwarding connections before restarting localSer
     driver.localServer?.close();
     await server.close();
   }
+});
+
+it('normalizes mobile extension names for lifecycle and other native commands', async () => {
+  const driver = fakeDriver();
+  driver.currentContext = 'NATIVE_APP';
+  for (const method of ['activateApp', 'launchApp', 'terminateApp', 'deviceInfo']) {
+    const params = [{skipAttachObservatoryUrl: true}];
+    for (const space of ['', ' ', '   ']) {
+      await FlutterDriver.prototype.executeCommand.call(driver, 'execute', `mobile:${space}${method}`, params);
+      assert.deepEqual(driver.proxydriver.executeCommand.mock.calls.at(-1)?.arguments, [
+        'execute',
+        `mobile: ${method}`,
+        params,
+      ]);
+    }
+  }
+});
+
+it('leaves mobile-prefixed text in regular command arguments untouched', async () => {
+  const driver = fakeDriver();
+  driver.currentContext = 'NATIVE_APP';
+  await FlutterDriver.prototype.executeCommand.call(driver, 'setValue', 'mobile:terminateApp', 'element');
+  assert.deepEqual(driver.proxydriver.executeCommand.mock.calls[0].arguments, [
+    'setValue',
+    'mobile:terminateApp',
+    'element',
+  ]);
+  assert.deepEqual(driver.events, ['clearTimeout', 'proxy', 'startTimeout']);
+});
+
+for (const context of ['FLUTTER', 'NATIVE_APP']) {
+  it(`normalizes clipboard execute names before forwarding in ${context}`, async () => {
+    const driver = fakeDriver();
+    driver.currentContext = context;
+    for (const space of ['', ' ', '   ']) {
+      for (const method of ['setClipboard', 'getClipboard']) {
+        const params = method === 'setClipboard' ? [{content: 'YQ=='}] : [];
+        await FlutterDriver.prototype.executeCommand.call(driver, 'execute', `mobile:${space}${method}`, params);
+        assert.deepEqual(driver.proxydriver.executeCommand.mock.calls.at(-1)?.arguments, [
+          'execute',
+          `mobile: ${method}`,
+          params,
+        ]);
+      }
+    }
+  });
+
+  it(`validates mobile clipboard writes and forwards native options in ${context}`, async () => {
+    const driver = fakeDriver();
+    driver.currentContext = context;
+    await assert.rejects(
+      FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile:   setClipboard', [
+        {content: '/w==', contentType: 'plaintext'},
+      ]),
+      errors.InvalidArgumentError,
+    );
+    assert.equal(driver.proxydriver.executeCommand.mock.callCount(), 0);
+    for (const params of [
+      {content: 'YQ', label: 'Android'},
+      {content: '/w==', contentType: 'image', mode: 'xpc'},
+    ]) {
+      await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: setClipboard', [params]);
+    }
+    assert.deepEqual(
+      driver.proxydriver.executeCommand.mock.calls.map((call) => (call.arguments as unknown[])[2]),
+      [[{content: 'YQ==', label: 'Android'}], [{content: '/w==', contentType: 'image', mode: 'xpc'}]],
+    );
+    const reader = {...driver, proxydriver: {executeCommand: async () => 'YQ=='}};
+    assert.equal(
+      await FlutterDriver.prototype.executeCommand.call(reader, 'execute', 'mobile: getClipboard', []),
+      'YQ==',
+    );
+  });
+}
+
+it('converts iOS XPC text and URLs at the native clipboard boundary', async () => {
+  for (const [contentType, text] of [
+    [undefined, '日本語'],
+    ['plaintext', ''],
+    ['url', 'https://example.com/'],
+  ] as const) {
+    const driver = fakeDriver();
+    const options = {mode: 'xpc', contentType};
+    const content = Buffer.from(text).toString('base64');
+    await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: setClipboard', [
+      {...options, content},
+    ]);
+    assert.deepEqual(driver.proxydriver.executeCommand.mock.calls[0].arguments, [
+      'execute',
+      'mobile: setClipboard',
+      [{...options, content: text}],
+    ]);
+    const reader = {...driver, proxydriver: {executeCommand: async () => text}};
+    assert.equal(
+      await FlutterDriver.prototype.executeCommand.call(reader, 'execute', 'mobile: getClipboard', [options]),
+      content,
+    );
+  }
+});
+
+it('normalizes base64 for the proxied native clipboard endpoint', async () => {
+  const driver = fakeDriver();
+  driver.currentContext = 'NATIVE_APP';
+  await FlutterDriver.prototype.executeCommand.call(driver, 'setClipboard', 'Y Q', 'plaintext', 'label');
+  assert.deepEqual(driver.proxydriver.executeCommand.mock.calls[0].arguments, [
+    'setClipboard',
+    'YQ==',
+    'plaintext',
+    'label',
+  ]);
 });
