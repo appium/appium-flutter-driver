@@ -14,7 +14,7 @@ import {BaseDriver, errors} from 'appium/driver.js';
 // @ts-ignore: no 'errors' export module
 import _ from 'lodash';
 
-import {getClipboard, setClipboard} from './commands/clipboard.js';
+import {getClipboard, setClipboard, prepareClipboardContent} from './commands/clipboard.js';
 import {
   driverShouldDoProxyCmd,
   FLUTTER_CONTEXT_NAME,
@@ -52,6 +52,13 @@ const WEBVIEW_NO_PROXY = [
   [`POST`, new RegExp(`^/session/[^/]+/touch/multi/perform`)],
   [`POST`, new RegExp(`^/session/[^/]+/touch/perform`)],
 ] as RouteMatcher[];
+
+function getMobileMethodName(command: string, script: unknown): string | undefined {
+  if ((command !== 'execute' && command !== 'executeAsync') || typeof script !== 'string') {
+    return undefined;
+  }
+  return /^\s*mobile\s*:\s*([a-zA-Z]\w*)\s*$/.exec(script)?.[1];
+}
 
 class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   public socket: IsolateSocket | null;
@@ -259,20 +266,19 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     return result;
   }
 
-  public async executeCommand(cmd: string, ...args: [string, [{skipAttachObservatoryUrl: string; any: any}]]) {
+  public async executeCommand(cmd: string, ...args: any[]) {
+    const mobileMethod = getMobileMethodName(cmd, args[0]);
     if (this.desktopChromium) {
-      const deviceCommands = ['setOrientation', 'installApp', 'activateApp', 'terminateApp'];
-      if (
-        deviceCommands.includes(cmd) ||
-        (['execute', 'executeAsync'].includes(cmd) && /^\s*mobile\s*:/.test(args[0]))
-      ) {
+      if (mobileMethod || ['setOrientation', 'installApp', 'activateApp', 'terminateApp'].includes(cmd)) {
         throw new errors.UnsupportedOperationError(`${cmd} requires a native device session`);
       }
       return super.executeCommand(cmd, ...args);
     }
-    if (new RegExp(/^[\s]*mobile:[\s]*(activateApp|launchApp)$/).test(args[0])) {
+    if (mobileMethod) {
+      args[0] = `mobile: ${mobileMethod}`;
+    }
+    if (mobileMethod === 'activateApp' || mobileMethod === 'launchApp') {
       const {skipAttachObservatoryUrl = false} = args[1]?.[0] ?? {};
-      const isActivateApp = /^[\s]*mobile:[\s]*activateApp$/.test(args[0]);
       // This bypasses BaseDriver.executeCommand, so pause the FlutterDriver CommandTimeout here:
       // the reconnect can wait for the observatory URL much longer than newCommandTimeout.
       await this.clearNewCommandTimeout();
@@ -283,12 +289,12 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
         }
         await reconnectAfterAppLaunch.bind(this)(async () => {
           await this.proxydriver?.executeCommand(cmd, ...args);
-        }, isActivateApp);
+        }, mobileMethod === 'activateApp');
         return;
       } finally {
         await this.startNewCommandTimeout();
       }
-    } else if (new RegExp(/^[\s]*mobile:[\s]*terminateApp$/).test(args[0])) {
+    } else if (mobileMethod === 'terminateApp') {
       // to make the behavior as same as this.terminateApp
       return await this.proxydriver?.executeCommand(cmd, ...args);
     } else if (cmd === `receiveAsyncResponse`) {
@@ -304,7 +310,21 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
       logger.debug(`Executing FlutterDriver command '${cmd}'`);
       return await super.executeCommand(cmd, ...args);
     } else {
-      if (this.driverShouldDoProxyCmd(cmd)) {
+      const isClipboardExecute =
+        cmd === 'execute' && this.proxydriver && (mobileMethod === 'getClipboard' || mobileMethod === 'setClipboard');
+      if (isClipboardExecute || this.driverShouldDoProxyCmd(cmd)) {
+        const payload = isClipboardExecute ? args[1]?.[0] : undefined;
+        // XCUITest's RemoteXPC pasteboard uses raw strings for text and URLs.
+        const xpcText =
+          payload?.mode === 'xpc' &&
+          _.toLower(this.internalCaps.platformName) === 'ios' &&
+          [undefined, 'plaintext', 'url'].includes(payload.contentType);
+        if (isClipboardExecute && mobileMethod === 'setClipboard') {
+          const content = prepareClipboardContent(payload?.content, payload?.contentType, xpcText);
+          args[1] = [{...payload, content}, ...args[1].slice(1)];
+        } else if (cmd === 'setClipboard') {
+          args[0] = prepareClipboardContent(args[0], args[1]);
+        }
         logger.debug(`Executing proxied driver command '${cmd}'`);
 
         // There are 2 CommandTimeout (FlutterDriver and proxy)
@@ -312,9 +332,12 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
         // All proxy commands needs to reset the FlutterDriver CommandTimeout
         // Here we manually reset the FlutterDriver CommandTimeout for commands that goes to proxy.
         await this.clearNewCommandTimeout();
-        const result = await this.proxydriver?.executeCommand(cmd, ...args);
-        await this.startNewCommandTimeout();
-        return result;
+        try {
+          const result = await this.proxydriver?.executeCommand(cmd, ...args);
+          return mobileMethod === 'getClipboard' && xpcText ? Buffer.from(result, 'utf8').toString('base64') : result;
+        } finally {
+          await this.startNewCommandTimeout();
+        }
       } else {
         logger.debug(`Executing Flutter driver command '${cmd}'`);
         return await super.executeCommand(cmd, ...args);

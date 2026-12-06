@@ -1,8 +1,9 @@
-import {isUtf8} from 'node:buffer';
 import {setTimeout as delay} from 'node:timers/promises';
 
 import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
+
+import {prepareClipboardContent} from '../commands/clipboard.js';
 
 export const DEFAULT_BROWSER_TIMEOUT_MS = 10000;
 
@@ -101,17 +102,8 @@ export class DesktopChromium {
       throw new errors.UnsupportedOperationError(`The active browser page requires the ${permission} permission`);
     }
     if (content !== undefined) {
-      const normalized = content.replace(/[ \t\r\n]/g, '');
-      const bytes = Buffer.from(normalized, 'base64');
-      const encoded = bytes.toString('base64');
-      if (
-        (!normalized && content) ||
-        (normalized !== encoded && normalized !== encoded.replace(/=+$/, '')) ||
-        !isUtf8(bytes)
-      ) {
-        throw new errors.InvalidArgumentError('Clipboard content must be base64-encoded plaintext');
-      }
-      await this.runScript('return navigator.clipboard.writeText(arguments[0])', [bytes.toString('utf8')]);
+      const text = prepareClipboardContent(content, contentType, true);
+      await this.runScript('return navigator.clipboard.writeText(arguments[0])', [text]);
       return;
     }
     const text = await this.runScript('return navigator.clipboard.readText()');

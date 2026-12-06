@@ -1,5 +1,4 @@
 import {errors} from 'appium/driver.js';
-import B from 'bluebird';
 
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
 import type {FlutterDriver} from '../driver.js';
@@ -82,7 +81,7 @@ const mobileCommandHandlers: CommandMap = {
   clearTimeline: async (driver) => {
     const call1 = driver.socket!.call('_clearVMTimeline');
     const call2 = driver.socket!.call('clearVMTimeline');
-    const response = await B.any([call1, call2]);
+    const response = await Promise.any([call1, call2]);
     if (response.type !== 'Success') {
       throw new Error(`Could not clear timeline, response was ${JSON.stringify(response)}`);
     }

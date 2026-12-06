@@ -1,5 +1,6 @@
 import {URL} from 'node:url';
 
+import {errors} from 'appium/driver.js';
 import {retryInterval} from 'asyncbox';
 import _ from 'lodash';
 
@@ -192,8 +193,14 @@ export async function executeGetVMCommand(this: FlutterDriver) {
 /**
  * Send a command through the active Flutter transport, preserving the extension response envelope.
  */
-export function sendFlutterCommand(driver: FlutterDriver, args: {command: string; [key: string]: unknown}) {
-  return driver.desktopChromium ? driver.desktopChromium.execute(args) : driver.socket!.executeSocketCommand(args);
+export function sendFlutterCommand(
+  driver: FlutterDriver,
+  args: {command: string; [key: string]: unknown},
+  replyTimeout?: number,
+) {
+  return driver.desktopChromium
+    ? driver.desktopChromium.execute(args)
+    : driver.socket!.executeSocketCommand(args, replyTimeout);
 }
 
 export async function executeElementCommand(
@@ -201,11 +208,12 @@ export async function executeElementCommand(
   command: string,
   elementBase64?: string,
   extraArgs = {},
+  replyTimeout?: number,
 ) {
   const elementObject = elementBase64 ? JSON.parse(decode(elementBase64)) : {};
   const serializedCommand = {...elementObject, ...extraArgs, command};
   this.log.debug(`>>> ${JSON.stringify(serializedCommand)}`);
-  const data = await sendFlutterCommand(this, serializedCommand);
+  const data = await sendFlutterCommand(this, serializedCommand, replyTimeout);
   this.log.debug(`<<< ${JSON.stringify(data)} | previous command ${command}`);
   if (!data) {
     throw new Error(
@@ -213,6 +221,11 @@ export async function executeElementCommand(
     );
   }
   if (data.isError) {
+    // Flutter Driver returns TimeoutException as a message without an error code.
+    // Match its command-specific prefix so exception details and stack traces can vary.
+    if (typeof data.response === 'string' && data.response.startsWith(`Timeout while executing ${command}:`)) {
+      throw new errors.TimeoutError(data.response);
+    }
     throw new Error(`Cannot execute command ${command}, server response ${JSON.stringify(data, null, 2)}`);
   }
   return data.response;

@@ -184,7 +184,7 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
     await t.test('round-trips clipboard text on the configured origin', async () => {
       const encoded = Buffer.from(`こんにちは${EOL}Flutter`).toString('base64');
       await driver.execute('flutter:setClipboard', encoded);
-      await assert.rejects(driver.execute('flutter:setClipboard', '!!!'), /base64-encoded plaintext/);
+      await assert.rejects(driver.execute('flutter:setClipboard', '!!!'), /Invalid base64 clipboard content/);
       assert.equal(await driver.execute('flutter:getClipboard'), encoded);
       await driver.execute('flutter:setClipboard', '');
       assert.equal(await driver.execute('flutter:getClipboard'), '');

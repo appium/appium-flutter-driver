@@ -1,4 +1,5 @@
 import {util} from '@appium/support';
+import {errors} from 'appium/driver.js';
 import _ from 'lodash';
 
 export const decode = (input: string | {ELEMENT: string} | {[util.W3C_WEB_ELEMENT_IDENTIFIER]: string}): string => {
@@ -11,7 +12,7 @@ export const decode = (input: string | {ELEMENT: string} | {[util.W3C_WEB_ELEMEN
     // @ts-ignore TS2339
     base64String = input.ELEMENT as string;
   } else {
-    throw new Error(
+    throw new errors.InvalidArgumentError(
       `Input is expected to be a base64-encoded string or a valid element object. ` +
         `${JSON.stringify(input)} has been provided instead`,
     );
