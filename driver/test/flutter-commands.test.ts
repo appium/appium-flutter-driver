@@ -123,7 +123,7 @@ describe('Flutter commands', () => {
     }
   });
 
-  describe('socket commands', () => {
+  describe('Flutter transport commands', () => {
     const drag = {startX: '1', startY: '2', endX: '3', endY: '4', duration: '50'};
     const cases: [command: string, args: unknown[], payload: object][] = [
       ['setTextEntryEmulation', [false], {command: 'set_text_entry_emulation', enabled: false}],
@@ -134,15 +134,19 @@ describe('Flutter commands', () => {
       ['getTextWithCommandExtension', [{findBy: 'key'}], {command: 'getTextWithCommandExtension', findBy: 'key'}],
     ];
     for (const [command, args, payload] of cases) {
-      it(`${command} sends the expected payload and returns the socket response`, async (t) => {
-        const result = {response: 'received'};
-        const send = t.mock.fn(async (_payload: unknown) => result);
-        assert.equal(await execute.call({socket: {executeSocketCommand: send}}, `flutter:${command}`, args), result);
-        assert.deepEqual(
-          send.mock.calls.map((call) => call.arguments),
-          [[payload]],
-        );
-      });
+      for (const transport of ['Dart VM', 'Chromium']) {
+        it(`${command} sends the expected payload over ${transport} and returns its response`, async (t) => {
+          const result = {response: 'received'};
+          const send = t.mock.fn(async (_payload: unknown) => result);
+          const driver =
+            transport === 'Chromium' ? {desktopChromium: {execute: send}} : {socket: {executeSocketCommand: send}};
+          assert.equal(await execute.call(driver, `flutter:${command}`, args), result);
+          assert.deepEqual(
+            send.mock.calls.map(({arguments: [request]}) => request),
+            [payload],
+          );
+        });
+      }
     }
   });
 
@@ -200,19 +204,38 @@ describe('Flutter commands', () => {
     });
   });
 
-  it('rejects an unknown command or a missing flutter prefix', async () => {
+  it('reports unsupported operations for unknown commands and unrecognized prefixes', async () => {
     for (const command of ['flutter:missingCommand', 'checkHealth']) {
-      await assert.rejects(execute.call({}, command, []), /Command not supported/);
+      await assert.rejects(execute.call({}, command, []), {
+        constructor: errors.UnsupportedOperationError,
+        error: 'unsupported operation',
+        message: `Command not supported: "${command}"`,
+      });
     }
   });
 
-  it('limits desktop Chrome dispatch to waitFor and clickElement', async (t) => {
-    const dispatch = t.mock.fn(async (..._args: unknown[]) => 'tapped');
-    const driver = {desktopChrome: true, executeElementCommand: dispatch};
-    await assert.rejects(execute.call(driver, 'flutter:getRenderTree', []), errors.UnsupportedOperationError);
-    assert.equal(await execute.call(driver, 'flutter:waitFor', ['item']), 'item');
-    assert.equal(await execute.call(driver, 'flutter:clickElement', ['item']), 'tapped');
-    assert.equal(dispatch.mock.callCount(), 2);
+  describe('desktop Chromium dispatch', () => {
+    it('uses the shared render tree handler', async () => {
+      const {driver, calls} = recordElementCommands({tree: 'render tree'});
+      assert.equal(await execute.call({...driver, desktopChromium: {}}, 'flutter:getRenderTree', []), 'render tree');
+      assert.deepEqual(calls, [['get_render_tree']]);
+    });
+
+    for (const command of [
+      'launchApp',
+      'connectObservatoryWsUrl',
+      'getVMInfo',
+      'setIsolateId',
+      'getIsolate',
+      'clearTimeline',
+    ]) {
+      it(`rejects ${command} on Chromium`, async () => {
+        await assert.rejects(
+          execute.call({desktopChromium: {}}, `flutter:${command}`, []),
+          errors.UnsupportedOperationError,
+        );
+      });
+    }
   });
 
   describe('customCommandExtension', () => {

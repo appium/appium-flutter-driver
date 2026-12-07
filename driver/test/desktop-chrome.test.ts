@@ -5,7 +5,6 @@ import {compileFunction} from 'node:vm';
 import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
 
-import {execute} from '../build/lib/commands/execute.js';
 import {scrollUntilTapable} from '../build/lib/commands/execute/scroll.js';
 import type {FlutterDriver} from '../build/lib/driver.js';
 import {DesktopChromium} from '../build/lib/sessions/desktop-chromium.js';
@@ -128,16 +127,6 @@ it('clamps an offscreen drag and continues the pending wait after a rejected ges
 
   t.mock.method(browser, 'execute', async () => ({isError: true, response: {reason: 'missing target'}}));
   await assert.rejects(scrollUntilTapable(self, item, opts), /"reason":"missing target"/);
-});
-
-it('reports unsupported operations for unknown execute commands', async () => {
-  for (const command of ['flutter:unknownCommand', 'unknownCommand']) {
-    await assert.rejects(execute.call({} as FlutterDriver, command, []), {
-      constructor: errors.UnsupportedOperationError,
-      error: 'unsupported operation',
-      message: `Command not supported: "${command}"`,
-    });
-  }
 });
 
 it('skips gestures longer than the remaining finder wait', async (t) => {
