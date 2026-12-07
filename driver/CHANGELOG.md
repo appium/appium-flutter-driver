@@ -1,3 +1,9 @@
+## [4.5.0](https://github.com/appium/appium-flutter-driver/compare/v4.4.0...v4.5.0) (2026-12-07)
+
+### Features
+
+* expand Flutter web commands in desktop Chrome and support Edge on Windows ([#975](https://github.com/appium/appium-flutter-driver/issues/975)) ([6de00e2](https://github.com/appium/appium-flutter-driver/commit/6de00e27d61aa9dfe8213bc862d2f61f3b8416ff)), closes [#976](https://github.com/appium/appium-flutter-driver/issues/976)
+
 ## [4.4.0](https://github.com/appium/appium-flutter-driver/compare/v4.3.1...v4.4.0) (2026-12-07)
 
 ### Features
