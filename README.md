@@ -494,6 +494,18 @@ void main() {
 }
 ```
 
+On Android and iOS, use `flutter:customCommandExtension` to call any command registered by the app.
+Pass the extension's `commandKind` as `command` and its serialized parameters in the optional `args` object.
+The top-level `command` selects the extension even if `args` contains a `command` field.
+The call returns the extension's response and raises a WebDriver error if Flutter reports a command failure.
+
+```python
+result = driver.execute_script("flutter:customCommandExtension", {
+    "command": "getTextWithCommandExtension",
+    "args": {"findBy": finder.by_value_key("amount")},
+})
+```
+
 #### Simple examples in Python
 
 ```python

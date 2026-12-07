@@ -208,6 +208,16 @@ const commandHandlers: CommandMap = {
   assertNotVisible: async (driver, input: FinderInput, timeout = 5000) =>
     await assertNotVisible(driver, input, timeout),
   assertTappable: async (driver, input: FinderInput, timeout = 5000) => await assertTappable(driver, input, timeout),
+  customCommandExtension: async (driver, params: {command: string; args?: Record<string, unknown>}) => {
+    if (typeof params?.command !== 'string' || !params.command.trim()) {
+      throw new errors.InvalidArgumentError('customCommandExtension requires a non-empty command name');
+    }
+    const {command, args = {}} = params;
+    if (!args || typeof args !== 'object' || Array.isArray(args)) {
+      throw new errors.InvalidArgumentError('customCommandExtension args must be an object');
+    }
+    return await driver.executeElementCommand(command, undefined, args);
+  },
   getTextWithCommandExtension: async (driver, params: {findBy: string}) =>
     await sendFlutterCommand(driver, {
       command: 'getTextWithCommandExtension',
