@@ -360,6 +360,7 @@ Please replace them properly with your client.
     <tr><td><code>waitForFirstFrame</code></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:waitForFirstFrame')</code></td><td>Widget</td></tr>
     <tr><td><code>connectObservatoryWsUrl</code></td><td>✅</td><td>✅</td><td>❌</td><td>(Ruby) <code>driver.execute_script 'flutter:connectObservatoryWsUrl'</code></td><td>Flutter Driver</td></tr>
     <tr><td><code>launchApp</code></td><td>❌</td><td>✅</td><td>❌</td><td>(Ruby) <code>driver.execute_script 'flutter:launchApp', 'bundleId', {arguments: ['arg1'], environment: {ENV1: 'env'}}</code> (physical iOS devices)</td><td>Flutter Driver</td></tr>
+    <tr><td>customCommandExtension</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:customCommandExtension', {command: 'getTextWithCommandExtension', args: {findBy: counterTextFinder}})</code></td><td>Command Extension</td></tr>
     <tr><td>dragAndDropWithCommandExtension</td><td>✅</td><td>✅</td><td>✅</td><td>(Python) <code>driver.execute_script('flutter:dragAndDropWithCommandExtension', payload)</code></td><td>Command Extension</td></tr>
     <tr><td>getOffset</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getOffset', buttonFinder, {offsetType: 'center'})</code></td><td>Widget</td></tr>
     <tr><td>waitForCondition</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:waitForCondition', 'NoTransientCallbacksCondition')</code></td><td>Session</td></tr>
@@ -494,7 +495,7 @@ void main() {
 }
 ```
 
-On Android and iOS, use `flutter:customCommandExtension` to call any command registered by the app.
+On Android, iOS, desktop Chrome, and Windows Edge, use `flutter:customCommandExtension` to call any command registered by the app.
 Pass the extension's `commandKind` as `command` and its serialized parameters in the optional `args` object.
 The top-level `command` selects the extension even if `args` contains a `command` field.
 The call returns the extension's response and raises a WebDriver error if Flutter reports a command failure.

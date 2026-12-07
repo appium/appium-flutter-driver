@@ -135,7 +135,9 @@ export class DesktopChromium {
     whilePending?: (remainingMs: number) => Promise<void>,
     defaultTimeout: number | null = DEFAULT_BROWSER_TIMEOUT_MS,
   ) {
-    const timeout = command.timeout ?? defaultTimeout;
+    // A CommandExtension can supply the Flutter wire format, including a string timeout.
+    const rawTimeout = command.timeout ?? defaultTimeout;
+    const timeout = typeof rawTimeout === 'string' && /^\d+$/.test(rawTimeout) ? Number(rawTimeout) : rawTimeout;
     if (timeout !== null && (!Number.isSafeInteger(timeout) || timeout < 0)) {
       throw new errors.InvalidArgumentError('Flutter timeout must be a non-negative integer in milliseconds');
     }

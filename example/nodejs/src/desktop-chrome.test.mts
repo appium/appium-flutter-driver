@@ -151,6 +151,19 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
       assert.equal(drag.response.success, true);
     });
 
+    await t.test('customCommandExtension dispatches to Flutter and propagates extension failures', async () => {
+      const command = 'getTextWithCommandExtension';
+      const result = await driver.execute('flutter:customCommandExtension', {
+        command,
+        args: {command: 'ignored', findBy: count, timeout: '5000'},
+      });
+      assert.deepEqual(result, {success: true, text: await driver.getElementText(count)});
+      await assert.rejects(
+        driver.execute('flutter:customCommandExtension', {command: 'unregisteredExtension'}),
+        /Cannot execute command unregisteredExtension/,
+      );
+    });
+
     await t.test('returns a WebDriver unsupported operation for unrecognized execute commands', async () => {
       for (const script of ['flutter:unknownCommand', 'unknownCommand']) {
         const response = await fetch(`http://127.0.0.1:4723/session/${driver.sessionId}/execute/sync`, {
