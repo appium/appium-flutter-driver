@@ -25,12 +25,18 @@ export function prepareClipboardContent(content: unknown, contentType: unknown =
 }
 
 export const setClipboard = async function (this: FlutterDriver, content: string, contentType?: string) {
+  if (this.desktopChromium) {
+    return this.desktopChromium.clipboard(contentType, content);
+  }
   const encoded = prepareClipboardContent(content, contentType);
   // @ts-expect-error The two native drivers declare different content types.
   await this.proxydriver?.setClipboard(encoded, contentType);
 };
 
 export const getClipboard = async function (this: FlutterDriver, contentType?: string) {
+  if (this.desktopChromium) {
+    return this.desktopChromium.clipboard(contentType);
+  }
   // @ts-expect-error The two native drivers declare different content types.
   return await this.proxydriver?.getClipboard(contentType);
 };
