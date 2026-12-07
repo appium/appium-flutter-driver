@@ -44,12 +44,6 @@ jobs:
         xcode-version: ${{ env.XCODE_VERSION }}
     - run: defaults write com.apple.iphonesimulator PasteboardAutomaticSync -bool false
 
-    - uses: futureware-tech/simulator-action@v6
-      with:
-        # https://github.com/actions/runner-images/blob/main/images/macos/macos-15-Readme.md
-        model: ${{ env.IOS_DEVICE_NAME }}
-        os_version: ${{ env.IOS_VERSION }}
-
     # Start Appium
     - run: npm install -g appium
     - run: npm install
@@ -61,7 +55,7 @@ jobs:
     - name: Start Appium with the downloaded WDA
       env:
         WDA_CAPABILITIES: >-
-          {"appium:usePreinstalledWDA":true,"appium:prebuiltWDAPath":"${{ runner.temp }}/wda/WebDriverAgentRunner-Runner.app"}
+          {"appium:isHeadless":true,"appium:usePreinstalledWDA":true,"appium:prebuiltWDAPath":"${{ runner.temp }}/wda/WebDriverAgentRunner-Runner.app"}
       run: |
         appium driver install --source=local driver
         nohup appium --default-capabilities "$WDA_CAPABILITIES" --log-timestamp --log-no-colors > appium.log &
@@ -73,6 +67,12 @@ jobs:
     - name: Install dependencies
       run: bundle install
       working-directory: example/ruby
+    - uses: futureware-tech/simulator-action@v6
+      with:
+        # https://github.com/actions/runner-images/blob/main/images/macos/macos-15-Readme.md
+        model: ${{ env.IOS_DEVICE_NAME }}
+        os_version: ${{ env.IOS_VERSION }}
+
     - name: Run tests
       run: ruby example_sample2_ios.rb
       working-directory: example/ruby
