@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
-import {after, before, beforeEach, describe, it, type TestContext} from 'node:test';
+import {describe, it, type TestContext} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 
 import {INSTRUMENT_CHANNEL, services} from 'appium-ios-device';
@@ -15,41 +15,64 @@ import {LogMonitor, type LogEntry} from '../build/lib/sessions/log-monitor.js';
 import {connectSocket, executeElementCommand, extractObservatoryUrl} from '../build/lib/sessions/observatory.js';
 import {tcpPort} from './server.js';
 
+function recordElementCommands(response: unknown) {
+  const calls: unknown[][] = [];
+  const driver = {
+    async executeElementCommand(...args: unknown[]) {
+      calls.push(args);
+      return response;
+    },
+  };
+  return {driver, calls};
+}
+
+async function startVmServer() {
+  const server = new Server({host: '127.0.0.1', port: 0});
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}), '/ws');
+  server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
+  return server;
+}
+
 describe('Flutter commands', () => {
   describe('element commands', () => {
     const finder = 'item';
     const response = {tree: 'render tree', status: 'ok', id: 42};
-    const cases: [string, unknown[], unknown[], unknown][] = [
+    const cases: [command: string, args: unknown[], expectedCall: unknown[], expectedResult?: unknown][] = [
       ['checkHealth', [], ['get_health'], 'ok'],
       ['getRenderTree', [], ['get_render_tree'], 'render tree'],
       ['getSemanticsId', [finder], ['get_semantics_id', finder], 42],
-      ['getOffset', [finder, {offsetType: 'center'}], ['get_offset', finder, {offsetType: 'center'}], response],
-      ['waitForCondition', ['myCondition'], ['waitForCondition', '', {conditionName: 'myCondition'}], response],
-      ['waitForFirstFrame', [], ['waitForCondition', '', {conditionName: 'FirstFrameRasterizedCondition'}], response],
-      ['clickElement', [finder], ['tap', finder, {timeout: 1000}], response],
-      ['clickElement', [finder, {timeout: 0}], ['tap', finder, {timeout: 0}], response],
-      ['longTap', [finder, {}], ['scroll', finder, {dx: 0, dy: 0, duration: 1000000, frequency: 60}], response],
+      ['getOffset', [finder, {offsetType: 'center'}], ['get_offset', finder, {offsetType: 'center'}]],
+      ['waitForCondition', ['myCondition'], ['waitForCondition', '', {conditionName: 'myCondition'}]],
+      ['waitForFirstFrame', [], ['waitForCondition', '', {conditionName: 'FirstFrameRasterizedCondition'}]],
+      ['longTap', [finder, {}], ['scroll', finder, {dx: 0, dy: 0, duration: 1000000, frequency: 60}]],
       [
         'scroll',
         [finder, {dx: -5, dy: 10, durationMilliseconds: 25}],
         ['scroll', finder, {dx: -5, dy: 10, duration: 25000, frequency: 60}, undefined],
-        response,
       ],
       [
         'scrollIntoView',
         [finder, {alignment: 0.5, timeout: 250}],
         ['scrollIntoView', finder, {alignment: 0.5, timeout: 250}, undefined],
-        response,
       ],
     ];
-    for (const [command, args, expected, result] of cases) {
-      it(`${command} dispatches ${JSON.stringify(expected)}`, async (t) => {
-        const dispatch = t.mock.fn(async (..._args: unknown[]) => response);
-        assert.equal(await execute.call({executeElementCommand: dispatch}, `flutter:${command}`, args), result);
-        assert.deepEqual(
-          dispatch.mock.calls.map((call) => call.arguments),
-          [expected],
-        );
+    for (const [command, args, expectedCall, expectedResult = response] of cases) {
+      it(`${command} calls ${expectedCall[0]}`, async () => {
+        const {driver, calls} = recordElementCommands(response);
+        assert.equal(await execute.call(driver, `flutter:${command}`, args), expectedResult);
+        assert.deepEqual(calls, [expectedCall]);
+      });
+    }
+
+    for (const [label, args, timeout] of [
+      ['defaults to 1000 ms', [finder], 1000],
+      ['honors a zero timeout', [finder, {timeout: 0}], 0],
+    ] as const) {
+      it(`clickElement ${label}`, async () => {
+        const {driver, calls} = recordElementCommands(response);
+        assert.equal(await execute.call(driver, 'flutter:clickElement', args), response);
+        assert.deepEqual(calls, [['tap', finder, {timeout}]]);
       });
     }
 
@@ -57,37 +80,29 @@ describe('Flutter commands', () => {
       ['getRenderObjectDiagnostics', 'renderObject'],
       ['getWidgetDiagnostics', 'widget'],
     ]) {
-      it(`${command} applies defaults and honors explicit options`, async (t) => {
-        const dispatch = t.mock.fn(async (..._args: unknown[]) => response);
-        const driver = {executeElementCommand: dispatch};
+      it(`${command} applies defaults and honors explicit options`, async () => {
+        const {driver, calls} = recordElementCommands(response);
         for (const args of [[finder], [finder, {includeProperties: false, subtreeDepth: 2}]]) {
           assert.equal(await execute.call(driver, `flutter:${command}`, args), response);
         }
-        assert.deepEqual(
-          dispatch.mock.calls.map((call) => call.arguments),
-          [
-            ['get_diagnostics_tree', finder, {diagnosticsType, includeProperties: true, subtreeDepth: 0}],
-            ['get_diagnostics_tree', finder, {diagnosticsType, includeProperties: false, subtreeDepth: 2}],
-          ],
-        );
+        assert.deepEqual(calls, [
+          ['get_diagnostics_tree', finder, {diagnosticsType, includeProperties: true, subtreeDepth: 0}],
+          ['get_diagnostics_tree', finder, {diagnosticsType, includeProperties: false, subtreeDepth: 2}],
+        ]);
       });
     }
 
     for (const command of ['waitFor', 'waitForAbsent', 'waitForTappable']) {
-      it(`${command} returns the finder and validates the optional timeout`, async (t) => {
-        const dispatch = t.mock.fn(async (..._args: unknown[]) => response);
-        const driver = {executeElementCommand: dispatch};
+      it(`${command} returns the finder and validates the optional timeout`, async () => {
+        const {driver, calls} = recordElementCommands(response);
         for (const args of [[finder], [finder, 0]]) {
           assert.equal(await execute.call(driver, `flutter:${command}`, args), finder);
         }
         await assert.rejects(execute.call(driver, `flutter:${command}`, [finder, 'slow']), errors.InvalidArgumentError);
-        assert.deepEqual(
-          dispatch.mock.calls.map((call) => call.arguments),
-          [
-            [command, finder, {}, undefined],
-            [command, finder, {timeout: 0}, undefined],
-          ],
-        );
+        assert.deepEqual(calls, [
+          [command, finder, {}, undefined],
+          [command, finder, {timeout: 0}, undefined],
+        ]);
       });
     }
     for (const [command, wait, options] of [
@@ -110,7 +125,7 @@ describe('Flutter commands', () => {
 
   describe('socket commands', () => {
     const drag = {startX: '1', startY: '2', endX: '3', endY: '4', duration: '50'};
-    const cases: [string, unknown[], object][] = [
+    const cases: [command: string, args: unknown[], payload: object][] = [
       ['setTextEntryEmulation', [false], {command: 'set_text_entry_emulation', enabled: false}],
       ['enterText', ['hello'], {command: 'enter_text', text: 'hello'}],
       ['requestData', ['status'], {command: 'request_data', message: 'status'}],
@@ -252,7 +267,7 @@ describe('Flutter commands', () => {
   ] as const) {
     const options = {item: 'target', alignment: 0.5, dxScroll: 0, dyScroll: -60, durationMilliseconds: 50};
 
-    it(`${wait}: rejects invalid gesture options before waiting for the target`, async () => {
+    it(`${scrollUntil} rejects invalid gesture options before waiting for the target`, async () => {
       const calls: string[] = [];
       const driver = {
         executeElementCommand: async (cmd: string) => calls.push(cmd),
@@ -271,7 +286,7 @@ describe('Flutter commands', () => {
       assert.deepEqual(calls, []);
     });
 
-    it(`${wait}: skips a gesture longer than the remaining timeout`, async () => {
+    it(`${scrollUntil} skips a gesture longer than the remaining timeout`, async () => {
       const calls: string[] = [];
       const driver = {
         executeElementCommand: async (cmd: string) => {
@@ -286,7 +301,7 @@ describe('Flutter commands', () => {
       assert.deepEqual(calls, [wait]);
     });
 
-    it(`${wait}: applies the remaining budget to alignment even if the VM stops replying`, async () => {
+    it(`${scrollUntil} applies the remaining budget to alignment even if the VM stops replying`, async () => {
       const calls: {cmd: string; timeout?: number}[] = [];
       const driver = {
         executeElementCommand: async (cmd: string, _finder: string, args: {timeout?: number}) => {
@@ -305,7 +320,7 @@ describe('Flutter commands', () => {
       );
     });
 
-    it(`${wait}: leaves the Flutter calls unbounded when the timeout is omitted`, async () => {
+    it(`${scrollUntil} leaves the Flutter calls unbounded when the timeout is omitted`, async () => {
       const driver = {
         executeElementCommand: async (_cmd: string, _finder: string, args: object) => {
           assert.ok(!Object.hasOwn(args, 'timeout'));
@@ -335,165 +350,100 @@ describe('Flutter commands', () => {
 
     const noopLog = {info() {}, debug() {}, warn() {}, error() {}, errorWithException() {}};
 
-    let server: Server;
-    let url: string;
-    let receivedCommands: unknown[] = [];
-    let nextResponse: {isError: boolean; response: string} | undefined;
-    const sockets: IsolateSocket[] = [];
-
-    before(async () => {
-      server = new Server({host: '127.0.0.1', port: 0});
-      await new Promise<void>((resolve) => server.on('listening', resolve));
-      url = `ws://127.0.0.1:${tcpPort(server.wss)}/ws`;
-
-      server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
+    async function createConnectedDriver(
+      t: TestContext,
+      reply: () => unknown = () => ({isError: false, response: {}}),
+    ) {
+      const server = await startVmServer();
+      const receivedCommands: unknown[] = [];
       server.register(
         'ext.flutter.driver',
         (params) => {
           receivedCommands.push(params);
-          if (params.text === 'no VM reply') {
-            return new Promise(() => {});
-          }
-          if (nextResponse) {
-            const response = nextResponse;
-            nextResponse = undefined;
-            return response;
-          }
-          return {isError: false, response: {}};
+          return reply();
         },
         '/ws',
       );
-    });
-
-    beforeEach(() => {
-      receivedCommands = [];
-      nextResponse = undefined;
-    });
-
-    after(async () => {
-      for (const socket of sockets) {
-        socket.dispose();
-      }
-      for (const client of server.wss.clients) {
-        client.terminate();
-      }
-      await server.close();
-    });
-
-    async function createConnectedDriver() {
-      const driver = {
-        log: noopLog,
-        executeElementCommand,
-        socket: null as IsolateSocket | null,
-      };
+      const driver = {log: noopLog, executeElementCommand, socket: null as IsolateSocket | null};
+      t.after(async () => {
+        driver.socket?.dispose();
+        for (const client of server.wss.clients) {
+          client.terminate();
+        }
+        await server.close();
+      });
+      const url = `ws://127.0.0.1:${tcpPort(server.wss)}/ws`;
       driver.socket = await connectSocket.call(driver, url, {isolateId: 'isolates/1'});
       assert.ok(driver.socket);
-      sockets.push(driver.socket);
-      return driver;
+      return {driver, receivedCommands};
     }
 
     it('exports the exact Flutter TextInputAction enum values', () => {
       assert.deepEqual(TEXT_INPUT_ACTIONS, EXPECTED_TEXT_INPUT_ACTIONS);
     });
 
-    it(
-      'sends send_text_input_action with the exact payload for every valid TextInputAction',
-      {timeout: 5000},
-      async () => {
-        const driver = await createConnectedDriver();
-
-        for (const action of EXPECTED_TEXT_INPUT_ACTIONS) {
-          const result = await execute.call(driver, 'flutter:sendTextInputAction', [action]);
-          assert.deepEqual(result, {});
-        }
-
-        assert.deepEqual(
-          receivedCommands,
-          EXPECTED_TEXT_INPUT_ACTIONS.map((action) => ({
-            command: 'send_text_input_action',
-            action,
-            isolateId: 'isolates/1',
-          })),
-        );
-      },
-    );
-
-    it('supports whitespace around the flutter: command prefix', {timeout: 5000}, async () => {
-      const driver = await createConnectedDriver();
-
-      const result = await execute.call(driver, ' flutter: sendTextInputAction ', ['search']);
-
-      assert.deepEqual(result, {});
-      assert.deepEqual(receivedCommands, [
-        {
-          command: 'send_text_input_action',
-          action: 'search',
-          isolateId: 'isolates/1',
-        },
-      ]);
+    const actionCases = EXPECTED_TEXT_INPUT_ACTIONS.map((action) => ({
+      label: `sends ${action}`,
+      command: 'flutter:sendTextInputAction',
+      action,
+    }));
+    actionCases.push({
+      label: 'accepts whitespace around the command',
+      command: ' flutter: sendTextInputAction ',
+      action: 'search',
     });
+    for (const {label, command, action} of actionCases) {
+      it(`sendTextInputAction ${label}`, {timeout: 5000}, async (t) => {
+        const {driver, receivedCommands} = await createConnectedDriver(t);
+        assert.deepEqual(await execute.call(driver, command, [action]), {});
+        assert.deepEqual(receivedCommands, [{command: 'send_text_input_action', action, isolateId: 'isolates/1'}]);
+      });
+    }
 
-    it('rejects missing or invalid actions without sending a Dart VM command', async () => {
-      const circular: {self?: unknown} = {};
-      circular.self = circular;
+    const circular: {self?: unknown} = {};
+    circular.self = circular;
+    const invalidCases = [
+      {label: 'missing argument', args: []},
+      {label: 'undefined', args: [undefined]},
+      {label: 'null', args: [null]},
+      {label: 'empty string', args: ['']},
+      {label: 'unknown action', args: ['submit']},
+      {label: 'uppercase', args: ['DONE']},
+      {label: 'title case', args: ['Done']},
+      {label: 'padded whitespace', args: [' done ']},
+      {label: 'enum prefix', args: ['TextInputAction.done']},
+      {label: 'number', args: [123]},
+      {label: 'boolean', args: [true]},
+      {label: 'object', args: [{action: 'done'}]},
+      {label: 'symbol', args: [Symbol('done')]},
+      {label: 'bigint', args: [123n]},
+      {label: 'circular object', args: [circular]},
+      {label: 'Object.prototype toString', args: ['toString']},
+      {label: 'Object.prototype constructor', args: ['constructor']},
+      {label: 'Object.prototype __proto__', args: ['__proto__']},
+    ];
 
-      let socketCalled = false;
-      const driver = {
-        log: noopLog,
-        executeElementCommand: async () => {
-          socketCalled = true;
-          return {};
-        },
-      };
+    for (const {label, args} of invalidCases) {
+      it(`sendTextInputAction rejects ${label} before dispatch`, async () => {
+        const {driver, calls} = recordElementCommands({});
+        await assert.rejects(execute.call(driver, 'flutter:sendTextInputAction', args), (err) => {
+          assert.ok(err instanceof errors.InvalidArgumentError);
+          assert.equal(err.error, 'invalid argument');
+          assert.equal(err.w3cStatus, 400);
+          assert.match(err.message, /^Invalid text input action: .+/);
+          assert.ok(err.message.endsWith(`Valid actions are: ${EXPECTED_TEXT_INPUT_ACTIONS.join(', ')}`));
+          return true;
+        });
+        assert.deepEqual(calls, []);
+      });
+    }
 
-      const invalidCases = [
-        {label: 'missing argument', args: []},
-        {label: 'undefined', args: [undefined]},
-        {label: 'null', args: [null]},
-        {label: 'empty string', args: ['']},
-        {label: 'unknown action', args: ['submit']},
-        {label: 'uppercase', args: ['DONE']},
-        {label: 'title case', args: ['Done']},
-        {label: 'padded whitespace', args: [' done ']},
-        {label: 'enum prefix', args: ['TextInputAction.done']},
-        {label: 'number', args: [123]},
-        {label: 'boolean', args: [true]},
-        {label: 'object', args: [{action: 'done'}]},
-        {label: 'symbol', args: [Symbol('done')]},
-        {label: 'bigint', args: [123n]},
-        {label: 'circular object', args: [circular]},
-        {label: 'Object.prototype toString', args: ['toString']},
-        {label: 'Object.prototype constructor', args: ['constructor']},
-        {label: 'Object.prototype __proto__', args: ['__proto__']},
-      ];
-
-      for (const {label, args} of invalidCases) {
-        await assert.rejects(
-          execute.call(driver, 'flutter:sendTextInputAction', args),
-          (err) => {
-            assert.ok(err instanceof errors.InvalidArgumentError, `expected InvalidArgumentError for ${label}`);
-            assert.equal(err.error, 'invalid argument', `expected W3C invalid argument error code for ${label}`);
-            assert.equal(err.w3cStatus, 400, `expected HTTP 400 status for ${label}`);
-            assert.match(
-              err.message,
-              /Invalid text input action: .+\. Valid actions are: none, unspecified, done, go, search, send, next, previous, continueAction, join, route, emergencyCall, newline/,
-            );
-            return true;
-          },
-          `expected rejection for ${label}`,
-        );
-      }
-
-      assert.equal(socketCalled, false);
-    });
-
-    it('propagates Flutter Driver extension errors from the Dart VM', {timeout: 5000}, async () => {
-      const driver = await createConnectedDriver();
-      nextResponse = {
+    it('propagates Flutter Driver extension errors from the Dart VM', {timeout: 5000}, async (t) => {
+      const {driver} = await createConnectedDriver(t, () => ({
         isError: true,
         response:
           'Uncaught extension error while executing send_text_input_action: Bad state: Unable to fulfill `FlutterDriver.sendTextInputAction`. Text emulation is disabled.',
-      };
+      }));
 
       await assert.rejects(
         execute.call(driver, 'flutter:sendTextInputAction', ['done']),
@@ -516,9 +466,11 @@ describe('Flutter commands', () => {
       );
     });
 
-    it('reports a Flutter finder deadline as a WebDriver timeout', async () => {
-      const driver = await createConnectedDriver();
-      nextResponse = {isError: true, response: 'Timeout while executing waitFor: TimeoutException'};
+    it('reports a Flutter finder deadline as a WebDriver timeout', async (t) => {
+      const {driver} = await createConnectedDriver(t, () => ({
+        isError: true,
+        response: 'Timeout while executing waitFor: TimeoutException',
+      }));
       const finder = Buffer.from(JSON.stringify({finderType: 'ByText', text: 'absent'})).toString('base64');
       await assert.rejects(
         execute.call(driver, 'flutter:scrollUntilVisible', [
@@ -534,8 +486,8 @@ describe('Flutter commands', () => {
       );
     });
 
-    it('expires both unanswered scroll RPCs while the VM socket stays open', {timeout: 5000}, async () => {
-      const driver = await createConnectedDriver();
+    it('expires both unanswered scroll RPCs while the VM socket stays open', {timeout: 5000}, async (t) => {
+      const {driver, receivedCommands} = await createConnectedDriver(t, () => new Promise(() => {}));
       const finder = Buffer.from(JSON.stringify({finderType: 'ByText', text: 'no VM reply'})).toString('base64');
       await assert.rejects(
         execute.call(driver, 'flutter:scrollUntilVisible', [
@@ -567,11 +519,8 @@ describe('Flutter commands', () => {
 
   describe('connectObservatoryWsUrl', () => {
     async function fixture(t: TestContext) {
-      const server = new Server({host: '127.0.0.1', port: 0});
-      await new Promise<void>((resolve) => server.on('listening', resolve));
+      const server = await startVmServer();
       const port = tcpPort(server.wss);
-      server.register('getVM', () => ({isolates: [{id: 'isolates/1'}]}), '/ws');
-      server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
 
       const monitor = new LogMonitor(new EventEmitter(), async () => true);
       const entry = (pid: number, remotePort: number): LogEntry => ({
@@ -644,11 +593,8 @@ describe('Flutter commands', () => {
       'flutter:launchApp retains the VM service URL emitted during the Instruments launch',
       {timeout: 5000},
       async (t) => {
-        const server = new Server({host: '127.0.0.1', port: 0});
-        await new Promise<void>((resolve) => server.on('listening', resolve));
+        const server = await startVmServer();
         const port = tcpPort(server.wss);
-        server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}), '/ws');
-        server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
 
         const emitter = new EventEmitter();
         const logmon = new LogMonitor(emitter, async (entry) => Boolean(extractObservatoryUrl(entry))).start();
