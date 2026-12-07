@@ -72,6 +72,8 @@ jobs:
         # https://github.com/actions/runner-images/blob/main/images/macos/macos-15-Readme.md
         model: ${{ env.IOS_DEVICE_NAME }}
         os_version: ${{ env.IOS_VERSION }}
+        wait_for_boot: true
+        settle_timeout_seconds: 120
 
     - name: Run tests
       run: ruby example_sample2_ios.rb
