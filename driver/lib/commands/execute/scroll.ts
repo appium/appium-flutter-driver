@@ -4,7 +4,7 @@ import {errors} from 'appium/driver.js';
 
 import type {FlutterDriver} from '../../driver.js';
 import {decode} from '../../sessions/base64url.js';
-import {DEFAULT_BROWSER_TIMEOUT_MS, type DesktopChromium} from '../../sessions/desktop-chromium.js';
+import type {DesktopChromium} from '../../sessions/desktop-chromium.js';
 import {waitFor, waitForTappable} from './wait.js';
 
 const MAX_TIMER_MS = 2_147_483_647;
@@ -184,19 +184,23 @@ async function scrollUntilInBrowser(
   ];
   // Flutter has one reply slot. Keep polling it even when ChromeDriver rejects a gesture.
   const timeout = remainingMs();
-  const result = await browser.execute({...JSON.parse(decode(item)), command, timeout}, async (remainingMs) => {
-    if (duration + releasePauseMs > remainingMs) {
-      return;
-    }
-    try {
-      await browser.performActions([
-        {type: 'pointer', id: 'flutter-scroll', parameters: {pointerType: 'touch'}, actions},
-      ]);
-    } catch {
-      // A rejected sequence may have left a pointer down. Reset before retrying.
-      await browser.releaseActions().catch(() => {});
-    }
-  });
+  const result = await browser.execute(
+    {...JSON.parse(decode(item)), command, timeout},
+    async (remainingMs) => {
+      if (duration + releasePauseMs > remainingMs) {
+        return;
+      }
+      try {
+        await browser.performActions([
+          {type: 'pointer', id: 'flutter-scroll', parameters: {pointerType: 'touch'}, actions},
+        ]);
+      } catch {
+        // A rejected sequence may have left a pointer down. Reset before retrying.
+        await browser.releaseActions().catch(() => {});
+      }
+    },
+    null,
+  );
   if (result.isError) {
     throw new Error(`Flutter ${command} failed: ${JSON.stringify(result.response)}`);
   }
@@ -206,16 +210,20 @@ const scrollUntil =
   (wait: typeof waitFor, command: 'waitFor' | 'waitForTappable') =>
   async (self: FlutterDriver, element: string, opts: ScrollUntilOptions) => {
     const {item, alignment, gesture, timeout} = parseScrollUntilOptions(opts);
-    const {remainingMs, waitForReply} = createScrollDeadline(
-      timeout ?? (self.desktopChromium ? DEFAULT_BROWSER_TIMEOUT_MS : undefined),
-    );
+    // FIXME: Introduce a shared finite default for mobile and Chromium in a future breaking release.
+    const {remainingMs, waitForReply} = createScrollDeadline(timeout);
     if (self.desktopChromium) {
-      const center = await self.executeElementCommand('get_offset', element, {
-        offsetType: 'center',
-        timeout: remainingMs(),
-      });
+      const center = await self.executeElementCommand(
+        'get_offset',
+        element,
+        {
+          offsetType: 'center',
+          timeout: remainingMs(),
+        },
+        null,
+      );
       await scrollUntilInBrowser(self.desktopChromium, command, center, opts, remainingMs);
-      return scrollIntoView(self, item, {alignment, timeout: remainingMs()});
+      return scrollIntoView(self, item, {alignment, timeout: remainingMs()}, null);
     }
     // Observe the finder immediately so a failure during a gesture is retained.
     const finderTimeout = remainingMs();
@@ -256,7 +264,7 @@ export const scrollIntoView = async (
     alignment: number;
     timeout?: number;
   },
-  replyTimeout?: number,
+  replyTimeout?: number | null,
 ) => {
   const {alignment = 0.0, timeout} = opts;
   if (typeof alignment !== `number` || (typeof timeout !== `undefined` && typeof timeout !== `number`)) {

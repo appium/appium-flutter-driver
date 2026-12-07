@@ -196,11 +196,11 @@ export async function executeGetVMCommand(this: FlutterDriver) {
 export function sendFlutterCommand(
   driver: FlutterDriver,
   args: {command: string; [key: string]: unknown},
-  replyTimeout?: number,
+  replyTimeout?: number | null,
 ) {
   return driver.desktopChromium
-    ? driver.desktopChromium.execute(args)
-    : driver.socket!.executeSocketCommand(args, replyTimeout);
+    ? driver.desktopChromium.execute(args, undefined, replyTimeout)
+    : driver.socket!.executeSocketCommand(args, replyTimeout ?? undefined);
 }
 
 export async function executeElementCommand(
@@ -208,7 +208,7 @@ export async function executeElementCommand(
   command: string,
   elementBase64?: string,
   extraArgs = {},
-  replyTimeout?: number,
+  replyTimeout?: number | null,
 ) {
   const elementObject = elementBase64 ? JSON.parse(decode(elementBase64)) : {};
   const serializedCommand = {...elementObject, ...extraArgs, command};

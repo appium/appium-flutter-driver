@@ -88,10 +88,12 @@ it('clamps an offscreen drag and continues the pending wait after a rejected ges
         this.$flutterDriverResult = JSON.stringify({isError: false, response: {status: 'ok'}});
       } else {
         assert.equal(command.command, 'waitForTappable');
-        assert.ok(Number(command.timeout) > 0 && Number(command.timeout) <= 10000);
+        assert.equal(command.timeout, undefined);
       }
     },
   };
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
   let attempts = 0;
   let releases = 0;
   t.mock.method(Chromedriver.prototype, 'sendCommand', async (url, method, body) => {
@@ -107,6 +109,7 @@ it('clamps an offscreen drag and continues the pending wait after a rejected ges
     assert.deepEqual([moves[0].x, moves[0].y], [0, 79]);
     assert.deepEqual([moves.at(-1).x, moves.at(-1).y], [99, 0]);
     if (++attempts === 1) {
+      now += 11_000;
       throw new Error('move target out of bounds');
     }
     page.$flutterDriverResult = JSON.stringify({isError: false, response: {}});

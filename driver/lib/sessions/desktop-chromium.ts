@@ -5,7 +5,7 @@ import {errors} from 'appium/driver.js';
 
 import {prepareClipboardContent} from '../commands/clipboard.js';
 
-export const DEFAULT_BROWSER_TIMEOUT_MS = 10000;
+const DEFAULT_BROWSER_TIMEOUT_MS = 10000;
 
 // Flutter publishes all replies to one slot. If a command times out, only start
 // another once the late reply arrives or navigation creates a new document.
@@ -130,15 +130,23 @@ export class DesktopChromium {
     return this.driver.sendCommand('/actions', 'DELETE');
   }
 
-  async execute(command: Record<string, any>, whilePending?: (remainingMs: number) => Promise<void>) {
-    const timeout = command.timeout ?? DEFAULT_BROWSER_TIMEOUT_MS;
-    if (!Number.isSafeInteger(timeout) || timeout < 0) {
+  async execute(
+    command: Record<string, any>,
+    whilePending?: (remainingMs: number) => Promise<void>,
+    defaultTimeout: number | null = DEFAULT_BROWSER_TIMEOUT_MS,
+  ) {
+    const timeout = command.timeout ?? defaultTimeout;
+    if (timeout !== null && (!Number.isSafeInteger(timeout) || timeout < 0)) {
       throw new errors.InvalidArgumentError('Flutter timeout must be a non-negative integer in milliseconds');
     }
     // Flutter web decodes the entire message as Map<String, String>.
-    const params = Object.entries({...command, timeout}).filter(([, value]) => value !== undefined);
+    const params = Object.entries({...command, timeout: timeout ?? undefined}).filter(
+      ([, value]) => value !== undefined,
+    );
     const payload = JSON.stringify(Object.fromEntries(params.map(([key, value]) => [key, String(value)])));
-    const deadline = Date.now() + timeout;
+    const startTime = Date.now();
+    const deadline = timeout === null ? Infinity : startTime + timeout;
+    const extensionDeadline = startTime + (timeout ?? DEFAULT_BROWSER_TIMEOUT_MS);
     let started = false;
     while (true) {
       if (!started) {
@@ -166,7 +174,7 @@ export class DesktopChromium {
         await whilePending?.(remainingMs);
       }
       await delay(Math.min(100, Math.max(0, deadline - Date.now())));
-      if (!started && Date.now() >= deadline) {
+      if (!started && Date.now() >= extensionDeadline) {
         break;
       }
     }
