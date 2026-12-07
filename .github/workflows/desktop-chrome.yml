@@ -1,4 +1,4 @@
-name: Desktop Chrome integration test
+name: Desktop browser integration test
 
 on:
   workflow_dispatch:
@@ -7,11 +7,11 @@ on:
     paths: &test_paths
       - 'driver/**'
       - 'example/flutter_web_counter/**'
+      - 'example/dart/**'
       - 'example/nodejs/package.json'
       - 'example/nodejs/src/desktop-chrome.test.mts'
       - '.github/workflows/desktop-chrome.yml'
   pull_request:
-    branches: [main]
     paths: *test_paths
 
 permissions:
@@ -19,7 +19,21 @@ permissions:
 
 jobs:
   desktop_chrome_test:
-    runs-on: ubuntu-latest
+    name: desktop_${{ matrix.browser }}_test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            browser: chrome
+          - os: windows-latest
+            browser: MicrosoftEdge
+    runs-on: ${{ matrix.os }}
+    env:
+      FLUTTER_TEST_BROWSER: ${{ matrix.browser }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -31,7 +45,7 @@ jobs:
           flutter-version: '3.41.6'
           cache: true
       - name: Build Flutter web counter
-        run: flutter build web --no-web-resources-cdn
+        run: flutter build web --target integration_main.dart --debug --no-web-resources-cdn
         working-directory: example/flutter_web_counter
       - name: Install driver from checkout
         run: |
@@ -40,12 +54,31 @@ jobs:
           appium driver install --source=local "$GITHUB_WORKSPACE/driver"
       - run: npm install
         working-directory: example/nodejs
-      - name: Run headless Chrome test
+      - name: Locate Microsoft Edge WebDriver
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          export CHROMEDRIVER_EXECUTABLE="$(command -v chromedriver)"
-          "$CHROMEDRIVER_EXECUTABLE" --version
-          google-chrome --version
-          python3 -m http.server 8080 --bind 127.0.0.1 --directory example/flutter_web_counter/build/web > fixture.log 2>&1 &
+          $driver = Get-Command msedgedriver.exe -ErrorAction SilentlyContinue
+          $path = if ($driver) { $driver.Source } else { 'C:\SeleniumWebDrivers\EdgeDriver\msedgedriver.exe' }
+          if (!(Test-Path $path)) {
+            $edge = Get-Item "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+            $version = $edge.VersionInfo.ProductVersion
+            $zip = Join-Path $env:RUNNER_TEMP edgedriver.zip
+            Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile $zip
+            $destination = Join-Path $env:RUNNER_TEMP edgedriver
+            Expand-Archive $zip $destination
+            $path = Join-Path $destination msedgedriver.exe
+          }
+          & $path --version
+          "MSEDGEDRIVER_EXECUTABLE=$path" >> $env:GITHUB_ENV
+      - name: Run headless browser test
+        run: |
+          if [[ "$RUNNER_OS" != "Windows" ]]; then
+            export CHROMEDRIVER_EXECUTABLE="$(command -v chromedriver)"
+            "$CHROMEDRIVER_EXECUTABLE" --version
+            google-chrome --version
+          fi
+          python -m http.server 8080 --bind 127.0.0.1 --directory example/flutter_web_counter/build/web > fixture.log 2>&1 &
           fixture_pid=$!
           appium --address 127.0.0.1 > appium.log 2>&1 &
           appium_pid=$!
@@ -57,7 +90,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: failure()
         with:
-          name: desktop-chrome-logs
+          name: desktop-${{ matrix.browser }}-logs
           path: |
             appium.log
             fixture.log

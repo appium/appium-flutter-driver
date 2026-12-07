@@ -1,8 +1,9 @@
+import {once} from 'node:events';
 import net from 'node:net';
+import {setTimeout as delay} from 'node:timers/promises';
 
 import {utilities} from 'appium-ios-device';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
-import B from 'bluebird';
 import {checkPortStatus} from 'portscanner';
 
 import type {FlutterDriver} from '../driver.js';
@@ -170,14 +171,9 @@ export async function getObservatoryWsUri(
     localSocket.pipe(remoteSocket);
     remoteSocket.pipe(localSocket);
   });
-  const listeningPromise = new B((resolve, reject) => {
-    this.localServer?.once(`listening`, resolve);
-    this.localServer?.once(`error`, reject);
-  });
-  if (this.localServer) {
-    activeForwardingSockets.set(this.localServer, openSockets);
-  }
-  this.localServer?.listen(localPort);
+  const listeningPromise = once(this.localServer, 'listening');
+  activeForwardingSockets.set(this.localServer, openSockets);
+  this.localServer.listen(localPort);
   try {
     await listeningPromise;
   } catch (e) {
@@ -218,7 +214,7 @@ async function ensureDeviceLogCaptureStarted(
     this.log.warn(
       `Device-log capture did not start during session create; retrying (attempt ${attempt}/${maxAttempts})`,
     );
-    await B.delay(2000);
+    await delay(2000);
     try {
       await iosdriver.startLogCapture();
     } catch (e) {

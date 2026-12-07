@@ -93,7 +93,14 @@ test('attaches to the desktop counter and reconnects to the same app', async (t)
         const result = await driver.execute('flutter:' + command, count, {subtreeDepth: 1, includeProperties: false});
         assert.ok(result.description);
       }
-      assert.ok(Number.isInteger(await driver.execute('flutter:getSemanticsId', button)));
+      assert.match(await driver.execute('flutter:getLayerTree'), /Layer/);
+      await driver.execute('flutter:setSemantics', true);
+      try {
+        assert.ok(Number.isInteger(await driver.execute('flutter:getSemanticsId', button)));
+      } finally {
+        await driver.execute('flutter:setSemantics', false);
+      }
+      await driver.execute('flutter:waitUntilNoTransientCallbacks');
       assert.equal(
         Buffer.from(await driver.takeScreenshot(), 'base64')
           .subarray(1, 4)
@@ -140,6 +147,10 @@ test('attaches to the desktop counter and reconnects to the same app', async (t)
     await t.test('registered application command extensions', async () => {
       const text = await driver.execute('flutter:getTextWithCommandExtension', {findBy: count});
       assert.deepEqual(text.response, {success: true, text: await driver.getElementText(count)});
+      const custom = await driver.execute('flutter:customCommandExtension', {
+        command: 'getTextWithCommandExtension', args: {findBy: count},
+      });
+      assert.deepEqual(custom, text.response);
       const drag = await driver.execute('flutter:dragAndDropWithCommandExtension', {
         startX: '50',
         startY: '250',

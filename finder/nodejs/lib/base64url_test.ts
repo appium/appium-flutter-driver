@@ -24,8 +24,8 @@ void describe(`base64url`, () => {
         `Խײ߽ΟƝʭֵӑ׽ډƬިίݥܗݙĻߓȈaa`,
       );
     });
-    void it(`throws Error for strange object`, () => {
-      assert.throws(() => decode({foo: `bar`}));
+    void it(`throws TypeError for an object without an element identifier`, () => {
+      assert.throws(() => decode({foo: `bar`}), TypeError);
     });
   });
 });

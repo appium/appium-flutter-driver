@@ -1,5 +1,6 @@
 import {URL} from 'node:url';
 
+import {errors} from 'appium/driver.js';
 import {retryInterval} from 'asyncbox';
 import _ from 'lodash';
 
@@ -192,21 +193,29 @@ export async function executeGetVMCommand(this: FlutterDriver) {
 }
 
 /**
- * Executes an element command through the connected Flutter isolate socket.
+ * Send a command through the active Flutter transport, preserving the extension response envelope.
  */
+export function sendFlutterCommand(
+  driver: FlutterDriver,
+  args: {command: string; [key: string]: unknown},
+  replyTimeout?: number | null,
+) {
+  return driver.desktopChromium
+    ? driver.desktopChromium.execute(args, undefined, replyTimeout)
+    : driver.socket!.executeSocketCommand(args, replyTimeout ?? undefined);
+}
+
 export async function executeElementCommand(
   this: FlutterDriver,
   command: string,
   elementBase64?: string,
   extraArgs = {},
+  replyTimeout?: number | null,
 ) {
   const elementObject = elementBase64 ? JSON.parse(decode(elementBase64)) : {};
   const serializedCommand = {...elementObject, ...extraArgs, command};
-  if (this.desktopChrome) {
-    return await this.desktopChrome.execute(serializedCommand);
-  }
   this.log.debug(`>>> ${JSON.stringify(serializedCommand)}`);
-  const data = await (this.socket as IsolateSocket).executeSocketCommand(serializedCommand);
+  const data = await sendFlutterCommand(this, serializedCommand, replyTimeout);
   this.log.debug(`<<< ${JSON.stringify(data)} | previous command ${command}`);
   if (!data) {
     throw new Error(
@@ -214,6 +223,11 @@ export async function executeElementCommand(
     );
   }
   if (data.isError) {
+    // Flutter Driver returns TimeoutException as a message without an error code.
+    // Match its command-specific prefix so exception details and stack traces can vary.
+    if (typeof data.response === 'string' && data.response.startsWith(`Timeout while executing ${command}:`)) {
+      throw new errors.TimeoutError(data.response);
+    }
     throw new Error(`Cannot execute command ${command}, server response ${JSON.stringify(data, null, 2)}`);
   }
   return data.response;

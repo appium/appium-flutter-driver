@@ -14,6 +14,7 @@ export const desiredCapConstraints = {
     presence: true,
   },
   chromedriverPort: {isNumber: true},
+  clipboardOrigin: {isString: true},
   headless: {isBoolean: true},
   retryBackoffTime: {
     isNumber: true,

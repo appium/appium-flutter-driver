@@ -1,14 +1,23 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_driver/driver_extension.dart';
+import 'package:flutter_driver/flutter_driver.dart' show driverLog;
 
 void main() => startCounter();
 
 void startCounter({List<CommandExtension> commands = const []}) {
+  if (kIsWeb) {
+    driverLog = (source, message) => debugPrint('$source: $message');
+  }
   enableFlutterDriverExtension(
-    handler: (message) async => message ?? '',
+    handler: (message) async {
+      if (message == 'semanticsHandleCount') {
+        return WidgetsBinding.instance.debugOutstandingSemanticsHandles.toString();
+      }
+      return message ?? '';
+    },
     commands: commands,
   );
-  WidgetsBinding.instance.ensureSemantics();
   runApp(const MaterialApp(home: Counter()));
 }
 

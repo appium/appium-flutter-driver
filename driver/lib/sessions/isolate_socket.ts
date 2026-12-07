@@ -1,3 +1,4 @@
+import {errors} from 'appium/driver.js';
 import {Client} from 'rpc-websockets';
 
 interface IsolateRef {
@@ -48,9 +49,7 @@ export class IsolateSocket extends Client {
 
     // @ts-ignore - runtime call is valid; types are provided by the package
     super(address as any);
-    // rpc-websockets keeps a pending call until a reply or its timeout arrives, and
-    // executeSocketCommand sets no timeout. Reject pending calls when the Dart VM connection
-    // closes (e.g. the app crashed or relaunched) so the command fails instead of hanging.
+    // Reject pending calls immediately if the VM connection closes.
     this.on(`close`, () => this.rejectPendingCalls());
   }
 
@@ -67,15 +66,18 @@ export class IsolateSocket extends Client {
     return Array.isArray(isolate?.extensionRPCs) && isolate.extensionRPCs.includes(`ext.flutter.driver`);
   }
 
-  public async executeSocketCommand(args: ExecuteArgs) {
-    // call an RPC method with parameters
-    return this.call(`ext.flutter.driver`, {
-      ...args,
-      isolateId: this.isolateId,
-    }) as Promise<{
-      isError: boolean;
-      response: any;
-    }>;
+  public async executeSocketCommand(args: ExecuteArgs, replyTimeout?: number) {
+    try {
+      return (await this.call('ext.flutter.driver', {...args, isolateId: this.isolateId}, replyTimeout)) as {
+        isError: boolean;
+        response: any;
+      };
+    } catch (err) {
+      if (replyTimeout !== undefined && err instanceof Error && err.message === 'reply timeout') {
+        throw new errors.TimeoutError(`No Dart VM reply to ${args.command} within ${replyTimeout} ms`);
+      }
+      throw err;
+    }
   }
 
   /**

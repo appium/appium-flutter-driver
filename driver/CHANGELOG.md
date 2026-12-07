@@ -1,3 +1,15 @@
+## [4.4.0](https://github.com/appium/appium-flutter-driver/compare/v4.3.1...v4.4.0) (2026-12-07)
+
+### Features
+
+* support app-defined Flutter command extensions ([#981](https://github.com/appium/appium-flutter-driver/issues/981)) ([c691663](https://github.com/appium/appium-flutter-driver/commit/c69166320734379b6a860876f15a44d9881854f0))
+
+## [4.3.1](https://github.com/appium/appium-flutter-driver/compare/v4.3.0...v4.3.1) (2026-12-06)
+
+### Bug Fixes
+
+* enforce mobile scroll deadlines and validate clipboard operations ([#978](https://github.com/appium/appium-flutter-driver/issues/978)) ([0f503d6](https://github.com/appium/appium-flutter-driver/commit/0f503d6c02d05bb87de1f4b4e8e19f30e9902613))
+
 ## [4.3.0](https://github.com/appium/appium-flutter-driver/compare/v4.2.2...v4.3.0) (2026-12-03)
 
 ### Features
