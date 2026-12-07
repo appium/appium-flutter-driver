@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   ios_test:
-    runs-on: macos-15
+    # The checked-in IOSFullScreen simulator app and Flutter framework are x86_64-only.
+    runs-on: macos-15-intel
 
     env:
       XCODE_VERSION: 16.4
@@ -45,7 +46,7 @@ jobs:
 
     - uses: futureware-tech/simulator-action@v6
       with:
-        # https://github.com/actions/runner-images/blob/main/images/macos/macos-15-arm64-Readme.md
+        # https://github.com/actions/runner-images/blob/main/images/macos/macos-15-Readme.md
         model: ${{ env.IOS_DEVICE_NAME }}
         os_version: ${{ env.IOS_VERSION }}
 
