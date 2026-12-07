@@ -5,10 +5,12 @@ on:
   push:
     paths:
       - 'driver/**'
+      - '.github/workflows/driver-function.yml'
     branches: [ main ]
   pull_request:
     paths:
       - 'driver/**'
+      - '.github/workflows/driver-function.yml'
     branches: [ main ]
 
 permissions:
@@ -52,9 +54,16 @@ jobs:
     - run: npm install
       working-directory:
         driver
-    - run: |
+    - name: Download the simulator WDA used by the Flutter driver
+      working-directory: driver
+      run: node node_modules/appium-xcuitest-driver/scripts/download-wda.mjs --platform=iOS --kind=sim --outdir="$RUNNER_TEMP/wda"
+    - name: Start Appium with the downloaded WDA
+      env:
+        WDA_CAPABILITIES: >-
+          {"appium:usePreinstalledWDA":true,"appium:prebuiltWDAPath":"${{ runner.temp }}/wda/WebDriverAgentRunner-Runner.app"}
+      run: |
         appium driver install --source=local driver
-        nohup appium --log-timestamp --log-no-colors > appium.log &
+        nohup appium --default-capabilities "$WDA_CAPABILITIES" --log-timestamp --log-no-colors > appium.log &
 
     - name: Set up Ruby
       uses: ruby/setup-ruby@v1
