@@ -7,7 +7,26 @@ import {INSTRUMENT_CHANNEL, services} from 'appium-ios-device';
 import {errors} from 'appium/driver.js';
 import {Server} from 'rpc-websockets';
 
+import {assertNotVisible, assertTappable, assertVisible, type FinderInput} from '../build/lib/commands/assertions.js';
+import {
+  driverShouldDoProxyCmd,
+  FLUTTER_CONTEXT_NAME,
+  getContexts,
+  getCurrentContext,
+  NATIVE_CONTEXT_NAME,
+  setContext,
+} from '../build/lib/commands/context.js';
+import {clear, getText, setValue} from '../build/lib/commands/element.js';
 import {execute, TEXT_INPUT_ACTIONS} from '../build/lib/commands/execute.js';
+import {
+  longTap as executeLongTap,
+  scroll,
+  scrollIntoView,
+  scrollUntilTapable,
+  scrollUntilVisible,
+} from '../build/lib/commands/execute/scroll.js';
+import {click, longTap, performTouch, tap, tapEl} from '../build/lib/commands/gesture.js';
+import {getScreenshot} from '../build/lib/commands/screen.js';
 import {FlutterDriver} from '../build/lib/driver.js';
 import {getObservatoryWsUri} from '../build/lib/sessions/android.js';
 import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
@@ -689,5 +708,489 @@ describe('Flutter commands', () => {
       keyValueType: 'String',
     });
     assert.deepEqual(options, {timeout: 5000, visible: true});
+  });
+
+  describe('additional execute command mappings', () => {
+    const finder = 'finder-b64';
+
+    it('maps getLayerTree with optional timeout', async () => {
+      const {driver, calls} = recordElementCommands({tree: 'layer-tree'});
+      assert.equal(await execute.call(driver, 'flutter:getLayerTree', []), 'layer-tree');
+      assert.equal(await execute.call(driver, 'flutter:getLayerTree', [1500]), 'layer-tree');
+      assert.deepEqual(calls, [
+        ['get_layer_tree', '', {timeout: undefined}],
+        ['get_layer_tree', '', {timeout: 1500}],
+      ]);
+    });
+
+    for (const [command, offsetType] of [
+      ['getBottomLeft', 'bottomLeft'],
+      ['getBottomRight', 'bottomRight'],
+      ['getCenter', 'center'],
+      ['getTopLeft', 'topLeft'],
+      ['getTopRight', 'topRight'],
+    ] as const) {
+      it(`maps ${command} to get_offset (${offsetType})`, async () => {
+        const point = {dx: 12, dy: 34};
+        const {driver, calls} = recordElementCommands(point);
+        assert.deepEqual(await execute.call(driver, `flutter:${command}`, [finder]), point);
+        assert.deepEqual(calls, [['get_offset', finder, {offsetType}]]);
+      });
+    }
+
+    it('setSemantics validates boolean input and returns changedState', async () => {
+      const {driver, calls} = recordElementCommands({changedState: true});
+      assert.equal(await execute.call(driver, 'flutter:setSemantics', [true, 500]), true);
+      assert.equal(await execute.call(driver, 'flutter:setSemantics', [false]), true);
+      assert.deepEqual(calls, [
+        ['set_semantics', '', {enabled: true, timeout: 500}],
+        ['set_semantics', '', {enabled: false, timeout: undefined}],
+      ]);
+
+      for (const invalid of [undefined, null, 'true', 1, {}]) {
+        await assert.rejects(execute.call(driver, 'flutter:setSemantics', [invalid]), errors.InvalidArgumentError);
+      }
+      assert.equal(calls.length, 2);
+    });
+
+    it('waitUntilNoTransientCallbacks forwards optional timeout', async () => {
+      const {driver, calls} = recordElementCommands({ok: true});
+      await execute.call(driver, 'flutter:waitUntilNoTransientCallbacks', []);
+      await execute.call(driver, 'flutter:waitUntilNoTransientCallbacks', [2500]);
+      assert.deepEqual(calls, [
+        ['waitForCondition', '', {conditionName: 'NoTransientCallbacksCondition', timeout: undefined}],
+        ['waitForCondition', '', {conditionName: 'NoTransientCallbacksCondition', timeout: 2500}],
+      ]);
+    });
+
+    it('dispatches forceGC and clipboard execute commands on desktop Chromium', async (t) => {
+      const collectGarbage = t.mock.fn(async () => {});
+      const clipboard = t.mock.fn(async (..._args: unknown[]) => 'Y2xpcA==');
+      const driver = {desktopChromium: {collectGarbage, clipboard}};
+
+      await execute.call(driver, 'flutter:forceGC', []);
+      assert.equal(collectGarbage.mock.callCount(), 1);
+
+      assert.equal(await execute.call(driver, 'flutter:getClipboard', ['plaintext']), 'Y2xpcA==');
+      assert.equal(await execute.call(driver, 'flutter:setClipboard', ['aGVsbG8=', 'plaintext']), 'Y2xpcA==');
+      assert.deepEqual(
+        clipboard.mock.calls.map((c) => c.arguments),
+        [['plaintext'], ['plaintext', 'aGVsbG8=']],
+      );
+
+      await assert.rejects(
+        execute.call(driver, 'flutter:setClipboard', [123, 'plaintext']),
+        errors.InvalidArgumentError,
+      );
+    });
+  });
+
+  describe('scroll and assertion helpers', () => {
+    const encodeFinder = (payload: Record<string, unknown>) =>
+      Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    const finder = encodeFinder({finderType: 'ByValueKey', keyValueString: 'list', keyValueType: 'String'});
+    const item = encodeFinder({finderType: 'ByText', text: 'Target'});
+
+    it('scroll validates numeric args, rejects zero delta, and forwards explicit timeout/frequency', async () => {
+      const {driver, calls} = recordElementCommands({ok: true});
+      await scroll(
+        driver as unknown as FlutterDriver,
+        finder,
+        {dx: 0, dy: -120, durationMilliseconds: 40, frequency: 30},
+        500,
+      );
+      assert.deepEqual(calls, [
+        ['scroll', finder, {dx: 0, dy: -120, duration: 40_000, frequency: 30, timeout: 500}, 500],
+      ]);
+
+      const invalidCases: Array<Parameters<typeof scroll>[2]> = [
+        {dx: 0, dy: 0, durationMilliseconds: 10},
+        {dx: '10' as unknown as number, dy: 0, durationMilliseconds: 10},
+        {dx: 0, dy: '10' as unknown as number, durationMilliseconds: 10},
+        {dx: 10, dy: 0, durationMilliseconds: '10' as unknown as number},
+        {dx: 10, dy: 0, durationMilliseconds: 10, frequency: '60' as unknown as number},
+      ];
+      for (const opts of invalidCases) {
+        await assert.rejects(scroll(driver as unknown as FlutterDriver, finder, opts), errors.InvalidArgumentError);
+      }
+      assert.equal(calls.length, 1);
+    });
+
+    it('longTap applies defaults and validates numeric options', async () => {
+      const {driver, calls} = recordElementCommands({});
+      await executeLongTap(driver as unknown as FlutterDriver, finder, {durationMilliseconds: 250, frequency: 45});
+      assert.deepEqual(calls, [['scroll', finder, {dx: 0, dy: 0, duration: 250_000, frequency: 45}]]);
+
+      await assert.rejects(
+        executeLongTap(driver as unknown as FlutterDriver, finder, {
+          durationMilliseconds: '250' as unknown as number,
+        }),
+        errors.InvalidArgumentError,
+      );
+      await assert.rejects(
+        executeLongTap(driver as unknown as FlutterDriver, finder, {
+          durationMilliseconds: 250,
+          frequency: '30' as unknown as number,
+        }),
+        errors.InvalidArgumentError,
+      );
+    });
+
+    it('scrollIntoView defaults alignment to 0, omits undefined timeout, and validates types', async () => {
+      const {driver, calls} = recordElementCommands({});
+      await scrollIntoView(driver as unknown as FlutterDriver, finder, {} as {alignment: number});
+      await scrollIntoView(driver as unknown as FlutterDriver, finder, {alignment: 0.25, timeout: 300}, 300);
+      assert.deepEqual(calls, [
+        ['scrollIntoView', finder, {alignment: 0}, undefined],
+        ['scrollIntoView', finder, {alignment: 0.25, timeout: 300}, 300],
+      ]);
+
+      await assert.rejects(
+        scrollIntoView(driver as unknown as FlutterDriver, finder, {alignment: 'top' as unknown as number}),
+        errors.InvalidArgumentError,
+      );
+      await assert.rejects(
+        scrollIntoView(driver as unknown as FlutterDriver, finder, {
+          alignment: 0,
+          timeout: '100' as unknown as number,
+        }),
+        errors.InvalidArgumentError,
+      );
+    });
+
+    it('scrollUntilVisible retries transient gesture errors until the finder resolves', async () => {
+      let resolveTarget!: () => void;
+      let scrollAttempts = 0;
+      const cmds: string[] = [];
+      const driver = {
+        async executeElementCommand(cmd: string) {
+          cmds.push(cmd);
+          if (cmd === 'waitFor') {
+            return await new Promise<void>((resolve) => {
+              resolveTarget = resolve;
+            });
+          }
+          if (cmd === 'scroll') {
+            scrollAttempts += 1;
+            if (scrollAttempts === 1) {
+              throw new Error('transient scroll failure');
+            }
+            resolveTarget();
+            return {};
+          }
+          return {aligned: true};
+        },
+      } as unknown as FlutterDriver;
+
+      const result = await scrollUntilVisible(driver, finder, {
+        item,
+        alignment: 0.5,
+        dyScroll: -80,
+        durationMilliseconds: 10,
+        waitTimeoutMilliseconds: 1000,
+      });
+      assert.deepEqual(result, {aligned: true});
+      assert.equal(scrollAttempts, 2);
+      assert.equal(cmds[0], 'waitFor');
+      assert.equal(cmds.at(-1), 'scrollIntoView');
+    });
+
+    it('scrollUntilTapable drives desktop Chromium touch actions, recovers from action errors, and validates browser errors', async (t) => {
+      const performActionsCalls: unknown[][] = [];
+      let releaseCount = 0;
+      let failFirstGesture = true;
+      const elementCalls: unknown[][] = [];
+      const desktopChromium = {
+        viewportSize: t.mock.fn(async () => [400, 800] as [number, number]),
+        performActions: t.mock.fn(async (actions: unknown[]) => {
+          performActionsCalls.push(actions);
+          if (failFirstGesture) {
+            failFirstGesture = false;
+            throw new Error('driver rejected gesture');
+          }
+        }),
+        releaseActions: t.mock.fn(async () => {
+          releaseCount += 1;
+        }),
+        execute: t.mock.fn(
+          async (
+            payload: Record<string, unknown>,
+            onPoll: (remainingMs: number) => Promise<void>,
+            _timeout: number | null,
+          ) => {
+            assert.equal(payload.command, 'waitForTappable');
+            assert.equal(payload.finderType, 'ByText');
+            await onPoll(500);
+            await onPoll(500);
+            await onPoll(50);
+            return {isError: false, response: {}};
+          },
+        ),
+      };
+      const driver = {
+        desktopChromium,
+        async executeElementCommand(cmd: string, el: string, args: unknown) {
+          elementCalls.push([cmd, el, args]);
+          if (cmd === 'get_offset') {
+            return {dx: 200, dy: 400};
+          }
+          return {done: true};
+        },
+      } as unknown as FlutterDriver;
+
+      const res = await scrollUntilTapable(driver, finder, {
+        item,
+        alignment: 0.2,
+        dyScroll: -100,
+        durationMilliseconds: 100,
+        frequency: 60,
+        waitTimeoutMilliseconds: 5000,
+      });
+      assert.deepEqual(res, {done: true});
+      assert.equal(performActionsCalls.length, 2);
+      assert.equal(releaseCount, 1);
+      assert.equal(elementCalls[0][0], 'get_offset');
+      assert.equal(elementCalls[1][0], 'scrollIntoView');
+
+      await assert.rejects(
+        scrollUntilTapable(driver, finder, {item, dyScroll: -50, durationMilliseconds: -1}),
+        errors.InvalidArgumentError,
+      );
+      await assert.rejects(
+        scrollUntilTapable(driver, finder, {item, dyScroll: -50, frequency: 0}),
+        errors.InvalidArgumentError,
+      );
+
+      desktopChromium.viewportSize.mock.mockImplementationOnce(async () => null as unknown as [number, number]);
+      await assert.rejects(scrollUntilTapable(driver, finder, {item, dyScroll: -50}), /viewport dimensions/);
+
+      desktopChromium.execute.mock.mockImplementationOnce(async () => ({isError: true, response: 'not found'}));
+      await assert.rejects(scrollUntilTapable(driver, finder, {item, dyScroll: -50}), /Flutter waitForTappable failed/);
+    });
+
+    it('assertion helpers serialize every FinderInput variant and reject invalid inputs', async () => {
+      const {driver, calls} = recordElementCommands({});
+      const flutterDriver = driver as unknown as FlutterDriver;
+      const rawFinder = {finderType: 'ByType', type: 'ElevatedButton'} as unknown as FinderInput;
+
+      await assertVisible(flutterDriver, 'already-base64', 100);
+      await assertVisible(flutterDriver, {getRawFinder: () => rawFinder as never}, 200);
+      await assertNotVisible(flutterDriver, rawFinder, 300);
+      await assertNotVisible(flutterDriver, {key: 'myKey'}, 400);
+      await assertTappable(flutterDriver, {text: 'Submit'}, 500);
+      await assertTappable(flutterDriver, {label: 'Help tooltip'}, 600);
+
+      assert.equal(calls.length, 6);
+      assert.equal(calls[0][1], 'already-base64');
+      assert.deepEqual(JSON.parse(Buffer.from(calls[1][1] as string, 'base64').toString()), rawFinder);
+      assert.deepEqual(JSON.parse(Buffer.from(calls[2][1] as string, 'base64').toString()), rawFinder);
+      assert.deepEqual(JSON.parse(Buffer.from(calls[3][1] as string, 'base64url').toString()), {
+        finderType: 'ByValueKey',
+        keyValueString: 'myKey',
+        keyValueType: 'String',
+      });
+      assert.deepEqual(JSON.parse(Buffer.from(calls[4][1] as string, 'base64url').toString()), {
+        finderType: 'ByText',
+        text: 'Submit',
+      });
+      assert.deepEqual(JSON.parse(Buffer.from(calls[5][1] as string, 'base64url').toString()), {
+        finderType: 'ByTooltipMessage',
+        text: 'Help tooltip',
+      });
+
+      for (const invalid of [null, undefined, 42, {}, {unknown: 'x'}]) {
+        await assert.rejects(assertVisible(flutterDriver, invalid as never, 100), errors.InvalidArgumentError);
+      }
+    });
+  });
+
+  describe('gesture commands', () => {
+    function createGestureDriver(options: {desktopChromium?: object} = {}) {
+      const {driver: baseDriver, calls} = recordElementCommands({ok: true});
+      const driver = {
+        ...baseDriver,
+        desktopChromium: options.desktopChromium,
+        click,
+        tapEl,
+        tap,
+        longTap,
+        performTouch,
+      } as unknown as FlutterDriver;
+      return {driver, calls};
+    }
+
+    it('click and tapEl dispatch tap / longPress on mobile and scroll longClick on desktop Chromium', async () => {
+      const mobile = createGestureDriver();
+      await mobile.driver.click('el-1');
+      await mobile.driver.tapEl('el-2', true);
+      assert.deepEqual(mobile.calls, [
+        ['tap', 'el-1'],
+        ['longPress', 'el-2'],
+      ]);
+
+      const desktop = createGestureDriver({desktopChromium: {}});
+      await desktop.driver.tapEl('el-3', false);
+      await desktop.driver.tapEl('el-4', true);
+      assert.deepEqual(desktop.calls, [
+        ['tap', 'el-3'],
+        ['scroll', 'el-4', {dx: 0, dy: 0, duration: 1_000_000, frequency: 60}],
+      ]);
+    });
+
+    it('performTouch routes all supported touch gesture sequences and ignores unknown ones', async () => {
+      const {driver, calls} = createGestureDriver();
+
+      await driver.performTouch([
+        {action: 'longPress', options: {element: 'e1'}},
+        {action: 'wait', options: {ms: 750}},
+        {action: 'release', options: {}},
+      ]);
+      await driver.performTouch([
+        {action: 'press', options: {element: 'e2'}},
+        {action: 'release', options: {}},
+      ]);
+      await driver.performTouch([
+        {action: 'longPress', options: {element: 'e3'}},
+        {action: 'release', options: {}},
+      ]);
+      await driver.performTouch([{action: 'tap', options: {element: 'e4'}}]);
+      await driver.performTouch([{action: 'longPress', options: {element: 'e5'}}]);
+      await driver.performTouch([{action: 'moveTo', options: {x: 1, y: 2}}]);
+
+      assert.deepEqual(calls, [
+        ['scroll', 'e1', {dx: 0, dy: 0, duration: 750_000, frequency: 30}],
+        ['tap', 'e2'],
+        ['scroll', 'e3', {dx: 0, dy: 0, duration: 10_000_000, frequency: 30}],
+        ['tap', 'e4'],
+        ['scroll', 'e5', {dx: 0, dy: 0, duration: 10_000_000, frequency: 30}],
+      ]);
+    });
+  });
+
+  describe('context switching and proxy routing', () => {
+    it('getCurrentContext and getContexts combine native contexts with FLUTTER', async () => {
+      const withoutProxy = {
+        currentContext: FLUTTER_CONTEXT_NAME,
+        proxydriver: null,
+      } as unknown as FlutterDriver;
+      assert.equal(await getCurrentContext.call(withoutProxy), FLUTTER_CONTEXT_NAME);
+      assert.deepEqual(await getContexts.call(withoutProxy), [FLUTTER_CONTEXT_NAME]);
+
+      const withProxy = {
+        currentContext: NATIVE_CONTEXT_NAME,
+        proxydriver: {
+          getContexts: async () => [NATIVE_CONTEXT_NAME, 'WEBVIEW_1'],
+        },
+      } as unknown as FlutterDriver;
+      assert.equal(await getCurrentContext.call(withProxy), NATIVE_CONTEXT_NAME);
+      assert.deepEqual(await getContexts.call(withProxy), [NATIVE_CONTEXT_NAME, 'WEBVIEW_1', FLUTTER_CONTEXT_NAME]);
+    });
+
+    it('setContext switches downstream context, manages proxyWebViewActive, and rejects non-FLUTTER on Chromium', async () => {
+      const downstreamCalls: string[] = [];
+      const driver = {
+        currentContext: FLUTTER_CONTEXT_NAME,
+        proxyWebViewActive: false,
+        proxydriver: {
+          async setContext(ctx: string) {
+            downstreamCalls.push(ctx);
+          },
+        },
+      } as unknown as FlutterDriver;
+
+      await setContext.call(driver, 'WEBVIEW_1');
+      assert.equal(await getCurrentContext.call(driver), 'WEBVIEW_1');
+      assert.equal(driver.proxyWebViewActive, true);
+
+      await setContext.call(driver, FLUTTER_CONTEXT_NAME);
+      assert.equal(await getCurrentContext.call(driver), FLUTTER_CONTEXT_NAME);
+      assert.equal(driver.proxyWebViewActive, false);
+
+      await setContext.call(driver, NATIVE_CONTEXT_NAME);
+      assert.equal(await getCurrentContext.call(driver), NATIVE_CONTEXT_NAME);
+      assert.equal(driver.proxyWebViewActive, false);
+
+      assert.deepEqual(downstreamCalls, ['WEBVIEW_1', NATIVE_CONTEXT_NAME, NATIVE_CONTEXT_NAME]);
+
+      const desktopDriver = {
+        currentContext: FLUTTER_CONTEXT_NAME,
+        proxyWebViewActive: false,
+        desktopChromium: {},
+        proxydriver: null,
+      } as unknown as FlutterDriver;
+      await setContext.call(desktopDriver, FLUTTER_CONTEXT_NAME);
+      assert.equal(await getCurrentContext.call(desktopDriver), FLUTTER_CONTEXT_NAME);
+      await assert.rejects(setContext.call(desktopDriver, NATIVE_CONTEXT_NAME), errors.UnsupportedOperationError);
+      await assert.rejects(setContext.call(desktopDriver, 'WEBVIEW_1'), errors.UnsupportedOperationError);
+    });
+
+    it('driverShouldDoProxyCmd only proxies non-context commands outside FLUTTER context', () => {
+      const driver = {
+        currentContext: FLUTTER_CONTEXT_NAME,
+        proxydriver: null as unknown,
+      } as unknown as FlutterDriver;
+
+      assert.equal(driverShouldDoProxyCmd.call(driver, 'findElement'), false);
+
+      driver.proxydriver = {} as FlutterDriver['proxydriver'];
+      assert.equal(driverShouldDoProxyCmd.call(driver, 'findElement'), false);
+
+      (driver as unknown as {currentContext: string}).currentContext = NATIVE_CONTEXT_NAME;
+      assert.equal(driverShouldDoProxyCmd.call(driver, 'getCurrentContext'), false);
+      assert.equal(driverShouldDoProxyCmd.call(driver, 'setContext'), false);
+      assert.equal(driverShouldDoProxyCmd.call(driver, 'getContexts'), false);
+      assert.equal(driverShouldDoProxyCmd.call(driver, 'findElement'), true);
+    });
+  });
+
+  describe('element text and screenshot commands', () => {
+    it('getText returns text, setValue clicks before entering joined text, and clear sends empty text', async () => {
+      const events: unknown[][] = [];
+      const driver = {
+        async click(el: string) {
+          events.push(['click', el]);
+        },
+        async executeElementCommand(cmd: string, el: string, args?: unknown) {
+          events.push(['exec', cmd, el, args]);
+          if (cmd === 'get_text') {
+            return {text: 'hello flutter'};
+          }
+          return {};
+        },
+        setValue,
+      } as unknown as FlutterDriver;
+
+      assert.equal(await getText.call(driver, 'el-text'), 'hello flutter');
+      await setValue.call(driver, 'abc', 'el-input');
+      await setValue.call(driver, ['f', 'o', 'o'] as unknown as [string], 'el-input');
+      await clear.call(driver, 'el-input');
+
+      assert.deepEqual(events, [
+        ['exec', 'get_text', 'el-text', undefined],
+        ['click', 'el-input'],
+        ['exec', 'enter_text', '', {text: 'abc'}],
+        ['click', 'el-input'],
+        ['exec', 'enter_text', '', {text: 'foo'}],
+        ['click', 'el-input'],
+        ['exec', 'enter_text', '', {text: ''}],
+      ]);
+
+      await assert.rejects(setValue.call(driver, 123 as unknown as string, 'el-input'), errors.InvalidArgumentError);
+    });
+
+    it('getScreenshot routes to desktop Chromium or Dart VM _flutter.screenshot', async (t) => {
+      const screenshot = t.mock.fn(async () => 'chrome-png-b64');
+      const desktopDriver = {desktopChromium: {screenshot}} as unknown as FlutterDriver;
+      assert.equal(await getScreenshot.call(desktopDriver), 'chrome-png-b64');
+      assert.equal(screenshot.mock.callCount(), 1);
+
+      const call = t.mock.fn(async (method: string) => {
+        assert.equal(method, '_flutter.screenshot');
+        return {screenshot: 'vm-png-b64'};
+      });
+      const vmDriver = {socket: {call}} as unknown as FlutterDriver;
+      assert.equal(await getScreenshot.call(vmDriver), 'vm-png-b64');
+      assert.equal(call.mock.callCount(), 1);
+    });
   });
 });
