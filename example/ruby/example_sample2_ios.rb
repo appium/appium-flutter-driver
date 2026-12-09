@@ -6,6 +6,10 @@ require 'minitest/autorun'
 class ExampleTests < Minitest::Test
   include ::Appium::Flutter::Finder
 
+  # This fixture predates Flutter 3.10 and uses the legacy port flag.
+  OBSERVATORY_PORT = 8283
+  FLUTTER_ARGS = ["--observatory-port=#{OBSERVATORY_PORT}", '--disable-service-auth-codes'].freeze
+
   CAPS = {
     caps: {
       platformName: 'iOS',
@@ -14,8 +18,8 @@ class ExampleTests < Minitest::Test
       deviceName: ENV["IOS_DEVICE_NAME"] || 'iPhone 16 Plus',
       app: "#{Dir.pwd}/../sample2/iOSFullScreen.zip",
       wdaLaunchTimeout: 600_000,
-      maxRetryCount: 60,
-      retryBackoffTime: 10000,
+      processArguments: { args: FLUTTER_ARGS },
+      observatoryWsUri: "ws://127.0.0.1:#{OBSERVATORY_PORT}/ws"
 
     },
     appium_lib: {
@@ -69,7 +73,7 @@ class ExampleTests < Minitest::Test
 
     @driver.context = 'FLUTTER'
     @driver.terminate_app 'samples.flutter.example.IOSFullScreen'
-    @driver.activate_app 'samples.flutter.example.IOSFullScreen'
+    @driver.execute_script 'mobile: launchApp', { bundleId: 'samples.flutter.example.IOSFullScreen', arguments: FLUTTER_ARGS }
 
     text_finder = by_text 'Tap me!'
     element = ::Appium::Flutter::Element.new(@driver, finder: text_finder)

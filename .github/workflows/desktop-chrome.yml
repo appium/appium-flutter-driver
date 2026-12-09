@@ -87,7 +87,7 @@ jobs:
             curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 "$url" --output /dev/null
           done
           node --test example/nodejs/src/desktop-chrome.test.mts
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: desktop-${{ matrix.browser }}-logs
