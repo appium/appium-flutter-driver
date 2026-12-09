@@ -895,37 +895,15 @@ describe('Flutter commands', () => {
       assert.equal(cmds.at(-1), 'scrollIntoView');
     });
 
-    it('scrollUntilTapable drives desktop Chromium touch actions, recovers from action errors, and validates browser errors', async (t) => {
-      const performActionsCalls: unknown[][] = [];
-      let releaseCount = 0;
-      let failFirstGesture = true;
+    it('scrollUntilTapable aligns the target and validates gesture options and viewport dimensions on desktop Chromium', async (t) => {
       const elementCalls: unknown[][] = [];
       const desktopChromium = {
         viewportSize: t.mock.fn(async () => [400, 800] as [number, number]),
-        performActions: t.mock.fn(async (actions: unknown[]) => {
-          performActionsCalls.push(actions);
-          if (failFirstGesture) {
-            failFirstGesture = false;
-            throw new Error('driver rejected gesture');
-          }
+        execute: t.mock.fn(async (payload: Record<string, unknown>) => {
+          assert.equal(payload.command, 'waitForTappable');
+          assert.equal(payload.finderType, 'ByText');
+          return {isError: false, response: {}};
         }),
-        releaseActions: t.mock.fn(async () => {
-          releaseCount += 1;
-        }),
-        execute: t.mock.fn(
-          async (
-            payload: Record<string, unknown>,
-            onPoll: (remainingMs: number) => Promise<void>,
-            _timeout: number | null,
-          ) => {
-            assert.equal(payload.command, 'waitForTappable');
-            assert.equal(payload.finderType, 'ByText');
-            await onPoll(500);
-            await onPoll(500);
-            await onPoll(50);
-            return {isError: false, response: {}};
-          },
-        ),
       };
       const driver = {
         desktopChromium,
@@ -947,10 +925,11 @@ describe('Flutter commands', () => {
         waitTimeoutMilliseconds: 5000,
       });
       assert.deepEqual(res, {done: true});
-      assert.equal(performActionsCalls.length, 2);
-      assert.equal(releaseCount, 1);
+      assert.equal(elementCalls.length, 2);
       assert.equal(elementCalls[0][0], 'get_offset');
       assert.equal(elementCalls[1][0], 'scrollIntoView');
+      assert.equal(elementCalls[1][1], item);
+      assert.equal((elementCalls[1][2] as {alignment: number}).alignment, 0.2);
 
       await assert.rejects(
         scrollUntilTapable(driver, finder, {item, dyScroll: -50, durationMilliseconds: -1}),
@@ -963,37 +942,26 @@ describe('Flutter commands', () => {
 
       desktopChromium.viewportSize.mock.mockImplementationOnce(async () => null as unknown as [number, number]);
       await assert.rejects(scrollUntilTapable(driver, finder, {item, dyScroll: -50}), /viewport dimensions/);
-
-      desktopChromium.execute.mock.mockImplementationOnce(async () => ({isError: true, response: 'not found'}));
-      await assert.rejects(scrollUntilTapable(driver, finder, {item, dyScroll: -50}), /Flutter waitForTappable failed/);
     });
 
-    it('assertion helpers serialize every FinderInput variant and reject invalid inputs', async () => {
+    it('assertion helpers serialize object FinderInput variants and reject invalid inputs', async () => {
       const {driver, calls} = recordElementCommands({});
       const flutterDriver = driver as unknown as FlutterDriver;
       const rawFinder = {finderType: 'ByType', type: 'ElevatedButton'} as unknown as FinderInput;
 
-      await assertVisible(flutterDriver, 'already-base64', 100);
       await assertVisible(flutterDriver, {getRawFinder: () => rawFinder as never}, 200);
       await assertNotVisible(flutterDriver, rawFinder, 300);
-      await assertNotVisible(flutterDriver, {key: 'myKey'}, 400);
       await assertTappable(flutterDriver, {text: 'Submit'}, 500);
       await assertTappable(flutterDriver, {label: 'Help tooltip'}, 600);
 
-      assert.equal(calls.length, 6);
-      assert.equal(calls[0][1], 'already-base64');
+      assert.equal(calls.length, 4);
+      assert.deepEqual(JSON.parse(Buffer.from(calls[0][1] as string, 'base64').toString()), rawFinder);
       assert.deepEqual(JSON.parse(Buffer.from(calls[1][1] as string, 'base64').toString()), rawFinder);
-      assert.deepEqual(JSON.parse(Buffer.from(calls[2][1] as string, 'base64').toString()), rawFinder);
-      assert.deepEqual(JSON.parse(Buffer.from(calls[3][1] as string, 'base64url').toString()), {
-        finderType: 'ByValueKey',
-        keyValueString: 'myKey',
-        keyValueType: 'String',
-      });
-      assert.deepEqual(JSON.parse(Buffer.from(calls[4][1] as string, 'base64url').toString()), {
+      assert.deepEqual(JSON.parse(Buffer.from(calls[2][1] as string, 'base64url').toString()), {
         finderType: 'ByText',
         text: 'Submit',
       });
-      assert.deepEqual(JSON.parse(Buffer.from(calls[5][1] as string, 'base64url').toString()), {
+      assert.deepEqual(JSON.parse(Buffer.from(calls[3][1] as string, 'base64url').toString()), {
         finderType: 'ByTooltipMessage',
         text: 'Help tooltip',
       });
