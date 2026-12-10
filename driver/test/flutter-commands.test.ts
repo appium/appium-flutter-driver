@@ -26,10 +26,10 @@ function recordElementCommands(response: unknown) {
   return {driver, calls};
 }
 
-async function startVmServer() {
+async function startVmServer(isolateIds = ['isolates/1']) {
   const server = new Server({host: '127.0.0.1', port: 0});
   await new Promise<void>((resolve) => server.once('listening', resolve));
-  server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}), '/ws');
+  server.register('getVM', () => ({isolates: isolateIds.map((id) => ({name: 'main', id}))}), '/ws');
   server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
   return server;
 }
@@ -241,7 +241,7 @@ describe('Flutter commands', () => {
   describe('native desktop sessions', () => {
     for (const platformName of ['Mac', 'Windows']) {
       it(`attaches to the ${platformName} VM, reconnects, and detaches`, async (t) => {
-        const server = await startVmServer();
+        const server = await startVmServer(['isolates/1', 'isolates/2']);
         const uri = `ws://127.0.0.1:${tcpPort(server.wss)}/ws`;
         const driver = new FlutterDriver({}, true);
         t.after(async () => {
@@ -257,11 +257,12 @@ describe('Flutter commands', () => {
         assert.equal(await driver.execute('flutter:getVMServiceUrl', []), uri);
         const socket = driver.socket!;
         assert.equal(socket.isolateId, 'isolates/1');
+        await driver.execute('flutter:setIsolateId', ['isolates/2']);
         const dispose = t.mock.method(socket, 'dispose');
         await driver.execute('flutter:connectObservatoryWsUrl', []);
         assert.equal(dispose.mock.callCount(), 1);
         assert.notEqual(driver.socket, socket);
-        assert.equal(driver.socket?.isolateId, 'isolates/1');
+        assert.equal(driver.socket?.isolateId, 'isolates/2');
         assert.deepEqual(await driver.getContexts(), ['FLUTTER']);
         await assert.rejects(driver.setContext('NATIVE_APP'), errors.UnsupportedOperationError);
         await assert.rejects(
@@ -275,6 +276,33 @@ describe('Flutter commands', () => {
         assert.equal(driver.connectedVmServiceUrl, null);
       });
     }
+
+    it('requires server opt-in for a remote native VM endpoint', async () => {
+      const driver = new FlutterDriver({}, true);
+      await assert.rejects(
+        driver.createSession({
+          alwaysMatch: {platformName: 'Mac', 'appium:observatoryWsUri': 'ws://desktop.invalid/ws'},
+          firstMatch: [{}],
+        }),
+        /remote_vm_service/,
+      );
+    });
+
+    it('disposes a connection when VM discovery never replies', async (t) => {
+      const server = new Server({host: '127.0.0.1', port: 0});
+      await new Promise<void>((resolve) => server.once('listening', resolve));
+      t.after(() => server.close());
+      server.register('getVM', () => new Promise(() => {}), '/ws');
+      const closed = new Promise<void>((resolve) =>
+        server.wss.once('connection', (socket) => socket.once('close', resolve)),
+      );
+      const driver = new FlutterDriver({}, true);
+      await assert.rejects(
+        connectSocket.call(driver, `ws://127.0.0.1:${tcpPort(server.wss)}/ws`, {}, {setupTimeoutMs: 200}),
+        /Cannot connect/,
+      );
+      await closed;
+    });
 
     it('requests garbage collection and clears the native VM timeline', async (t) => {
       const call = t.mock.fn(async (method: string, _args?: object) => ({

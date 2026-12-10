@@ -8,7 +8,7 @@ import {PLATFORM} from '../platform.js';
 import {startAndroidSession, connectAndroidSession} from './android.js';
 import {DesktopChromium} from './desktop-chromium.js';
 import {startIOSSession, connectIOSSession} from './ios.js';
-import {connectSocket} from './observatory.js';
+import {startNativeDesktopSession, reconnectNativeDesktop} from './native-desktop.js';
 
 export const reConnectFlutterDriver = async function (
   this: FlutterDriver,
@@ -21,9 +21,7 @@ export const reConnectFlutterDriver = async function (
   }
 
   if (this.nativeDesktop) {
-    const nextSocket = await connectSocket.call(this, caps.observatoryWsUri, caps);
-    this.socket?.dispose();
-    this.socket = nextSocket;
+    await reconnectNativeDesktop.call(this, caps);
     return;
   }
 
@@ -54,14 +52,7 @@ export const reConnectFlutterDriver = async function (
 export const createSession: any = async function (this: FlutterDriver, sessionId: string, caps, ...args) {
   try {
     if (['mac', 'windows'].includes(_.toLower(caps.platformName)) && !caps.browserName) {
-      if (!URL.canParse(caps.observatoryWsUri) || !['ws:', 'wss:'].includes(new URL(caps.observatoryWsUri).protocol)) {
-        throw new errors.SessionNotCreatedError(
-          'Native desktop sessions require appium:observatoryWsUri with a ws:// or wss:// Dart VM Service URL',
-        );
-      }
-      this.nativeDesktop = true;
-      this.socket = await connectSocket.call(this, caps.observatoryWsUri, caps);
-      this.connectedVmServiceUrl = caps.observatoryWsUri;
+      await startNativeDesktopSession.call(this, caps);
       return [sessionId, this.opts];
     }
     // setup proxies - if platformName is not empty, make it less case sensitive

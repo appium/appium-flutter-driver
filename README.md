@@ -90,7 +90,9 @@ const capabilities = {
 };
 ```
 
-Use the existing Flutter finders in the `FLUTTER` context. Ending the Appium session detaches from the VM and leaves the app running. The test harness owns application startup and shutdown. The [command table](#commands) and [assertion table](#-supported-shortcut-commands) identify native desktop coverage. The screenshot captures the Flutter view. Diagnostics and semantics require a suitable instrumented build, and custom commands require registration in the app. OS clipboard, device orientation, browser navigation, native context switching, and mobile application lifecycle commands are outside the scope of a VM-only session.
+By default, Appium connects to IPv4 or IPv6 loopback addresses (`localhost` uses `127.0.0.1`). To allow remote VM Service URLs, start Appium with `--allow-insecure=flutter:remote_vm_service`. Attach and reconnect each have a 30-second setup deadline.
+
+Use the existing Flutter finders in the `FLUTTER` context. Ending the Appium session detaches from the VM and leaves the app running. App-side frame synchronization, text-entry emulation, and semantics settings persist after detach. Restore any settings your next session depends on. The test harness owns application startup and shutdown. The [command table](#commands) and [assertion table](#-supported-shortcut-commands) identify native desktop coverage. The screenshot captures the Flutter view. Diagnostics and semantics require a suitable instrumented build, and custom commands require registration in the app. OS clipboard, device orientation, browser navigation, native context switching, and mobile application lifecycle commands are outside the scope of a VM-only session.
 
 ### Desktop Chromium (Flutter web)
 

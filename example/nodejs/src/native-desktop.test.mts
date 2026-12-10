@@ -9,7 +9,7 @@ import {remote} from 'webdriverio';
 // flutter run --machine emits the authenticated WebSocket URL for this instance.
 async function findServiceUrl() {
   if (process.env.FLUTTER_VM_SERVICE_WS_URI) return process.env.FLUTTER_VM_SERVICE_WS_URI;
-  const deadline = Date.now() + 180000;
+  const deadline = Date.now() + 10 * 60 * 1000;
   do {
     const log = await readFile(process.env.FLUTTER_MACHINE_LOG, 'utf8');
     for (const line of log.split(/\r?\n/)) {

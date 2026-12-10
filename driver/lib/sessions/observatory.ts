@@ -28,7 +28,18 @@ async function selectFlutterDriverIsolate(
   this: FlutterDriver,
   socket: IsolateSocket,
   isolateId?: string | number,
+  preferredIsolateId?: string | number,
 ): Promise<void> {
+  if (preferredIsolateId) {
+    const vm = await socket.getVM();
+    if (
+      vm?.isolates?.some(({id}) => id === preferredIsolateId) &&
+      (await socket.hasFlutterDriverExtension(preferredIsolateId))
+    ) {
+      socket.isolateId = preferredIsolateId;
+      return;
+    }
+  }
   if (isolateId) {
     if (!(await socket.hasFlutterDriverExtension(isolateId))) {
       throw new Error(`"ext.flutter.driver" is not found in the given isolate ${isolateId}`);
@@ -65,6 +76,7 @@ export async function connectSocket(
   this: FlutterDriver,
   dartObservatoryURL: string,
   caps: Record<string, any>,
+  options: {setupTimeoutMs?: number; preferredIsolateId?: string | number} = {},
 ): Promise<IsolateSocket> {
   const isolateId = caps.isolateId;
 
@@ -73,7 +85,20 @@ export async function connectSocket(
   const connectedPromise = new Promise<IsolateSocket | null>((resolve) => {
     const socket = new IsolateSocket(dartObservatoryURL);
 
+    let settled = false;
+    const deadline = options.setupTimeoutMs
+      ? setTimeout(() => {
+          this.log.error('Timed out establishing the Dart VM Service connection');
+          removeListenerAndResolve(null);
+        }, options.setupTimeoutMs)
+      : undefined;
+
     const removeListenerAndResolve = (r: IsolateSocket | null) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(deadline);
       socket.removeListener(`error`, onErrorListener);
       socket.removeListener(`timeout`, onTimeoutListener);
       socket.removeListener(`open`, onOpenListener);
@@ -132,7 +157,7 @@ export async function connectSocket(
       try {
         await retryInterval(moduleCheckIntervalCount, moduleCheckIntervalMs, async () => {
           try {
-            await selectFlutterDriverIsolate.call(this, socket, isolateId);
+            await selectFlutterDriverIsolate.call(this, socket, isolateId, options.preferredIsolateId);
           } catch (e) {
             if (e instanceof DartVmConnectionClosedError) {
               connectionClosedError = e;
