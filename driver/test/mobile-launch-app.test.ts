@@ -16,10 +16,15 @@ import {tcpPort} from './server.js';
 function fakeDriver() {
   const events: string[] = [];
   const internalCaps: Partial<FlutterDriver['internalCaps']> = {platformName: 'iOS'};
-  return Object.assign(new FlutterDriver({}), {
+  const state = {
     events,
     sessionId: 'test-session',
+    currentContext: 'FLUTTER',
     internalCaps,
+    _logmon: null as LogMonitor | null,
+    socket: null as FlutterDriver['socket'],
+    localServer: null as FlutterDriver['localServer'],
+    connectedVmServiceUrl: null as string | null,
     proxydriver: {
       opts: {} as {udid?: string},
       executeCommand: mock.fn(async () => {
@@ -30,7 +35,11 @@ function fakeDriver() {
     },
     clearNewCommandTimeout: async () => events.push('clearTimeout'),
     startNewCommandTimeout: async () => events.push('startTimeout'),
-  });
+  };
+  // BaseDriver.executeCommand relies on the state its constructor sets up (commands queue,
+  // event emitter, pending command controllers), so the fake is a real driver with the
+  // session state, the native driver and the newCommandTimeout hooks replaced.
+  return Object.assign(new FlutterDriver({}, false) as unknown as typeof state, state);
 }
 
 function createLogMonitor(emitter = new EventEmitter()) {
