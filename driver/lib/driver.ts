@@ -71,8 +71,6 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   // Used to keep the capabilities internally
   public internalCaps: DriverCaps<FluttertDriverConstraints>;
 
-  public receiveAsyncResponse: (...args: any[]) => Promise<any>;
-
   // to handle WebView context
   public proxyWebViewActive = false;
 
@@ -280,11 +278,6 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     } else if (mobileMethod === 'terminateApp') {
       // to make the behavior as same as this.terminateApp
       return await runWithCommandTimeout(this, async () => await this.proxydriver?.executeCommand(cmd, ...args));
-    } else if (cmd === `receiveAsyncResponse`) {
-      // TODO: Remove 'receiveAsyncResponse' as legacy behavior.
-      // Dependent UIA2/XCUITest drivers should not have this method for now.
-      logger.debug(`Executing FlutterDriver response '${cmd}'`);
-      return await runWithCommandTimeout(this, () => this.receiveAsyncResponse(...args));
     } else if ([`setOrientation`, `getOrientation`, `back`].includes(cmd)) {
       // The `setOrientation` and `getOrientation` commands are handled differently
       // for iOS and Android platforms. These commands are deferred to the base driver's
