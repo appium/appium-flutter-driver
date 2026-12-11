@@ -125,8 +125,10 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   }
 
   public async createSession(w3cCaps: W3CDriverCaps): Promise<DefaultCreateSessionResult<FluttertDriverConstraints>> {
-    const [sessionId, caps] = await super.createSession(structuredClone(w3cCaps));
+    // BaseDriver works on its own copy of the capabilities, so w3cCaps stays as the client sent it.
+    const [sessionId, caps] = await super.createSession(w3cCaps);
     this.internalCaps = caps;
+    // The proxy driver gets a separate copy because the dartVmServicePort launch options are added to it.
     return createSession.call(this, sessionId, caps, structuredClone(w3cCaps));
   }
 
