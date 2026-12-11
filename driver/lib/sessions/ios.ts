@@ -255,7 +255,7 @@ async function ensureDeviceLogCaptureStarted(
  * avoid a duplicate-key validation error). Otherwise the flags never reach the
  * app under test.
  *
- * If `dartVmServicePort` is not set, the caps are left untouched.
+ * If `dartVmServicePort` is not set, both `caps` and `w3cCaps` are left untouched.
  * @param caps The processed capabilities of the driver session.
  * @param w3cCaps The raw W3C capabilities forwarded to XCUITest.
  */

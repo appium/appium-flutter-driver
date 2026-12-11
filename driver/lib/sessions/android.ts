@@ -173,14 +173,17 @@ export async function getObservatoryWsUri(
  *
  * uiautomator2 appends `optionalIntentArguments` to the `am start` that launches the app, so when
  * `dartVmServicePort` is set we add `--ei vm-service-port <port> --ez disable-service-auth-codes
- * true` there. CRITICAL: the proxydriver launches the app from the createSession `args` (a deep
- * clone of the original capabilities — see driver.ts), NOT from the post-`super.createSession`
- * `caps` object; mutating `caps` is a no-op for the launch. So we set the cap on the W3C
- * capability object (`alwaysMatch`) *inside* `args`, and strip any prior `vm-service-port` extra so
- * this cap is authoritative. Flutter's own tooling discovers the port from the log instead, but the
- * embedding honours the extra.
+ * true` there. CRITICAL: the proxydriver launches the app from `w3cCaps` (a deep clone of the
+ * original W3C capabilities — see driver.ts), NOT from the post-`super.createSession` `caps`
+ * object; mutating `caps` is a no-op for the launch. So we set the cap on `w3cCaps.alwaysMatch`,
+ * built from the processed `caps.optionalIntentArguments` with any prior `vm-service-port` extra
+ * stripped so this cap is authoritative, and drop it from every `firstMatch` entry to avoid a
+ * duplicate-key validation error. Flutter's own tooling discovers the port from the log instead,
+ * but the embedding honours the extra.
  *
- * If `dartVmServicePort` is not set, the args are left untouched.
+ * If `dartVmServicePort` is not set, `w3cCaps` is left untouched.
+ * @param caps The processed capabilities of the driver session.
+ * @param w3cCaps The raw W3C capabilities forwarded to UiAutomator2.
  */
 function injectDartVmServicePortIntentArgs(caps: Record<string, any>, w3cCaps: W3CDriverCaps): void {
   const port = caps.dartVmServicePort;
