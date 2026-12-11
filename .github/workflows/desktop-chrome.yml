@@ -49,7 +49,7 @@ jobs:
         working-directory: example/flutter_web_counter
       - name: Install driver from checkout
         run: |
-          npm install -g appium@3
+          npm install -g appium@4
           npm install --prefix driver
           appium driver install --source=local "$GITHUB_WORKSPACE/driver"
       - run: npm install
