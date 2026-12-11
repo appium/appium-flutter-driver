@@ -44,7 +44,7 @@
   },
   "dependencies": {
     "appium-android-driver": "^16.1.4",
-    "appium-chromedriver": "^9.2.4",
+    "appium-chromedriver": "^11.2.7",
     "appium-flutter-finder": "^0.3.0",
     "appium-ios-device": "^3.0.0",
     "appium-uiautomator2-driver": "^10.4.1",

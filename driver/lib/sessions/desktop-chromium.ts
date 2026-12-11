@@ -37,6 +37,10 @@ export class DesktopChromium {
     this.driver = new Chromedriver({
       port: port?.toString(),
       executable,
+      // Since appium-chromedriver 11 an executable only runs if its checksum is on the package's
+      // allowlist. That guards paths a client can send in capabilities. This path is read from the
+      // environment of the Appium host, so it keeps being used as configured.
+      allowUnverifiedExecutable: Boolean(executable),
     });
   }
 
