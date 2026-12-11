@@ -155,7 +155,13 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
       case PLATFORM.ANDROID:
         if (this.portForwardLocalPort) {
           if (this.proxydriver) {
-            await (this.proxydriver as AndroidUiautomator2Driver).adb?.removePortForward(this.portForwardLocalPort);
+            // The forward may be gone already (the device went offline, adb was restarted).
+            // That must not keep the proxy session below from being deleted.
+            try {
+              await (this.proxydriver as AndroidUiautomator2Driver).adb?.removePortForward(this.portForwardLocalPort);
+            } catch (e) {
+              this.log.warn(`Could not remove the port forward for ${this.portForwardLocalPort}: ${e.message}`);
+            }
           }
         }
         break;
