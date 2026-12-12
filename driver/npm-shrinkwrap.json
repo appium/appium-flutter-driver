@@ -1,12 +1,12 @@
 {
   "name": "appium-flutter-driver",
-  "version": "4.5.0",
+  "version": "4.5.1",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "appium-flutter-driver",
-      "version": "4.5.0",
+      "version": "4.5.1",
       "license": "MIT",
       "dependencies": {
         "appium-android-driver": "^14.0.6",
@@ -272,9 +272,9 @@
       "license": "Apache-2.0"
     },
     "node_modules/@types/node": {
-      "version": "26.6.11",
-      "resolved": "https://registry.npmjs.org/@types/node/-/node-26.6.11.tgz",
-      "integrity": "sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==",
+      "version": "26.6.12",
+      "resolved": "https://registry.npmjs.org/@types/node/-/node-26.6.12.tgz",
+      "integrity": "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==",
       "license": "MIT",
       "dependencies": {
         "undici-types": "~8.9.0"
@@ -6208,9 +6208,9 @@
       }
     },
     "node_modules/bare-fs": {
-      "version": "4.8.8",
-      "resolved": "https://registry.npmjs.org/bare-fs/-/bare-fs-4.8.8.tgz",
-      "integrity": "sha512-T98Fau5GoDAgsg4nansBou+tJrDEb5Ros1x4IxEcfnYQqTk+mLA6GAh+lxfCcNo3mtGxIQ8eWPD4K/Wr6dIqmg==",
+      "version": "4.10.0",
+      "resolved": "https://registry.npmjs.org/bare-fs/-/bare-fs-4.10.0.tgz",
+      "integrity": "sha512-ETg4YPgkd8qKr3cgtcMMTgz0+Fk2szCuRpCnyKSfHKx8KsRwJrwMBNXkq80OU6o80O4o9iFe7+TYsAhB3UlaVw==",
       "license": "Apache-2.0",
       "dependencies": {
         "bare-events": "^2.5.4",
@@ -6357,9 +6357,9 @@
       }
     },
     "node_modules/brace-expansion": {
-      "version": "5.1.2",
-      "resolved": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.2.tgz",
-      "integrity": "sha512-ELhY3JEerIBbhgW+rh0/8glkZAaMqn1x3BAvp3yTULSEGozMK/5PT6WTdBgsdvJqwwmv7MAQNOydfYbvK1Vgfw==",
+      "version": "5.1.4",
+      "resolved": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.4.tgz",
+      "integrity": "sha512-67xbBmHsLUybwUsV3GakzDq/IcaE7bdwqj3BVasf47RkxthHS8jWUTDVydoODGiIUJbsgqDlII9SAIA83YlfHQ==",
       "license": "MIT",
       "dependencies": {
         "balanced-match": "^4.0.2"
@@ -7177,6 +7177,7 @@
       "version": "13.0.6",
       "resolved": "https://registry.npmjs.org/glob/-/glob-13.0.6.tgz",
       "integrity": "sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw==",
+      "deprecated": "Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me",
       "license": "BlueOak-1.0.0",
       "dependencies": {
         "minimatch": "^10.2.2",
@@ -8059,9 +8060,9 @@
       }
     },
     "node_modules/qs": {
-      "version": "6.17.1",
-      "resolved": "https://registry.npmjs.org/qs/-/qs-6.17.1.tgz",
-      "integrity": "sha512-jd3COkaKVgGUW+ZHyEHCG9bH7RoaaiWuMgzsIBjUMVjLAaWGWpoUAVwljVvBHxRu/2qEHnadLGZrkutYUBPQJA==",
+      "version": "6.17.2",
+      "resolved": "https://registry.npmjs.org/qs/-/qs-6.17.2.tgz",
+      "integrity": "sha512-bvpC1/FAyCs9N4zOou5SfKHfyzEnDadNuspMmBKFU7enxU6Mx2DMtDhXavBs2G3SC1SpyDhJkOk5InIIMMEksw==",
       "license": "BSD-3-Clause",
       "dependencies": {
         "es-define-property": "^1.0.1",
@@ -8178,9 +8179,9 @@
       }
     },
     "node_modules/rpc-websockets": {
-      "version": "10.0.2",
-      "resolved": "https://registry.npmjs.org/rpc-websockets/-/rpc-websockets-10.0.2.tgz",
-      "integrity": "sha512-lsiM/6jhEheAB72pmu4hHYUEbVFZ7uNKyaDseK06oxQd5rs0wclwUrDwbhSbZHizXMy3V7LmwJtrzEIAVceqyw==",
+      "version": "10.0.5",
+      "resolved": "https://registry.npmjs.org/rpc-websockets/-/rpc-websockets-10.0.5.tgz",
+      "integrity": "sha512-/CbIkknq+6r1hzKPkUzkBF9eFybAg9l9Ew7rZJZ302y/StTY9BkXLYNbg7rhnj1IgT+zjK/mw3ONA2Kl1Zz/KA==",
       "license": "LGPL-3.0-only",
       "dependencies": {
         "@swc/helpers": "^0.5.11",
