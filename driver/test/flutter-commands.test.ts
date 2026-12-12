@@ -31,6 +31,7 @@ import {FlutterDriver} from '../build/lib/driver.js';
 import {getObservatoryWsUri} from '../build/lib/sessions/android.js';
 import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
 import {LogMonitor, type LogEntry} from '../build/lib/sessions/log-monitor.js';
+import {nativeDesktopEndpoint} from '../build/lib/sessions/native-desktop.js';
 import {connectSocket, executeElementCommand, extractObservatoryUrl} from '../build/lib/sessions/observatory.js';
 import {tcpPort} from './server.js';
 
@@ -45,10 +46,10 @@ function recordElementCommands(response: unknown) {
   return {driver, calls};
 }
 
-async function startVmServer() {
+async function startVmServer(isolateIds = ['isolates/1']) {
   const server = new Server({host: '127.0.0.1', port: 0});
   await new Promise<void>((resolve) => server.once('listening', resolve));
-  server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}), '/ws');
+  server.register('getVM', () => ({isolates: isolateIds.map((id) => ({name: 'main', id}))}), '/ws');
   server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
   return server;
 }
@@ -255,6 +256,110 @@ describe('Flutter commands', () => {
         );
       });
     }
+  });
+
+  describe('native desktop sessions', () => {
+    for (const platformName of ['Mac', 'Windows']) {
+      it(`attaches to the ${platformName} VM, reconnects, and detaches`, async (t) => {
+        const server = await startVmServer(['isolates/1', 'isolates/2']);
+        const uri = `ws://127.0.0.1:${tcpPort(server.wss)}/ws`;
+        const driver = new FlutterDriver({}, true);
+        t.after(async () => {
+          if (driver.sessionId) {
+            await driver.deleteSession();
+          }
+          await server.close();
+        });
+        await driver.createSession({
+          alwaysMatch: {platformName, 'appium:automationName': 'Flutter', 'appium:observatoryWsUri': uri},
+          firstMatch: [{}],
+        });
+        assert.equal(await driver.execute('flutter:getVMServiceUrl', []), uri);
+        const socket = driver.socket!;
+        assert.equal(socket.isolateId, 'isolates/1');
+        await driver.execute('flutter:setIsolateId', ['isolates/2']);
+        const dispose = t.mock.method(socket, 'dispose');
+        await driver.execute('flutter:connectObservatoryWsUrl', []);
+        assert.equal(dispose.mock.callCount(), 1);
+        assert.notEqual(driver.socket, socket);
+        assert.equal(driver.socket?.isolateId, 'isolates/2');
+        assert.deepEqual(await driver.getContexts(), ['FLUTTER']);
+        await assert.rejects(driver.setContext('NATIVE_APP'), errors.UnsupportedOperationError);
+        await assert.rejects(
+          driver.executeCommand('execute', 'mobile:   setClipboard', []),
+          errors.UnsupportedOperationError,
+        );
+        await assert.rejects(driver.execute('flutter:launchApp', []), errors.UnsupportedOperationError);
+        const detach = t.mock.method(driver.socket!, 'dispose');
+        await driver.deleteSession();
+        assert.equal(detach.mock.callCount(), 1);
+        assert.equal(driver.connectedVmServiceUrl, null);
+      });
+    }
+
+    for (const [input, optIn, expected] of [
+      ['ws://localhost:4321/auth/ws', false, 'ws://127.0.0.1:4321/auth/ws'],
+      ['ws://127.2.3.4/ws', false, 'ws://127.2.3.4/ws'],
+      ['wss://[::1]/ws', false, 'wss://[::1]/ws'],
+      ['ws://127.0.0.1.nip.io/ws', false, /remote_vm_service/],
+      ['ws://[::ffff:127.0.0.1]/ws', false, /remote_vm_service/],
+      ['ws://0.0.0.0/ws', false, /remote_vm_service/],
+      ['ws://desktop.invalid/ws', true, 'ws://desktop.invalid/ws'],
+      ['https://localhost/ws', true, /ws:\/\//],
+      ['invalid URL', true, /ws:\/\//],
+    ] as const) {
+      it(`validates ${input} with remote access ${optIn ? 'enabled' : 'disabled'}`, () => {
+        const driver = new FlutterDriver({}, true);
+        driver.opts.automationName = 'Flutter';
+        driver.allowInsecure = optIn ? ['flutter:remote_vm_service'] : [];
+        const validate = () => nativeDesktopEndpoint(input, driver);
+        if (typeof expected === 'string') {
+          assert.equal(validate(), expected);
+        } else {
+          assert.throws(validate, expected);
+        }
+      });
+    }
+
+    it('requires server opt-in for a remote native VM endpoint', async () => {
+      const driver = new FlutterDriver({}, true);
+      await assert.rejects(
+        driver.createSession({
+          alwaysMatch: {platformName: 'Mac', 'appium:observatoryWsUri': 'ws://desktop.invalid/ws'},
+          firstMatch: [{}],
+        }),
+        /remote_vm_service/,
+      );
+    });
+
+    it('disposes a connection when VM discovery never replies', async (t) => {
+      const server = new Server({host: '127.0.0.1', port: 0});
+      await new Promise<void>((resolve) => server.once('listening', resolve));
+      t.after(() => server.close());
+      server.register('getVM', () => new Promise(() => {}), '/ws');
+      const closed = new Promise<void>((resolve) =>
+        server.wss.once('connection', (socket) => socket.once('close', resolve)),
+      );
+      const driver = new FlutterDriver({}, true);
+      await assert.rejects(
+        connectSocket.call(driver, `ws://127.0.0.1:${tcpPort(server.wss)}/ws`, {}, {setupTimeoutMs: 200}),
+        /Cannot connect/,
+      );
+      await closed;
+    });
+
+    it('requests garbage collection and clears the native VM timeline', async (t) => {
+      const call = t.mock.fn(async (method: string, _args?: object) => ({
+        type: method === 'getAllocationProfile' ? 'AllocationProfile' : 'Success',
+      }));
+      const driver = {nativeDesktop: true, socket: {isolateId: 'isolates/1', call}};
+      await execute.call(driver, 'flutter:forceGC', []);
+      await execute.call(driver, 'flutter:clearTimeline', []);
+      assert.deepEqual(
+        call.mock.calls.map((call) => call.arguments),
+        [['getAllocationProfile', {isolateId: 'isolates/1', gc: true}], ['clearVMTimeline']],
+      );
+    });
   });
 
   describe('customCommandExtension', () => {

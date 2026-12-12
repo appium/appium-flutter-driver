@@ -1,0 +1,100 @@
+name: Native desktop Flutter integration test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'driver/**'
+      - 'example/flutter_web_counter/**'
+      - 'example/dart/**'
+      - 'example/nodejs/**'
+      - '.github/workflows/native-desktop.yml'
+concurrency:
+  group: native-desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  native-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: macos
+          - os: windows-latest
+            target: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.6'
+          cache: true
+      - name: Prepare the native counter
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          flutter create --no-pub --platforms="$TARGET" --project-name flutter_web_counter example/native_counter
+          cp example/flutter_web_counter/pubspec.yaml example/native_counter/
+          cp example/flutter_web_counter/lib/main.dart example/native_counter/lib/
+          cp example/flutter_web_counter/integration_main.dart example/native_counter/
+          cd example/native_counter
+          flutter pub get
+      - name: Install Appium and test dependencies
+        run: |
+          npm install -g appium@3
+          npm install --prefix driver
+          appium driver install --source=local "$GITHUB_WORKSPACE/driver"
+          npm install --prefix example/nodejs
+      - name: Exercise native Flutter widgets via Appium
+        env:
+          TARGET: ${{ matrix.target }}
+          FLUTTER_MACHINE_LOG: flutter-machine.log
+        run: |
+          set -m
+          appium --address 127.0.0.1 > appium.log 2>&1 &
+          server_pid=$!
+          (cd example/native_counter && exec flutter run -d "$TARGET" --machine --no-pub --target integration_main.dart) > "$FLUTTER_MACHINE_LOG" 2> flutter-errors.log &
+          app_pid=$!
+          cleanup() {
+            for pid in "$app_pid" "$server_pid"; do
+              if [[ "$RUNNER_OS" == Windows ]]; then
+                if [[ -r "/proc/$pid/winpid" ]]; then
+                  MSYS2_ARG_CONV_EXCL='*' taskkill.exe /PID "$(cat "/proc/$pid/winpid")" /T /F || true
+                fi
+              else
+                kill -- "-$pid" 2>/dev/null || true
+              fi
+            done
+          }
+          trap cleanup EXIT
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:4723/status -o /dev/null
+          node --test example/nodejs/src/native-desktop.test.mts
+      - name: Prepare diagnostic logs
+        if: failure()
+        shell: python
+        run: |
+          from pathlib import Path
+          import re
+          output = Path('diagnostics')
+          output.mkdir(exist_ok=True)
+          for name in ('appium.log', 'flutter-errors.log'):
+              path = Path(name)
+              if path.exists():
+                  log = path.read_text(encoding='utf-8', errors='replace')
+                  # The Appium log can also contain the authenticated VM Service URL.
+                  (output / name).write_text(re.sub(r'(?i)((?:wss?|https?)://[^/\s"]+/)[^/\s"]+/', r'\1[redacted]/', log), encoding='utf-8')
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: native-desktop-${{ matrix.target }}-logs
+          path: diagnostics/

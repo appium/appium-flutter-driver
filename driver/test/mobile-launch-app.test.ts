@@ -150,7 +150,7 @@ it('falls back to waiting for a new observatory log when the previous URL is dea
 
   await assert.rejects(
     FlutterDriver.prototype.activateApp.call(driver, 'com.example.app'),
-    /Cannot connect to the Dart Observatory URL ws:\/\/127\.0\.0\.1:2\/fresh=\/ws/,
+    /Cannot connect to the Dart Observatory URL at 127\.0\.0\.1:2\./,
   );
 
   assert.equal(driver.connectedVmServiceUrl, 'ws://127.0.0.1:2/fresh=/ws');
@@ -181,7 +181,7 @@ it('captures a new observatory URL emitted while mobile: launchApp is executing'
     FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: launchApp', [
       {bundleId: 'com.example.app'},
     ]),
-    /Cannot connect to the Dart Observatory URL ws:\/\/127\.0\.0\.1:2\/new=\/ws/,
+    /Cannot connect to the Dart Observatory URL at 127\.0\.0\.1:2\./,
   );
 
   assert.equal(driver.connectedVmServiceUrl, 'ws://127.0.0.1:2/new=/ws');
