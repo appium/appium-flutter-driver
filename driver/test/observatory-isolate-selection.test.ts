@@ -3,6 +3,7 @@ import {afterEach, beforeEach, it} from 'node:test';
 
 import {Server} from 'rpc-websockets';
 
+import {connectIOSSession} from '../build/lib/sessions/ios.js';
 import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
 import {connectSocket} from '../build/lib/sessions/observatory.js';
 import {tcpPort} from './server.js';
@@ -82,4 +83,25 @@ it('checks only the explicitly configured isolate', async () => {
   assert.equal(socket?.isolateId, 'isolates/explicit');
   assert.equal(vmRequests, 0);
   assert.deepEqual(isolateRequests, ['isolates/explicit']);
+});
+
+it('passes the configured isolate through the iOS session connection', async () => {
+  socket = await connectIOSSession.call({log: noopLog}, {}, {observatoryWsUri: url, isolateId: 'isolates/explicit'});
+  assert.equal(socket?.isolateId, 'isolates/explicit');
+  assert.equal(vmRequests, 0);
+  assert.deepEqual(isolateRequests, ['isolates/explicit']);
+});
+
+it('keeps the VM authentication path out of connection diagnostics', async () => {
+  const messages: string[] = [];
+  const record = (message: string) => messages.push(message);
+  const driver = {log: {...noopLog, info: record, error: record, debug: record}};
+  const endpoint = new URL('/test-auth-marker=/ws', url);
+  await assert.rejects(connectSocket.call(driver, endpoint.href, {}, {setupTimeoutMs: 150}), (e: Error) => {
+    assert.ok(e.message.includes(endpoint.host));
+    assert.ok(!e.message.includes('test-auth-marker'));
+    return true;
+  });
+  assert.ok(messages.some((message) => message.includes(endpoint.host)));
+  assert.ok(messages.every((message) => !message.includes('test-auth-marker')));
 });

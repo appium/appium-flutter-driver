@@ -68,133 +68,139 @@ async function selectFlutterDriverIsolate(
   throw new Error(`"ext.flutter.driver" is not found in any Dart isolate`);
 }
 
-// SOCKETS
+interface ConnectionOptions {
+  setupTimeoutMs?: number;
+  preferredIsolateId?: string | number;
+}
+
+function instrumentSocketCall(driver: FlutterDriver, socket: IsolateSocket) {
+  const originalCall = socket.call.bind(socket);
+  socket.call = async (...args: any[]) => {
+    try {
+      return await originalCall(...args);
+    } catch (e) {
+      if (e instanceof DartVmConnectionClosedError) {
+        throw e;
+      }
+      if (!socket.isConnected) {
+        throw new DartVmConnectionClosedError('The Dart VM connection is closed');
+      }
+      driver.log.errorWithException(e instanceof Error ? e : new Error(JSON.stringify(e)));
+    }
+  };
+}
+
+async function waitForDriverIsolate(
+  driver: FlutterDriver,
+  socket: IsolateSocket,
+  isolateId: string | number | undefined,
+  options: ConnectionOptions,
+) {
+  if (isolateId) {
+    socket.isolateId = isolateId;
+  }
+  // A background engine may start before the UI isolate. Retry discovery while the socket is open.
+  let closed: DartVmConnectionClosedError | undefined;
+  await retryInterval(moduleCheckIntervalCount, moduleCheckIntervalMs, async () => {
+    try {
+      await selectFlutterDriverIsolate.call(driver, socket, isolateId, options.preferredIsolateId);
+    } catch (error) {
+      if (!(error instanceof DartVmConnectionClosedError)) {
+        throw error;
+      }
+      closed = error;
+    }
+  });
+  if (closed) {
+    throw closed;
+  }
+}
+
+class ConnectionAttempt {
+  private deadline?: NodeJS.Timeout;
+  private settled = false;
+
+  constructor(
+    private readonly driver: FlutterDriver,
+    private readonly socket: IsolateSocket,
+    private readonly host: string,
+    private readonly isolateId: string | number | undefined,
+    private readonly options: ConnectionOptions,
+    private readonly finish: (socket: IsolateSocket | null) => void,
+  ) {}
+
+  start() {
+    this.socket.on('open', this.onOpen);
+    this.socket.on('error', this.onError);
+    this.socket.on('timeout', this.onTimeout);
+    const {driver, host} = this;
+    this.socket.on('close', () => driver.log.info(`Connection to ${host} closed`));
+    if (this.options.setupTimeoutMs) {
+      this.deadline = setTimeout(this.onTimeout, this.options.setupTimeoutMs);
+    }
+  }
+
+  private onError = () => this.fail(`Connection to ${this.host} failed`);
+  private onTimeout = () => this.fail(`Connection to ${this.host} timed out`);
+  private onOpen = async () => {
+    try {
+      this.driver.log.info(`Connecting to Dart Observatory at ${this.host}`);
+      instrumentSocketCall(this.driver, this.socket);
+      await waitForDriverIsolate(this.driver, this.socket, this.isolateId, this.options);
+      this.resolve(this.socket);
+    } catch (error) {
+      this.fail(`Cannot set up the connection to ${this.host}: ${error.message}`);
+    }
+  };
+
+  private fail(message: string) {
+    if (!this.settled) {
+      this.driver.log.error(message);
+      this.resolve(null);
+    }
+  }
+
+  private resolve(result: IsolateSocket | null) {
+    if (this.settled) {
+      return;
+    }
+    this.settled = true;
+    clearTimeout(this.deadline);
+    this.socket.removeListener('open', this.onOpen);
+    this.socket.removeListener('error', this.onError);
+    this.socket.removeListener('timeout', this.onTimeout);
+    if (!result) {
+      this.socket.dispose();
+    }
+    this.finish(result);
+  }
+}
+
 /**
- * Opens an isolate socket for the given Flutter observatory URL.
+ * Connects to the Dart VM Service and selects an isolate with the Flutter driver extension.
+ * @param options Controls the overall setup deadline and the isolate to prefer when reconnecting.
  */
 export async function connectSocket(
   this: FlutterDriver,
   dartObservatoryURL: string,
   caps: Record<string, any>,
-  options: {setupTimeoutMs?: number; preferredIsolateId?: string | number} = {},
+  options: ConnectionOptions = {},
 ): Promise<IsolateSocket> {
-  const isolateId = caps.isolateId;
-
-  this.log.debug(`Establishing a connection to the Dart Observatory`);
-
-  const connectedPromise = new Promise<IsolateSocket | null>((resolve) => {
-    const socket = new IsolateSocket(dartObservatoryURL);
-
-    let settled = false;
-    const deadline = options.setupTimeoutMs
-      ? setTimeout(() => {
-          this.log.error('Timed out establishing the Dart VM Service connection');
-          removeListenerAndResolve(null);
-        }, options.setupTimeoutMs)
-      : undefined;
-
-    const removeListenerAndResolve = (r: IsolateSocket | null) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      clearTimeout(deadline);
-      socket.removeListener(`error`, onErrorListener);
-      socket.removeListener(`timeout`, onTimeoutListener);
-      socket.removeListener(`open`, onOpenListener);
-      if (!r) {
-        socket.dispose();
-      }
-      resolve(r);
-    };
-
-    // Add an 'error' event handler for the client socket
-    const onErrorListener = (ex: Error) => {
-      this.log.error(`Connection to ${dartObservatoryURL} got an error: ${ex.message}`);
-      removeListenerAndResolve(null);
-    };
-    socket.on(`error`, onErrorListener);
-    // Add a 'close' event handler for the client socket
-    socket.on(`close`, () => {
-      this.log.info(`Connection to ${dartObservatoryURL} closed`);
-      // @todo do we need to set this.socket = null?
-    });
-    // Add a 'timeout' event handler for the client socket
-    const onTimeoutListener = () => {
-      this.log.error(`Connection to ${dartObservatoryURL} timed out`);
-      removeListenerAndResolve(null);
-    };
-    socket.on(`timeout`, onTimeoutListener);
-    const setUpSocket = async () => {
-      const originalSocketCall = socket.call;
-      socket.call = async (...args: any) => {
-        try {
-          // `await` is needed so that rejected promise will be thrown and caught
-          return await originalSocketCall.apply(socket, args);
-        } catch (e) {
-          // A dropped connection must fail the caller. Handlers such as enterText return this
-          // result as is, so an undefined result here would report the command as a success.
-          if (e instanceof DartVmConnectionClosedError) {
-            throw e;
-          }
-          if (!socket.isConnected) {
-            throw new DartVmConnectionClosedError(`The Dart VM connection is closed (${e?.message ?? e})`);
-          }
-          this.log.errorWithException(e instanceof Error ? e : new Error(JSON.stringify(e)));
-        }
-      };
-      this.log.info(`Connecting to Dart Observatory: ${dartObservatoryURL}`);
-
-      if (isolateId) {
-        this.log.info(`Listing the given isolate id: ${isolateId}`);
-        socket.isolateId = isolateId;
-      }
-
-      // It could take time to load the expected module. Refresh automatic discovery on each
-      // retry because a background engine can start before the UI isolate that exposes the driver.
-      // A closed connection cannot recover by retrying, so stop the retries and fail the setup.
-      let connectionClosedError: DartVmConnectionClosedError | undefined;
-      try {
-        await retryInterval(moduleCheckIntervalCount, moduleCheckIntervalMs, async () => {
-          try {
-            await selectFlutterDriverIsolate.call(this, socket, isolateId, options.preferredIsolateId);
-          } catch (e) {
-            if (e instanceof DartVmConnectionClosedError) {
-              connectionClosedError = e;
-              return;
-            }
-            throw e;
-          }
-        });
-      } catch (e) {
-        this.log.error(e.message);
-        removeListenerAndResolve(null);
-        return;
-      }
-      if (connectionClosedError) {
-        throw connectionClosedError;
-      }
-      removeListenerAndResolve(socket);
-    };
-    // `open` listeners are not awaited. Settle the connection promise on a setup failure instead of
-    // leaving an unhandled rejection and a promise that never settles.
-    const onOpenListener = () => {
-      setUpSocket().catch((e) => {
-        this.log.error(`Cannot set up the connection to ${dartObservatoryURL}: ${e.message}`);
-        removeListenerAndResolve(null);
-      });
-    };
-    socket.on(`open`, onOpenListener);
-  });
-
-  const connectedSocket = await connectedPromise;
-  if (connectedSocket) {
-    return connectedSocket;
+  const host = URL.canParse(dartObservatoryURL) ? new URL(dartObservatoryURL).host : '(invalid endpoint)';
+  const failure = `Cannot connect to the Dart Observatory URL at ${host}. Check the server log for more details`;
+  let socket: IsolateSocket;
+  try {
+    socket = new IsolateSocket(dartObservatoryURL);
+  } catch {
+    throw new Error(failure);
   }
-
-  throw new Error(
-    `Cannot connect to the Dart Observatory URL ${dartObservatoryURL}. Check the server log for more details`,
+  const connected = await new Promise<IsolateSocket | null>((resolve) =>
+    new ConnectionAttempt(this, socket, host, caps.isolateId, options, resolve).start(),
   );
+  if (!connected) {
+    throw new Error(failure);
+  }
+  return connected;
 }
 
 /**

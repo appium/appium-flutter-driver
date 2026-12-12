@@ -12,6 +12,7 @@ import {FlutterDriver} from '../build/lib/driver.js';
 import {getObservatoryWsUri} from '../build/lib/sessions/android.js';
 import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
 import {LogMonitor, type LogEntry} from '../build/lib/sessions/log-monitor.js';
+import {nativeDesktopEndpoint} from '../build/lib/sessions/native-desktop.js';
 import {connectSocket, executeElementCommand, extractObservatoryUrl} from '../build/lib/sessions/observatory.js';
 import {tcpPort} from './server.js';
 
@@ -274,6 +275,30 @@ describe('Flutter commands', () => {
         await driver.deleteSession();
         assert.equal(detach.mock.callCount(), 1);
         assert.equal(driver.connectedVmServiceUrl, null);
+      });
+    }
+
+    for (const [input, optIn, expected] of [
+      ['ws://localhost:4321/auth/ws', false, 'ws://127.0.0.1:4321/auth/ws'],
+      ['ws://127.2.3.4/ws', false, 'ws://127.2.3.4/ws'],
+      ['wss://[::1]/ws', false, 'wss://[::1]/ws'],
+      ['ws://127.0.0.1.nip.io/ws', false, /remote_vm_service/],
+      ['ws://[::ffff:127.0.0.1]/ws', false, /remote_vm_service/],
+      ['ws://0.0.0.0/ws', false, /remote_vm_service/],
+      ['ws://desktop.invalid/ws', true, 'ws://desktop.invalid/ws'],
+      ['https://localhost/ws', true, /ws:\/\//],
+      ['invalid URL', true, /ws:\/\//],
+    ] as const) {
+      it(`validates ${input} with remote access ${optIn ? 'enabled' : 'disabled'}`, () => {
+        const driver = new FlutterDriver({}, true);
+        driver.opts.automationName = 'Flutter';
+        driver.allowInsecure = optIn ? ['flutter:remote_vm_service'] : [];
+        const validate = () => nativeDesktopEndpoint(input, driver);
+        if (typeof expected === 'string') {
+          assert.equal(validate(), expected);
+        } else {
+          assert.throws(validate, expected);
+        }
       });
     }
 
