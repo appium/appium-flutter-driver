@@ -5,10 +5,12 @@ on:
   push:
     paths:
       - 'driver/**'
+      - '.github/workflows/driver-function.yml'
     branches: [ main ]
   pull_request:
     paths:
       - 'driver/**'
+      - '.github/workflows/driver-function.yml'
     branches: [ main ]
 
 permissions:
@@ -20,7 +22,8 @@ concurrency:
 
 jobs:
   ios_test:
-    runs-on: macos-15
+    # The checked-in IOSFullScreen simulator app and Flutter framework are x86_64-only.
+    runs-on: macos-15-intel
 
     env:
       XCODE_VERSION: 16.4
@@ -41,20 +44,21 @@ jobs:
         xcode-version: ${{ env.XCODE_VERSION }}
     - run: defaults write com.apple.iphonesimulator PasteboardAutomaticSync -bool false
 
-    - uses: futureware-tech/simulator-action@v6
-      with:
-        # https://github.com/actions/runner-images/blob/main/images/macos/macos-15-arm64-Readme.md
-        model: ${{ env.IOS_DEVICE_NAME }}
-        os_version: ${{ env.IOS_VERSION }}
-
     # Start Appium
     - run: npm install -g appium
     - run: npm install
       working-directory:
         driver
-    - run: |
+    - name: Download the simulator WDA used by the Flutter driver
+      working-directory: driver
+      run: node node_modules/appium-xcuitest-driver/scripts/download-wda.mjs --platform=iOS --kind=sim --outdir="$RUNNER_TEMP/wda"
+    - name: Start Appium with the downloaded WDA
+      env:
+        WDA_CAPABILITIES: >-
+          {"appium:isHeadless":true,"appium:usePreinstalledWDA":true,"appium:prebuiltWDAPath":"${{ runner.temp }}/wda/WebDriverAgentRunner-Runner.app"}
+      run: |
         appium driver install --source=local driver
-        nohup appium --log-timestamp --log-no-colors > appium.log &
+        nohup appium --default-capabilities "$WDA_CAPABILITIES" --log-timestamp --log-no-colors > appium.log &
 
     - name: Set up Ruby
       uses: ruby/setup-ruby@v1
@@ -63,6 +67,14 @@ jobs:
     - name: Install dependencies
       run: bundle install
       working-directory: example/ruby
+    - uses: futureware-tech/simulator-action@v6
+      with:
+        # https://github.com/actions/runner-images/blob/main/images/macos/macos-15-Readme.md
+        model: ${{ env.IOS_DEVICE_NAME }}
+        os_version: ${{ env.IOS_VERSION }}
+        wait_for_boot: true
+        settle_timeout_seconds: 120
+
     - name: Run tests
       run: ruby example_sample2_ios.rb
       working-directory: example/ruby

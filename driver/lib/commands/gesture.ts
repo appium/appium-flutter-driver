@@ -9,6 +9,9 @@ export const click = async function (this: FlutterDriver, el: string) {
 export const tapEl = async function (this: FlutterDriver, el: string, longPress: boolean) {
   // perform a tap on the given element
   // if longPress is true, the tap becomes a longPress action
+  if (longPress && this.desktopChromium) {
+    return longClick(this, el, {durationMilliseconds: 1000});
+  }
   const commandName = longPress ? `longPress` : `tap`;
   return await this.executeElementCommand(commandName, el);
 };

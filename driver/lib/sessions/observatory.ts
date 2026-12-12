@@ -1,11 +1,12 @@
 import {URL} from 'node:url';
 
+import {errors} from 'appium/driver.js';
 import {retryInterval} from 'asyncbox';
 import _ from 'lodash';
 
 import type {FlutterDriver} from '../driver.js';
 import {decode} from './base64url.js';
-import {IsolateSocket} from './isolate_socket.js';
+import {DartVmConnectionClosedError, IsolateSocket} from './isolate_socket.js';
 import type {LogEntry} from './log-monitor.js';
 
 const truncateLength = 500;
@@ -22,6 +23,39 @@ export const OBSERVATORY_URL_PATTERN = new RegExp(
 
 const moduleCheckIntervalCount = 30;
 const moduleCheckIntervalMs = 500;
+
+async function selectFlutterDriverIsolate(
+  this: FlutterDriver,
+  socket: IsolateSocket,
+  isolateId?: string | number,
+): Promise<void> {
+  if (isolateId) {
+    if (!(await socket.hasFlutterDriverExtension(isolateId))) {
+      throw new Error(`"ext.flutter.driver" is not found in the given isolate ${isolateId}`);
+    }
+    return;
+  }
+
+  const vm = await socket.getVM();
+  if (!Array.isArray(vm?.isolates)) {
+    throw new Error(`Cannot get Dart VM isolate info`);
+  }
+  this.log.info(`Listing all isolates: ${JSON.stringify(vm.isolates)}`);
+
+  for (const candidate of vm.isolates) {
+    if (!(await socket.hasFlutterDriverExtension(candidate.id))) {
+      continue;
+    }
+    // e.g. 'isolates/2978358234363215' or '2978358234363215'
+    socket.isolateId = candidate.id;
+    this.log.info(
+      `Selected Flutter driver isolate: ${candidate.id} (${candidate.name}, group ${candidate.isolateGroupId ?? `unknown`})`,
+    );
+    return;
+  }
+
+  throw new Error(`"ext.flutter.driver" is not found in any Dart isolate`);
+}
 
 // SOCKETS
 /**
@@ -63,14 +97,22 @@ export async function connectSocket(
       removeListenerAndResolve(null);
     };
     socket.on(`timeout`, onTimeoutListener);
-    const onOpenListener = async () => {
+    const setUpSocket = async () => {
       const originalSocketCall = socket.call;
       socket.call = async (...args: any) => {
         try {
           // `await` is needed so that rejected promise will be thrown and caught
           return await originalSocketCall.apply(socket, args);
         } catch (e) {
-          this.log.errorWithException(new Error(JSON.stringify(e)));
+          // A dropped connection must fail the caller. Handlers such as enterText return this
+          // result as is, so an undefined result here would report the command as a success.
+          if (e instanceof DartVmConnectionClosedError) {
+            throw e;
+          }
+          if (!socket.isConnected) {
+            throw new DartVmConnectionClosedError(`The Dart VM connection is closed (${e?.message ?? e})`);
+          }
+          this.log.errorWithException(e instanceof Error ? e : new Error(JSON.stringify(e)));
         }
       };
       this.log.info(`Connecting to Dart Observatory: ${dartObservatoryURL}`);
@@ -78,46 +120,22 @@ export async function connectSocket(
       if (isolateId) {
         this.log.info(`Listing the given isolate id: ${isolateId}`);
         socket.isolateId = isolateId;
-      } else {
-        const vm = (await socket.call(`getVM`)) as {
-          isolates: [
-            {
-              name: string;
-              id: number;
-            },
-          ];
-        };
-        this.log.info(`Listing all isolates: ${JSON.stringify(vm.isolates)}`);
-        // To accept 'main.dart:main()' and 'main'
-        const mainIsolateData = vm.isolates.find((e) => e.name.includes(`main`));
-        if (!mainIsolateData) {
-          this.log.error(`Cannot get Dart main isolate info`);
-          removeListenerAndResolve(null);
-          socket.close();
-          return;
-        }
-        // e.g. 'isolates/2978358234363215', '2978358234363215'
-        socket.isolateId = mainIsolateData.id;
       }
 
-      // It could take time to load the expected module.
+      // It could take time to load the expected module. Refresh automatic discovery on each
+      // retry because a background engine can start before the UI isolate that exposes the driver.
+      // A closed connection cannot recover by retrying, so stop the retries and fail the setup.
+      let connectionClosedError: DartVmConnectionClosedError | undefined;
       try {
         await retryInterval(moduleCheckIntervalCount, moduleCheckIntervalMs, async () => {
-          const isolate = (await socket.call(`getIsolate`, {
-            isolateId: `${socket.isolateId}`,
-          })) as {
-            extensionRPCs: [string] | null;
-          } | null;
-          if (!isolate) {
-            throw new Error(`Cannot get main Dart Isolate`);
-          }
-          if (!Array.isArray(isolate.extensionRPCs)) {
-            throw new Error(`Cannot get Dart extensionRPCs from isolate ${JSON.stringify(isolate)}`);
-          }
-          if (isolate.extensionRPCs.indexOf(`ext.flutter.driver`) < 0) {
-            throw new Error(
-              `"ext.flutter.driver" is not found in "extensionRPCs" ${JSON.stringify(isolate.extensionRPCs)}`,
-            );
+          try {
+            await selectFlutterDriverIsolate.call(this, socket, isolateId);
+          } catch (e) {
+            if (e instanceof DartVmConnectionClosedError) {
+              connectionClosedError = e;
+              return;
+            }
+            throw e;
           }
         });
       } catch (e) {
@@ -125,7 +143,19 @@ export async function connectSocket(
         removeListenerAndResolve(null);
         return;
       }
+      if (connectionClosedError) {
+        throw connectionClosedError;
+      }
       removeListenerAndResolve(socket);
+    };
+    // `open` listeners are not awaited. Settle the connection promise on a setup failure instead of
+    // leaving an unhandled rejection and a promise that never settles.
+    const onOpenListener = () => {
+      setUpSocket().catch((e) => {
+        this.log.error(`Cannot set up the connection to ${dartObservatoryURL}: ${e.message}`);
+        removeListenerAndResolve(null);
+        socket.dispose();
+      });
     };
     socket.on(`open`, onOpenListener);
   });
@@ -145,9 +175,7 @@ export async function connectSocket(
  */
 export async function executeGetIsolateCommand(this: FlutterDriver, isolateId: string | number) {
   this.log.debug(`>>> getIsolate`);
-  const isolate = await (this.socket as IsolateSocket).call(`getIsolate`, {
-    isolateId: `${isolateId}`,
-  });
+  const isolate = await (this.socket as IsolateSocket).getIsolate(isolateId);
   this.log.debug(`<<< ${_.truncate(JSON.stringify(isolate), {length: truncateLength})}`);
   return isolate;
 }
@@ -157,34 +185,60 @@ export async function executeGetIsolateCommand(this: FlutterDriver, isolateId: s
  */
 export async function executeGetVMCommand(this: FlutterDriver) {
   this.log.debug(`>>> getVM`);
-  const vm = (await (this.socket as IsolateSocket).call(`getVM`)) as {
-    isolates: [
-      {
-        name: string;
-        id: number;
-      },
-    ];
-  };
+  const vm = await (this.socket as IsolateSocket).getVM();
   this.log.debug(`<<< ${_.truncate(JSON.stringify(vm), {length: truncateLength})}`);
   return vm;
 }
 
 /**
- * Executes an element command through the connected Flutter isolate socket.
+ * Send a command through the active Flutter transport, preserving the extension response envelope.
  */
+export function sendFlutterCommand(
+  driver: FlutterDriver,
+  args: {command: string; [key: string]: unknown},
+  replyTimeout?: number | null,
+) {
+  return driver.desktopChromium
+    ? driver.desktopChromium.execute(args, undefined, replyTimeout)
+    : driver.socket!.executeSocketCommand(args, replyTimeout ?? undefined);
+}
+
+export class FlutterCommandError extends Error {
+  public readonly command: string;
+  public readonly response: unknown;
+
+  constructor(command: string, data: unknown) {
+    super(`Cannot execute command ${command}, server response ${JSON.stringify(data, null, 2)}`);
+    this.name = 'FlutterCommandError';
+    this.command = command;
+    this.response = data;
+  }
+}
+
 export async function executeElementCommand(
   this: FlutterDriver,
   command: string,
   elementBase64?: string,
   extraArgs = {},
+  replyTimeout?: number | null,
 ) {
   const elementObject = elementBase64 ? JSON.parse(decode(elementBase64)) : {};
-  const serializedCommand = {command, ...elementObject, ...extraArgs};
+  const serializedCommand = {...elementObject, ...extraArgs, command};
   this.log.debug(`>>> ${JSON.stringify(serializedCommand)}`);
-  const data = await (this.socket as IsolateSocket).executeSocketCommand(serializedCommand);
+  const data = await sendFlutterCommand(this, serializedCommand, replyTimeout);
   this.log.debug(`<<< ${JSON.stringify(data)} | previous command ${command}`);
+  if (!data) {
+    throw new Error(
+      `Cannot execute command ${command}, no response from the Dart VM. Check the server log for the connection error`,
+    );
+  }
   if (data.isError) {
-    throw new Error(`Cannot execute command ${command}, server response ${JSON.stringify(data, null, 2)}`);
+    // Flutter Driver returns TimeoutException as a message without an error code.
+    // Match its command-specific prefix so exception details and stack traces can vary.
+    if (typeof data.response === 'string' && data.response.startsWith(`Timeout while executing ${command}:`)) {
+      throw new errors.TimeoutError(data.response);
+    }
+    throw new FlutterCommandError(command, data);
   }
   return data.response;
 }

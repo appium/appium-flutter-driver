@@ -1,22 +1,42 @@
+import {isUtf8} from 'node:buffer';
+
+import {errors} from 'appium/driver.js';
+
 import type {FlutterDriver} from '../driver.js';
 
-/**
- * Set clipboard content via each native app driver
- * @param this the FlutterDriver
- * @param content the content to get the clipboard
- * @param contentType the contentType to set the data type
- */
-export const setClipboard = async function (this: FlutterDriver, content: string, contentType: string) {
-  // @ts-expect-error this exist in xcuitestdriver or uia2 driver
-  await this.proxydriver?.setClipboard(content, contentType);
+export function prepareClipboardContent(content: unknown, contentType: unknown = 'plaintext', asText = false) {
+  if (typeof content !== 'string') {
+    throw new errors.InvalidArgumentError('Clipboard content must be a base64-encoded string');
+  }
+  if (content === '') {
+    return '';
+  }
+  const normalized = content.replace(/[ \t\r\n]/g, '');
+  const bytes = Buffer.from(normalized, 'base64');
+  const encoded = bytes.toString('base64');
+  const expected = normalized.endsWith('=') ? encoded : encoded.replace(/=+$/, '');
+  if (!normalized || normalized !== expected) {
+    throw new errors.InvalidArgumentError('Invalid base64 clipboard content');
+  }
+  if ((contentType === 'plaintext' || asText) && !isUtf8(bytes)) {
+    throw new errors.InvalidArgumentError('Text clipboard content must be valid UTF-8');
+  }
+  return asText ? bytes.toString('utf8') : encoded;
+}
+
+export const setClipboard = async function (this: FlutterDriver, content: string, contentType?: string) {
+  if (this.desktopChromium) {
+    return this.desktopChromium.clipboard(contentType, content);
+  }
+  const encoded = prepareClipboardContent(content, contentType);
+  // @ts-expect-error The two native drivers declare different content types.
+  await this.proxydriver?.setClipboard(encoded, contentType);
 };
 
-/**
- * Get the clipboard content via each native app driver
- * @param this the FlutterDriver
- * @param contentType the contentType to set the data type
- */
-export const getClipboard = async function (this: FlutterDriver, contentType: string) {
-  // @ts-expect-error this exist in xcuitestdriver or uia2 driver
-  await this.proxydriver?.getClipboard(contentType);
+export const getClipboard = async function (this: FlutterDriver, contentType?: string) {
+  if (this.desktopChromium) {
+    return this.desktopChromium.clipboard(contentType);
+  }
+  // @ts-expect-error The two native drivers declare different content types.
+  return await this.proxydriver?.getClipboard(contentType);
 };

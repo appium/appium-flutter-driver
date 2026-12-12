@@ -1,24 +1,37 @@
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import type {XCUITestDriver} from 'appium-xcuitest-driver';
+import {errors} from 'appium/driver.js';
 import _ from 'lodash';
 
 import type {FlutterDriver} from '../driver.js';
 import {PLATFORM} from '../platform.js';
 import {startAndroidSession, connectAndroidSession} from './android.js';
+import {DesktopChromium} from './desktop-chromium.js';
 import {startIOSSession, connectIOSSession} from './ios.js';
 
-export const reConnectFlutterDriver = async function (this: FlutterDriver, caps: Record<string, any>) {
+export const reConnectFlutterDriver = async function (
+  this: FlutterDriver,
+  caps: Record<string, any>,
+  clearLog: boolean = true,
+) {
   // setup proxies - if platformName is not empty, make it less case sensitive
   if (!caps.platformName) {
     this.log.errorWithException(new Error(`No platformName was given`));
   }
 
+  if (this.socket) {
+    try {
+      this.socket.close();
+    } catch {}
+    this.socket = null;
+  }
+
   switch (_.toLower(caps.platformName)) {
     case PLATFORM.IOS:
-      this.socket = await connectIOSSession.bind(this)(this.proxydriver, caps, true);
+      this.socket = await connectIOSSession.bind(this)(this.proxydriver, caps, clearLog);
       break;
     case PLATFORM.ANDROID:
-      this.socket = await connectAndroidSession.bind(this)(this.proxydriver, caps, true);
+      this.socket = await connectAndroidSession.bind(this)(this.proxydriver, caps, clearLog);
       break;
     default:
       this.log.errorWithException(
@@ -34,6 +47,20 @@ export const createSession: any = async function (this: FlutterDriver, sessionId
   try {
     // setup proxies - if platformName is not empty, make it less case sensitive
     switch (_.toLower(caps.platformName)) {
+      case 'mac':
+      case 'linux':
+      case 'windows': {
+        const isEdge =
+          caps.platformName.toLowerCase() === 'windows' && caps.browserName?.toLowerCase() === 'microsoftedge';
+        if (!isEdge && caps.browserName?.toLowerCase() !== 'chrome') {
+          throw new errors.SessionNotCreatedError(
+            'Desktop Flutter sessions require browserName "chrome" or, on Windows, "MicrosoftEdge"',
+          );
+        }
+        this.desktopChromium = new DesktopChromium(caps.chromedriverPort, isEdge ? 'MicrosoftEdge' : 'chrome');
+        const browserCaps = await this.desktopChromium.start(caps.headless, caps.clipboardOrigin);
+        return [sessionId, {...this.opts, browserVersion: browserCaps.browserVersion}];
+      }
       case PLATFORM.IOS:
         [this.proxydriver, this.socket] = await startIOSSession.bind(this)(caps, ...args);
         (this.proxydriver as XCUITestDriver).relaxedSecurityEnabled = this.relaxedSecurityEnabled;

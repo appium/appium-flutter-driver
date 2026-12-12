@@ -1,9 +1,9 @@
+import {once} from 'node:events';
 import net from 'node:net';
+import {setTimeout as delay} from 'node:timers/promises';
 
 import {utilities} from 'appium-ios-device';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
-import type {XCUITestDriverOpts} from 'appium-xcuitest-driver/build/lib/driver.js';
-import B from 'bluebird';
 import {checkPortStatus} from 'portscanner';
 
 import type {FlutterDriver} from '../driver.js';
@@ -13,6 +13,7 @@ import type {LogEntry} from './log-monitor.js';
 import {connectSocket, extractObservatoryUrl, OBSERVATORY_URL_PATTERN} from './observatory.js';
 
 const LOCALHOST = `127.0.0.1`;
+const activeForwardingSockets = new WeakMap<net.Server, Set<net.Socket>>();
 
 const VM_SERVICE_PORT_FLAG = `--vm-service-port`;
 const DISABLE_SERVICE_AUTH_CODES_FLAG = `--disable-service-auth-codes`;
@@ -27,7 +28,7 @@ export async function startIOSSession(
 ): Promise<[XCUITestDriver, IsolateSocket | null]> {
   this.log.info(`Starting an IOS proxy session`);
   injectDartVmServicePortFlags(caps, args);
-  const iosdriver = new XCUITestDriver({} as XCUITestDriverOpts);
+  const iosdriver = new XCUITestDriver({} as ConstructorParameters<typeof XCUITestDriver>[0]);
   if (!caps.observatoryWsUri) {
     iosdriver.eventEmitter.once('syslogStarted', (syslog) => {
       this._logmon = new LogMonitor(syslog, async (entry: LogEntry) => {
@@ -77,9 +78,7 @@ export async function getObservatoryWsUri(
   clearLog: boolean = false,
 ): Promise<string> {
   if (clearLog) {
-    this._logmon?.clearlastMatch();
-    this._logmon?.stop();
-    this._logmon?.start();
+    this._logmon?.reset();
   }
 
   let urlObject;
@@ -141,7 +140,10 @@ export async function getObservatoryWsUri(
   this.log.info(`Running on iOS real device`);
   const {udid} = proxydriver.opts;
   await requireFreePort.bind(this)(localPort);
+  const openSockets = new Set<net.Socket>();
   this.localServer = net.createServer(async (localSocket) => {
+    openSockets.add(localSocket);
+    localSocket.once(`close`, () => openSockets.delete(localSocket));
     let remoteSocket;
     try {
       remoteSocket = await utilities.connectPort(udid, remotePort);
@@ -169,11 +171,9 @@ export async function getObservatoryWsUri(
     localSocket.pipe(remoteSocket);
     remoteSocket.pipe(localSocket);
   });
-  const listeningPromise = new B((resolve, reject) => {
-    this.localServer?.once(`listening`, resolve);
-    this.localServer?.once(`error`, reject);
-  });
-  this.localServer?.listen(localPort);
+  const listeningPromise = once(this.localServer, 'listening');
+  activeForwardingSockets.set(this.localServer, openSockets);
+  this.localServer.listen(localPort);
   try {
     await listeningPromise;
   } catch (e) {
@@ -214,7 +214,7 @@ async function ensureDeviceLogCaptureStarted(
     this.log.warn(
       `Device-log capture did not start during session create; retrying (attempt ${attempt}/${maxAttempts})`,
     );
-    await B.delay(2000);
+    await delay(2000);
     try {
       await iosdriver.startLogCapture();
     } catch (e) {
@@ -288,8 +288,19 @@ async function requireFreePort(this: FlutterDriver, port: number) {
   // Try to close existing local server if it exists
   if (this.localServer) {
     this.log.info(`Closing existing local server on port ${port}`);
+    const serverToClose = this.localServer;
+    this.localServer = null;
+    if (this.socket) {
+      try {
+        this.socket.close();
+      } catch {}
+      this.socket = null;
+    }
+    for (const sock of activeForwardingSockets.get(serverToClose) ?? []) {
+      sock.destroy();
+    }
     await new Promise<void>((resolve) => {
-      this.localServer?.close((err) => {
+      serverToClose.close((err) => {
         if (err) {
           this.log.error(`Error occurred while closing the local server: ${err.message}`);
           return resolve(); // Resolve even if there's an error to avoid hanging

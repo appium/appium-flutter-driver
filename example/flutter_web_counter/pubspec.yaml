@@ -1,0 +1,10 @@
+name: flutter_web_counter
+publish_to: none
+environment:
+  sdk: ^3.11.0
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_driver:
+    sdk: flutter

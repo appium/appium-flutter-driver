@@ -1,6 +1,6 @@
 {
   "name": "appium-flutter-driver",
-  "version": "4.1.0",
+  "version": "4.5.1",
   "description": "Appium Flutter driver",
   "keywords": [
     "appium",
@@ -36,18 +36,20 @@
     "format": "oxfmt -c oxfmt.config.mjs .",
     "format:check": "oxfmt -c oxfmt.config.mjs --check .",
     "prepublishOnly": "cp ../README.md ../LICENSE ./",
+    "release": "semantic-release",
     "prepare": "npm run clean && npm run build",
-    "test": "npm run build && node --test test/*.test.mjs",
+    "test": "npm run build && tsc -p test/tsconfig.json && tsx --test test/*.test.*",
+    "test:coverage": "c8 --all --src build/lib --include \"build/lib/**/*.js\" --reporter=text --reporter=lcov npm test",
     "clean-dependency": "rm -rf node_modules && rm -f package-lock.json"
   },
   "dependencies": {
     "appium-android-driver": "^14.0.6",
+    "appium-chromedriver": "^9.2.4",
     "appium-flutter-finder": "^0.3.0",
     "appium-ios-device": "^3.0.0",
-    "appium-uiautomator2-driver": "^8.1.0",
-    "appium-xcuitest-driver": "^11.0.0",
+    "appium-uiautomator2-driver": "^8.7.3",
+    "appium-xcuitest-driver": "^12.22.8",
     "asyncbox": "^6.0.1",
-    "bluebird": "^3.1.1",
     "lodash": "^4.0.0",
     "portscanner": "^2.2.0",
     "rpc-websockets": "^10.0.0"
@@ -57,7 +59,12 @@
     "@appium/semantic-release-config": "^1.1.0",
     "@appium/tsconfig": "^1.2.0",
     "@appium/types": "^1.0.0",
-    "ts-node": "^10.9.1"
+    "@semantic-release/commit-analyzer": "^13.0.1",
+    "@semantic-release/release-notes-generator": "^14.1.1",
+    "c8": "^10.1.3",
+    "semantic-release": "^25.0.9",
+    "ts-node": "^10.9.1",
+    "tsx": "^4.23.15"
   },
   "peerDependencies": {
     "appium": "^3.0.0"
@@ -71,7 +78,10 @@
     "automationName": "Flutter",
     "platformNames": [
       "iOS",
-      "Android"
+      "Android",
+      "Mac",
+      "Windows",
+      "Linux"
     ],
     "mainClass": "FlutterDriver",
     "doctor": {

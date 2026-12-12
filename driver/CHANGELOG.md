@@ -1,3 +1,62 @@
+## [4.5.1](https://github.com/appium/appium-flutter-driver/compare/v4.5.0...v4.5.1) (2026-12-12)
+
+### Bug Fixes
+
+* **android:** delete the session when the port forward cannot be removed ([#986](https://github.com/appium/appium-flutter-driver/issues/986)) ([60fdd04](https://github.com/appium/appium-flutter-driver/commit/60fdd0413ddee2cb11a8bbf4eda568be71835bd4))
+
+## [4.5.0](https://github.com/appium/appium-flutter-driver/compare/v4.4.0...v4.5.0) (2026-12-07)
+
+### Features
+
+* expand Flutter web commands in desktop Chrome and support Edge on Windows ([#975](https://github.com/appium/appium-flutter-driver/issues/975)) ([6de00e2](https://github.com/appium/appium-flutter-driver/commit/6de00e27d61aa9dfe8213bc862d2f61f3b8416ff)), closes [#976](https://github.com/appium/appium-flutter-driver/issues/976)
+
+## [4.4.0](https://github.com/appium/appium-flutter-driver/compare/v4.3.1...v4.4.0) (2026-12-07)
+
+### Features
+
+* support app-defined Flutter command extensions ([#981](https://github.com/appium/appium-flutter-driver/issues/981)) ([c691663](https://github.com/appium/appium-flutter-driver/commit/c69166320734379b6a860876f15a44d9881854f0))
+
+## [4.3.1](https://github.com/appium/appium-flutter-driver/compare/v4.3.0...v4.3.1) (2026-12-06)
+
+### Bug Fixes
+
+* enforce mobile scroll deadlines and validate clipboard operations ([#978](https://github.com/appium/appium-flutter-driver/issues/978)) ([0f503d6](https://github.com/appium/appium-flutter-driver/commit/0f503d6c02d05bb87de1f4b4e8e19f30e9902613))
+
+## [4.3.0](https://github.com/appium/appium-flutter-driver/compare/v4.2.2...v4.3.0) (2026-12-03)
+
+### Features
+
+* support Flutter widget commands in desktop Chrome ([#973](https://github.com/appium/appium-flutter-driver/issues/973)) ([275d232](https://github.com/appium/appium-flutter-driver/commit/275d232fe5b8ed5c2056ac0073344cbefdb6ddcb))
+
+## [4.2.2](https://github.com/appium/appium-flutter-driver/compare/v4.2.1...v4.2.2) (2026-12-03)
+
+### Bug Fixes
+
+* **android:** reconnect to a running Flutter VM without a new log line ([#970](https://github.com/appium/appium-flutter-driver/issues/970)) ([5b4a1ec](https://github.com/appium/appium-flutter-driver/commit/5b4a1ecde9978ccbf596bbfae64bbd371fcdcf18))
+
+## [4.2.1](https://github.com/appium/appium-flutter-driver/compare/v4.2.0...v4.2.1) (2026-12-02)
+
+### Bug Fixes
+
+* update native drivers to the latest Appium 3 releases ([#972](https://github.com/appium/appium-flutter-driver/issues/972)) ([4ca427c](https://github.com/appium/appium-flutter-driver/commit/4ca427c1c10ec3facf76d3293de14053aececc3f))
+
+## [4.2.0](https://github.com/appium/appium-flutter-driver/compare/v4.1.0...v4.2.0) (2026-11-30)
+
+### Features
+
+* **driver:** add flutter:sendTextInputAction command ([#964](https://github.com/appium/appium-flutter-driver/issues/964)) ([67f34a8](https://github.com/appium/appium-flutter-driver/commit/67f34a850268518030dda1a187c0298774ebc4d0))
+
+### Bug Fixes
+
+* **driver:** fail commands instead of hanging when the Dart VM connection closes ([#937](https://github.com/appium/appium-flutter-driver/issues/937)) ([1ecb45c](https://github.com/appium/appium-flutter-driver/commit/1ecb45ce03feab012b2acc084308c5ba572378d1)), closes [#733](https://github.com/appium/appium-flutter-driver/issues/733) [#948](https://github.com/appium/appium-flutter-driver/issues/948)
+* **driver:** preserve and reuse observatory URL across app activation and launch ([#945](https://github.com/appium/appium-flutter-driver/issues/945)) ([2fd76f2](https://github.com/appium/appium-flutter-driver/commit/2fd76f292fd370b0884598c920a6501f31d012a4))
+* **driver:** share launch and reconnect handling with flutter launchApp ([#947](https://github.com/appium/appium-flutter-driver/issues/947)) ([bec8be4](https://github.com/appium/appium-flutter-driver/commit/bec8be48658274fa8fc5d4f0870a31ffdaeb5eaf))
+* select Flutter isolate with driver extension ([#946](https://github.com/appium/appium-flutter-driver/issues/946)) ([0b73a0f](https://github.com/appium/appium-flutter-driver/commit/0b73a0f3dd354c1682045e8a9228f7af4ca44628))
+
+### Code Refactoring
+
+* isolatesocket and observatory ([#948](https://github.com/appium/appium-flutter-driver/issues/948)) ([136a65a](https://github.com/appium/appium-flutter-driver/commit/136a65ab59a8505ee8c3e1b1e23bdca693acd1f2))
+
 # Changelog
 
 ## 4.1.0
