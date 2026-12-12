@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
 import {afterEach, beforeEach, it} from 'node:test';
 
 import {Server} from 'rpc-websockets';
@@ -103,5 +104,25 @@ it('keeps the VM authentication path out of connection diagnostics', async () =>
     return true;
   });
   assert.ok(messages.some((message) => message.includes(endpoint.host)));
+  assert.ok(messages.every((message) => !message.includes('test-auth-marker')));
+});
+
+it('logs the handshake status and network error code without the VM authentication path', async () => {
+  const http = createServer((_req, res) => {
+    res.writeHead(403);
+    res.end();
+  });
+  await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+  const endpoint = `ws://127.0.0.1:${tcpPort(http)}/test-auth-marker=/ws`;
+  const messages: string[] = [];
+  const driver = {log: {...noopLog, error: (message: string) => messages.push(message)}};
+  try {
+    await assert.rejects(connectSocket.call(driver, endpoint, {}), /Cannot connect/);
+    assert.match(messages.join(' '), /Unexpected server response: 403/);
+  } finally {
+    await new Promise<void>((resolve) => http.close(() => resolve()));
+  }
+  await assert.rejects(connectSocket.call(driver, endpoint, {}), /Cannot connect/);
+  assert.match(messages.join(' '), /ECONNREFUSED/);
   assert.ok(messages.every((message) => !message.includes('test-auth-marker')));
 });

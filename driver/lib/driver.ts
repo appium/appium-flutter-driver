@@ -317,7 +317,10 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
         desktopUnsupportedCommands.has(cmd) ||
         (this.nativeDesktop && vmOnlyUnsupportedCommands.has(cmd))
       ) {
-        throw new errors.UnsupportedOperationError(`${cmd} requires a native device session`);
+        const mode = this.nativeDesktop ? 'VM-only native desktop' : 'desktop Chromium';
+        throw new errors.UnsupportedOperationError(
+          `${mobileMethod ? `mobile:${mobileMethod}` : cmd} is not supported in a ${mode} session`,
+        );
       }
       return super.executeCommand(cmd, ...args);
     }

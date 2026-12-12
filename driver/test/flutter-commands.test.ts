@@ -266,10 +266,10 @@ describe('Flutter commands', () => {
         assert.equal(driver.socket?.isolateId, 'isolates/2');
         assert.deepEqual(await driver.getContexts(), ['FLUTTER']);
         await assert.rejects(driver.setContext('NATIVE_APP'), errors.UnsupportedOperationError);
-        await assert.rejects(
-          driver.executeCommand('execute', 'mobile:   setClipboard', []),
-          errors.UnsupportedOperationError,
-        );
+        await assert.rejects(driver.executeCommand('execute', 'mobile:   setClipboard', []), {
+          constructor: errors.UnsupportedOperationError,
+          message: /mobile:setClipboard.*VM-only native desktop/,
+        });
         await assert.rejects(driver.execute('flutter:launchApp', []), errors.UnsupportedOperationError);
         const detach = t.mock.method(driver.socket!, 'dispose');
         await driver.deleteSession();
@@ -412,6 +412,21 @@ describe('Flutter commands', () => {
         );
       }
       assert.deepEqual(calls, []);
+    });
+
+    it(`${scrollUntil} gives the native desktop finder time to settle before dragging`, async () => {
+      const calls: string[] = [];
+      const driver = {
+        nativeDesktop: true,
+        executeElementCommand: async (cmd: string) => {
+          calls.push(cmd);
+          if (cmd === wait) {
+            await delay(10);
+          }
+        },
+      };
+      await execute.call(driver, `flutter:${scrollUntil}`, ['list', options]);
+      assert.deepEqual(calls, [wait, 'scrollIntoView']);
     });
 
     it(`${scrollUntil} skips a gesture longer than the remaining timeout`, async () => {

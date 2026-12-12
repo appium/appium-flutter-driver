@@ -140,7 +140,13 @@ class ConnectionAttempt {
     }
   }
 
-  private onError = () => this.fail(`Connection to ${this.host} failed`);
+  private onError = (event: {message?: string; error?: NodeJS.ErrnoException; code?: string}) => {
+    // Keep transport diagnostics without copying arbitrary URL paths into the server log.
+    const code = event.error?.code ?? event.code;
+    const status = /^Unexpected server response: \d{3}\b/.exec(event.message ?? '')?.[0];
+    const reason = status ?? (code && /^[A-Z][A-Z0-9_]+$/.test(code) ? code : undefined);
+    this.fail(`Connection to ${this.host} failed${reason ? `: ${reason}` : ''}`);
+  };
   private onTimeout = () => this.fail(`Connection to ${this.host} timed out`);
   private onOpen = async () => {
     try {

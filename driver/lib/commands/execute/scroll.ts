@@ -229,11 +229,24 @@ const scrollUntil =
     const finderTimeout = remainingMs();
     const target = wait(self, item, finderTimeout, finderTimeout);
     let pending = true;
-    const markSettled = () => {
+    const settlePause = new AbortController();
+    const finishWait = () => {
       pending = false;
+      settlePause.abort();
     };
-    void target.then(markSettled, markSettled);
+    void target.then(finishWait, finishWait);
     while (pending) {
+      if (self.nativeDesktop) {
+        // Flutter's frame-synchronized finder needs idle frames between drags, including before the first one.
+        await delay(Math.min(500, remainingMs() ?? 500), undefined, {signal: settlePause.signal}).catch((error) => {
+          if (error.name !== 'AbortError') {
+            throw error;
+          }
+        });
+        if (!pending) {
+          break;
+        }
+      }
       const ms = remainingMs();
       if (ms !== undefined && gesture.durationMilliseconds >= ms) {
         await waitForReply(target, ms);
