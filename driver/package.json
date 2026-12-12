@@ -48,7 +48,7 @@
     "appium-flutter-finder": "^0.3.0",
     "appium-ios-device": "^3.0.0",
     "appium-uiautomator2-driver": "^8.7.3",
-    "appium-xcuitest-driver": "^12.22.8",
+    "appium-xcuitest-driver": "^13.8.5",
     "asyncbox": "^6.0.1",
     "lodash": "^4.0.0",
     "portscanner": "^2.2.0",
