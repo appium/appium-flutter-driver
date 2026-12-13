@@ -27,13 +27,14 @@ const moduleCheckIntervalMs = 500;
 async function selectFlutterDriverIsolate(
   this: FlutterDriver,
   socket: IsolateSocket,
-  isolateId?: string | number,
+  configuredIsolateId?: string | number,
   preferredIsolateId?: string | number,
 ): Promise<void> {
-  if (isolateId && !preferredIsolateId) {
-    const id = normalizeIsolateId(isolateId);
+  // On the first attach an explicitly configured isolate is required. Reconnect may discover a replacement.
+  if (configuredIsolateId && !preferredIsolateId) {
+    const id = normalizeIsolateId(configuredIsolateId);
     if (!(await socket.hasFlutterDriverExtension(id))) {
-      throw new Error(`"ext.flutter.driver" is not found in the given isolate ${isolateId}`);
+      throw new Error(`"ext.flutter.driver" is not found in the given isolate ${configuredIsolateId}`);
     }
     socket.isolateId = id;
     return;
@@ -44,7 +45,8 @@ async function selectFlutterDriverIsolate(
     throw new Error(`Cannot get Dart VM isolate info`);
   }
   if (preferredIsolateId) {
-    const preferred = vm.isolates.find(({id}) => normalizeIsolateId(id) === normalizeIsolateId(preferredIsolateId));
+    const preferredId = normalizeIsolateId(preferredIsolateId);
+    const preferred = vm.isolates.find(({id}) => normalizeIsolateId(id) === preferredId);
     if (preferred && (await socket.hasFlutterDriverExtension(preferred.id))) {
       socket.isolateId = preferred.id;
       return;

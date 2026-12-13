@@ -6,26 +6,38 @@ import {test} from 'node:test';
 import {byText, byType, byValueKey} from 'appium-flutter-finder';
 import {remote} from 'webdriverio';
 
-// flutter run --machine emits the authenticated WebSocket URL for this instance.
+function serviceUrlFromMachineLog(log: string) {
+  for (const line of log.split(/\r?\n/)) {
+    if (!line.startsWith('[') || !line.endsWith(']')) continue;
+    const events = JSON.parse(line);
+    const url = events.find(event => event.event === 'app.debugPort')?.params.wsUri;
+    if (url) return url;
+    if (events.some(event => event.event === 'app.stop')) {
+      throw new Error('Flutter stopped before publishing the VM Service URL. See flutter-errors.log.');
+    }
+  }
+}
+
+async function checkFlutterExitFile(path: string) {
+  let exitCode: string;
+  try {
+    exitCode = await readFile(path, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return;
+    throw error;
+  }
+  throw new Error(`flutter run exited (${exitCode.trim()}). See flutter-errors.log.`);
+}
+
 async function findServiceUrl() {
   if (process.env.FLUTTER_VM_SERVICE_WS_URI) return process.env.FLUTTER_VM_SERVICE_WS_URI;
   const deadline = Date.now() + 10 * 60 * 1000;
   do {
     const log = await readFile(process.env.FLUTTER_MACHINE_LOG, 'utf8');
-    for (const line of log.split(/\r?\n/)) {
-      if (!line.startsWith('[') || !line.endsWith(']')) continue;
-      const events = JSON.parse(line);
-      const url = events.find(event => event.event === 'app.debugPort')?.params.wsUri;
-      if (url) return url;
-      if (events.some(event => event.event === 'app.stop')) {
-        throw new Error('Flutter stopped before publishing the VM Service URL. See flutter-errors.log.');
-      }
-    }
+    const url = serviceUrlFromMachineLog(log);
+    if (url) return url;
     if (process.env.FLUTTER_EXIT_FILE) {
-      const exitCode = await readFile(process.env.FLUTTER_EXIT_FILE, 'utf8').catch(error => {
-        if (error.code !== 'ENOENT') throw error;
-      });
-      if (exitCode !== undefined) throw new Error(`flutter run exited (${exitCode.trim()}). See flutter-errors.log.`);
+      await checkFlutterExitFile(process.env.FLUTTER_EXIT_FILE);
     }
     await delay(250);
   } while (Date.now() < deadline);
@@ -49,12 +61,11 @@ test('attaches to the desktop counter and reconnects to the same app', async (t)
       'wdio:enforceWebDriverClassic': true,
     },
   });
-  const counter = byValueKey('count');
+  const count = byValueKey('count');
   const driver = await attach();
   let beforeDetach;
   try {
     const button = byValueKey('increment');
-    const count = byValueKey('count');
     await driver.execute('flutter:waitFor', button, 30000);
     await t.test('finder waits, assertions, and element gestures', async () => {
       assert.equal(await driver.getElementText(count), '0');
@@ -175,13 +186,13 @@ test('attaches to the desktop counter and reconnects to the same app', async (t)
       assert.equal(drag.response.success, true);
     });
 
-    beforeDetach = await driver.getElementText(counter);
+    beforeDetach = await driver.getElementText(count);
   } finally {
     await driver.deleteSession();
   }
   const second = await attach();
   try {
-    assert.equal(await second.getElementText(counter), beforeDetach);
+    assert.equal(await second.getElementText(count), beforeDetach);
   } finally {
     await second.deleteSession();
   }
