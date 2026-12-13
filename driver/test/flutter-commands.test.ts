@@ -985,7 +985,7 @@ describe('Flutter commands', () => {
       }
     });
 
-    it('boolean visibility commands return true on success and false on TimeoutError or FlutterCommandError', async () => {
+    it('boolean visibility commands return true on success and false on TimeoutError', async () => {
       const {driver, calls} = recordElementCommands({});
       const flutterDriver = driver as unknown as FlutterDriver;
 
@@ -1004,34 +1004,33 @@ describe('Flutter commands', () => {
         ],
       );
 
+      const failingDriver = {
+        executeElementCommand: async () => {
+          throw new errors.TimeoutError('Timeout while executing waitFor: timed out');
+        },
+      } as unknown as FlutterDriver;
+      assert.equal(await isVisible(failingDriver, {key: 'btn'}, 1000), false);
+      assert.equal(await isNotVisible(failingDriver, {key: 'btn'}, 1000), false);
+      assert.equal(await isAbsent(failingDriver, {key: 'btn'}, 1000), false);
+      assert.equal(await isTappable(failingDriver, {key: 'btn'}, 1000), false);
+    });
+
+    it('boolean visibility commands rethrow non-timeout failures such as FlutterCommandError and socket errors', async () => {
       for (const err of [
-        new errors.TimeoutError('Timeout while executing waitFor: timed out'),
-        new FlutterCommandError('waitFor', {isError: true, response: 'not found'}),
+        new FlutterCommandError('waitFor', {isError: true, response: 'Uncaught extension error'}),
+        new Error('Dart VM socket closed'),
       ]) {
-        const failingDriver = {
+        const brokenDriver = {
           executeElementCommand: async () => {
             throw err;
           },
         } as unknown as FlutterDriver;
-        assert.equal(await isVisible(failingDriver, {key: 'btn'}, 1000), false);
-        assert.equal(await isNotVisible(failingDriver, {key: 'btn'}, 1000), false);
-        assert.equal(await isAbsent(failingDriver, {key: 'btn'}, 1000), false);
-        assert.equal(await isTappable(failingDriver, {key: 'btn'}, 1000), false);
+
+        await assert.rejects(isVisible(brokenDriver, {key: 'btn'}, 1000), err);
+        await assert.rejects(isNotVisible(brokenDriver, {key: 'btn'}, 1000), err);
+        await assert.rejects(isAbsent(brokenDriver, {key: 'btn'}, 1000), err);
+        await assert.rejects(isTappable(brokenDriver, {key: 'btn'}, 1000), err);
       }
-    });
-
-    it('boolean visibility commands rethrow non-command failures such as socket errors', async () => {
-      const socketErr = new Error('Dart VM socket closed');
-      const brokenDriver = {
-        executeElementCommand: async () => {
-          throw socketErr;
-        },
-      } as unknown as FlutterDriver;
-
-      await assert.rejects(isVisible(brokenDriver, {key: 'btn'}, 1000), socketErr);
-      await assert.rejects(isNotVisible(brokenDriver, {key: 'btn'}, 1000), socketErr);
-      await assert.rejects(isAbsent(brokenDriver, {key: 'btn'}, 1000), socketErr);
-      await assert.rejects(isTappable(brokenDriver, {key: 'btn'}, 1000), socketErr);
     });
 
     it('boolean visibility commands accept W3C, legacy ELEMENT, and getRawFinder inputs and dispatch via execute', async () => {
@@ -1056,7 +1055,7 @@ describe('Flutter commands', () => {
 
       const timeoutDriver = {
         executeElementCommand: async () => {
-          throw new FlutterCommandError('waitFor', {isError: true});
+          throw new errors.TimeoutError('Timeout while executing waitFor: timed out');
         },
       };
       for (const cmd of ['isVisible', 'isNotVisible', 'isAbsent', 'isTappable']) {

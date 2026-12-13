@@ -392,7 +392,7 @@ This module extends the `appium-flutter-driver` with custom visibility-related c
   </tbody>
 </table>
 
-The `is*` commands return `true` when the condition is met and `false` on timeout or when the widget is not found, instead of throwing. `isAbsent` is an alias for `isNotVisible`. All assertion and `is*` commands accept an optional `timeout` in milliseconds (defaulting to `5000` ms).
+The `is*` commands return `true` when the condition is met and `false` on timeout instead of throwing. `isAbsent` is an alias for `isNotVisible`. All assertion and `is*` commands accept an optional `timeout` in milliseconds (defaulting to `5000` ms).
 
 ## 🔍 Input Formats
 

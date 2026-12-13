@@ -203,6 +203,10 @@ export function sendFlutterCommand(
     : driver.socket!.executeSocketCommand(args, replyTimeout ?? undefined);
 }
 
+/**
+ * Error thrown for non-timeout `isError` replies from the Flutter driver extension,
+ * carrying the executed `command` name and raw server `response`.
+ */
 export class FlutterCommandError extends Error {
   public readonly command: string;
   public readonly response: unknown;

@@ -4,7 +4,6 @@ import {errors} from 'appium/driver.js';
 
 import type {FlutterDriver} from '../driver.js';
 import {extractElementId} from '../sessions/base64url.js';
-import {FlutterCommandError} from '../sessions/observatory.js';
 
 export type FinderInput =
   | {key: string}
@@ -85,7 +84,7 @@ async function executeAssertion(
   }
 }
 
-// Generic helper to check element state and return boolean without throwing on timeout/not-found
+// Generic helper to check element state and return boolean without throwing on timeout
 async function checkCondition(
   driver: FlutterDriver,
   command: string,
@@ -101,7 +100,7 @@ async function checkCondition(
     });
     return true;
   } catch (err) {
-    if (err instanceof errors.TimeoutError || err instanceof FlutterCommandError) {
+    if (err instanceof errors.TimeoutError) {
       return false;
     }
     throw err;
@@ -120,28 +119,28 @@ export const assertTappable = async (driver: FlutterDriver, input: FinderInput, 
 
 /**
  * Checks whether the target widget becomes visible within `timeout` ms.
- * Returns `false` on timeout or Flutter command error instead of throwing.
+ * Returns `false` on timeout instead of throwing.
  */
 export const isVisible = async (driver: FlutterDriver, input: FinderInput, timeout = 5000): Promise<boolean> =>
   await checkCondition(driver, 'waitFor', input, timeout, {visible: true});
 
 /**
  * Checks whether the target widget becomes absent within `timeout` ms.
- * Returns `false` on timeout or Flutter command error instead of throwing.
+ * Returns `false` on timeout instead of throwing.
  */
 export const isNotVisible = async (driver: FlutterDriver, input: FinderInput, timeout = 5000): Promise<boolean> =>
   await checkCondition(driver, 'waitForAbsent', input, timeout);
 
 /**
  * Alias for {@link isNotVisible}. Checks whether the target widget becomes absent within `timeout` ms,
- * returning `false` on timeout or Flutter command error instead of throwing.
+ * returning `false` on timeout instead of throwing.
  */
 export const isAbsent = async (driver: FlutterDriver, input: FinderInput, timeout = 5000): Promise<boolean> =>
   await isNotVisible(driver, input, timeout);
 
 /**
  * Checks whether the target widget becomes tappable within `timeout` ms.
- * Returns `false` on timeout or Flutter command error instead of throwing.
+ * Returns `false` on timeout instead of throwing.
  */
 export const isTappable = async (driver: FlutterDriver, input: FinderInput, timeout = 5000): Promise<boolean> =>
   await checkCondition(driver, 'waitForTappable', input, timeout);

@@ -1,6 +1,10 @@
 import {util} from '@appium/support';
 import {errors} from 'appium/driver.js';
 
+/**
+ * Extracts the element id from a W3C or legacy JSONWP element object.
+ * Prefers the W3C identifier over `ELEMENT`, and ignores non-string ids.
+ */
 export const extractElementId = (input: unknown): string | undefined => {
   if (!input || typeof input !== 'object') {
     return undefined;
