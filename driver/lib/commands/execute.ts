@@ -3,6 +3,7 @@ import {errors} from 'appium/driver.js';
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
 import type {FlutterDriver} from '../driver.js';
 import {reconnectAfterAppLaunch} from '../sessions/app-launch.js';
+import {normalizeIsolateId} from '../sessions/isolate_socket.js';
 import {sendFlutterCommand} from '../sessions/observatory.js';
 import {reConnectFlutterDriver} from '../sessions/session.js';
 import {launchApp} from './../ios/app.js';
@@ -61,7 +62,7 @@ interface OffsetOptions {
 }
 
 // Extract command handlers into a separate object for better organization
-const mobileCommandHandlers: CommandMap = {
+const vmCommandHandlers: CommandMap = {
   launchApp: async (driver, appId: string, opts = {}) => {
     const {arguments: args = [], environment: env = {}} = opts;
     await reconnectAfterAppLaunch.bind(driver)(async () => {
@@ -73,12 +74,21 @@ const mobileCommandHandlers: CommandMap = {
   },
   getVMInfo: async (driver) => await driver.executeGetVMCommand(),
   setIsolateId: async (driver, isolateId: string) => {
-    driver.socket!.isolateId = isolateId;
-    return await driver.socket!.getIsolate(isolateId);
+    const id = normalizeIsolateId(isolateId);
+    const isolate = await driver.socket!.getIsolate(id);
+    driver.socket!.isolateId = id;
+    return isolate;
   },
   getIsolate: async (driver, isolateId?: string) =>
     await driver.executeGetIsolateCommand(isolateId || driver.socket!.isolateId!),
   clearTimeline: async (driver) => {
+    if (driver.nativeDesktop) {
+      const result = await driver.socket!.call('clearVMTimeline');
+      if (result?.type !== 'Success') {
+        throw new Error('The Dart VM did not clear the timeline');
+      }
+      return;
+    }
     const call1 = driver.socket!.call('_clearVMTimeline');
     const call2 = driver.socket!.call('clearVMTimeline');
     const response = await Promise.any([call1, call2]);
@@ -92,6 +102,13 @@ const commandHandlers: CommandMap = {
   forceGC: async (driver) => {
     if (driver.desktopChromium) {
       await driver.desktopChromium.collectGarbage();
+      return;
+    }
+    if (driver.nativeDesktop) {
+      const result = await driver.socket!.call('getAllocationProfile', {isolateId: driver.socket!.isolateId, gc: true});
+      if (result?.type !== 'AllocationProfile') {
+        throw new Error('The Dart VM did not return an allocation profile after garbage collection');
+      }
       return;
     }
     const response = (await driver.socket!.call('_collectAllGarbage', {
@@ -231,6 +248,9 @@ export const execute = async function (this: FlutterDriver, rawCommand: string, 
   }
 
   const command = matching[1].trim();
+  if (this.nativeDesktop && command === 'launchApp') {
+    throw new errors.UnsupportedOperationError('flutter:launchApp requires an iOS device session');
+  }
   if (this.desktopChromium && command === 'getClipboard') {
     return this.desktopChromium.clipboard(args[0]);
   }
@@ -241,10 +261,10 @@ export const execute = async function (this: FlutterDriver, rawCommand: string, 
     }
     return this.desktopChromium.clipboard(contentType, content);
   }
-  if (Object.hasOwn(mobileCommandHandlers, command) && this.desktopChromium) {
+  if (Object.hasOwn(vmCommandHandlers, command) && this.desktopChromium) {
     throw new errors.UnsupportedOperationError(`${rawCommand} requires a mobile app or a Dart VM Service connection`);
   }
-  const handlers = Object.hasOwn(mobileCommandHandlers, command) ? mobileCommandHandlers : commandHandlers;
+  const handlers = Object.hasOwn(vmCommandHandlers, command) ? vmCommandHandlers : commandHandlers;
   if (!Object.hasOwn(handlers, command)) {
     throw new errors.UnsupportedOperationError(`Command not supported: "${rawCommand}"`);
   }

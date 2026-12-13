@@ -7,6 +7,11 @@ interface IsolateRef {
   isolateGroupId?: string;
 }
 
+/** Dart VM Service object IDs include the isolates/ prefix. */
+export function normalizeIsolateId(id: string | number): string {
+  return /^\d+$/.test(String(id)) ? `isolates/${id}` : String(id);
+}
+
 export interface VMInfo {
   isolates?: IsolateRef[];
 }
@@ -34,6 +39,8 @@ interface ExecuteArgs {
 export class IsolateSocket extends Client {
   // ensure the instance has the expected runtime members
   public isolateId: number | string = 0;
+  private transportErrorCode?: string;
+  private closeCode?: number;
 
   // declare members that come from the base `Client`/`CommonClient` so
   // TypeScript recognizes their presence when using `IsolateSocket`.
@@ -49,8 +56,34 @@ export class IsolateSocket extends Client {
 
     // @ts-ignore - runtime call is valid; types are provided by the package
     super(address as any);
-    // Reject pending calls immediately if the VM connection closes.
-    this.on(`close`, () => this.rejectPendingCalls());
+    this.on('open', () => {
+      this.transportErrorCode = undefined;
+      this.closeCode = undefined;
+    });
+    this.on('error', this.recordTransportError);
+    this.on('close', (code: number) => {
+      this.closeCode = code;
+      this.rejectPendingCalls();
+    });
+  }
+
+  private recordTransportError = (event: {error?: NodeJS.ErrnoException; code?: string}) => {
+    const code = event.error?.code ?? event.code;
+    // A failed reconnect must not overwrite the cause of the original disconnect.
+    if (this.isConnected && typeof code === 'string' && /^[A-Z][A-Z0-9_]+$/.test(code)) {
+      this.transportErrorCode = code;
+    }
+  };
+
+  get disconnectDetails(): string {
+    const details: string[] = [];
+    if (this.transportErrorCode) {
+      details.push(this.transportErrorCode);
+    }
+    if (Number.isInteger(this.closeCode)) {
+      details.push(`WebSocket close ${this.closeCode}`);
+    }
+    return details.length ? ` (${details.join(', ')})` : '';
   }
 
   public async getVM(): Promise<VMInfo | null> {
@@ -95,6 +128,7 @@ export class IsolateSocket extends Client {
    * callback calls `_connect()` anyway. Clear the scheduled reconnect too.
    */
   public dispose(): void {
+    this.removeListener('error', this.recordTransportError);
     const client = this as any;
     client.reconnect = false;
     clearTimeout(client.reconnect_timer_id);
@@ -108,7 +142,9 @@ export class IsolateSocket extends Client {
     for (const [id, {promise, timeout}] of Object.entries(queue)) {
       clearTimeout(timeout);
       delete queue[id];
-      promise[1](new DartVmConnectionClosedError());
+      promise[1](
+        new DartVmConnectionClosedError(`The Dart VM connection was closed before it replied${this.disconnectDetails}`),
+      );
     }
   }
 }

@@ -11,8 +11,8 @@ export const getCurrentContext = async function (this: FlutterDriver): Promise<s
 };
 
 export const setContext = async function (this: FlutterDriver, context: string) {
-  if (this.desktopChromium && context !== FLUTTER_CONTEXT_NAME) {
-    throw new errors.UnsupportedOperationError('Desktop browser sessions only support the FLUTTER context');
+  if ((this.desktopChromium || this.nativeDesktop) && context !== FLUTTER_CONTEXT_NAME) {
+    throw new errors.UnsupportedOperationError('Desktop sessions only support the FLUTTER context');
   }
   if ([FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME].includes(context)) {
     this.proxyWebViewActive = false;
