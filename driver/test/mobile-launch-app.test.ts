@@ -4,27 +4,42 @@ import net from 'node:net';
 import {it, mock} from 'node:test';
 
 import {utilities} from 'appium-ios-device';
+import {errors} from 'appium/driver.js';
 import {Server} from 'rpc-websockets';
 
 import {FlutterDriver} from '../build/lib/driver.js';
 import {LogMonitor} from '../build/lib/sessions/log-monitor.js';
 import {extractObservatoryUrl} from '../build/lib/sessions/observatory.js';
+import {tcpPort} from './server.js';
 
 // Records the order of proxy calls and newCommandTimeout changes.
 function fakeDriver() {
-  const events = [];
-  return Object.assign(new FlutterDriver({}), {
+  const events: string[] = [];
+  const internalCaps: Partial<FlutterDriver['internalCaps']> = {platformName: 'iOS'};
+  const state = {
     events,
     sessionId: 'test-session',
-    internalCaps: {platformName: 'iOS'},
+    currentContext: 'FLUTTER',
+    internalCaps,
+    _logmon: null as LogMonitor | null,
+    socket: null as FlutterDriver['socket'],
+    localServer: null as FlutterDriver['localServer'],
+    connectedVmServiceUrl: null as string | null,
     proxydriver: {
-      executeCommand: mock.fn(async () => events.push('proxy')),
+      opts: {} as {udid?: string},
+      executeCommand: mock.fn(async () => {
+        events.push('proxy');
+      }),
       activateApp: mock.fn(async () => events.push('activateApp')),
       isRealDevice: () => false,
     },
     clearNewCommandTimeout: async () => events.push('clearTimeout'),
     startNewCommandTimeout: async () => events.push('startTimeout'),
-  });
+  };
+  // BaseDriver.executeCommand relies on the state its constructor sets up (commands queue,
+  // event emitter, pending command controllers), so the fake is a real driver with the
+  // session state, the native driver and the newCommandTimeout hooks replaced.
+  return Object.assign(new FlutterDriver({}, false) as unknown as typeof state, state);
 }
 
 function createLogMonitor(emitter = new EventEmitter()) {
@@ -78,8 +93,8 @@ it('pauses newCommandTimeout while launching and reconnecting', async () => {
 
 it('pauses newCommandTimeout during activateApp and reuses the active observatory URL when resuming from background', async () => {
   const server = new Server({host: '127.0.0.1', port: 0});
-  await new Promise((resolve) => server.on('listening', resolve));
-  const {port} = server.wss.address();
+  await new Promise<void>((resolve) => server.on('listening', resolve));
+  const port = tcpPort(server.wss);
   server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}), '/ws');
   server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
 
@@ -96,7 +111,7 @@ it('pauses newCommandTimeout during activateApp and reuses the active observator
   try {
     await FlutterDriver.prototype.executeCommand.call(driver, 'activateApp', 'com.example.app');
     assert.equal(driver.connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
-    assert.equal(driver.socket.isolateId, 'isolates/1');
+    assert.equal(driver.socket?.isolateId, 'isolates/1');
     assert.equal(driver.events[0], 'clearTimeout');
     assert.deepEqual(driver.events.slice(driver.events.indexOf('activateApp')), ['activateApp', 'startTimeout']);
   } finally {
@@ -127,7 +142,7 @@ it('falls back to waiting for a new observatory log when the previous URL is dea
 
   await assert.rejects(
     FlutterDriver.prototype.activateApp.call(driver, 'com.example.app'),
-    /Cannot connect to the Dart Observatory URL ws:\/\/127\.0\.0\.1:2\/fresh=\/ws/,
+    /Cannot connect to the Dart Observatory URL at 127\.0\.0\.1:2\./,
   );
 
   assert.equal(driver.connectedVmServiceUrl, 'ws://127.0.0.1:2/fresh=/ws');
@@ -158,7 +173,7 @@ it('captures a new observatory URL emitted while mobile: launchApp is executing'
     FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: launchApp', [
       {bundleId: 'com.example.app'},
     ]),
-    /Cannot connect to the Dart Observatory URL ws:\/\/127\.0\.0\.1:2\/new=\/ws/,
+    /Cannot connect to the Dart Observatory URL at 127\.0\.0\.1:2\./,
   );
 
   assert.equal(driver.connectedVmServiceUrl, 'ws://127.0.0.1:2/new=/ws');
@@ -166,19 +181,19 @@ it('captures a new observatory URL emitted while mobile: launchApp is executing'
 
 it('closes existing socket and forwarding connections before restarting localServer on real iOS device activateApp', async () => {
   const server = new Server({host: '127.0.0.1', port: 0});
-  await new Promise((resolve) => server.on('listening', resolve));
-  const {port: remotePort} = server.wss.address();
+  await new Promise<void>((resolve) => server.on('listening', resolve));
+  const remotePort = tcpPort(server.wss);
   server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}), '/ws');
   server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
 
   const probe = net.createServer();
-  await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
-  const forwardingPort = probe.address().port;
+  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const forwardingPort = tcpPort(probe);
   await new Promise((resolve) => probe.close(resolve));
 
-  const connectPortMock = mock.method(utilities, 'connectPort', async (_udid, targetPort) => {
+  const connectPortMock = mock.method(utilities, 'connectPort', async (_udid: string, targetPort: number) => {
     const sock = net.connect(Number(targetPort), '127.0.0.1');
-    await new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       sock.once('connect', resolve);
       sock.once('error', reject);
     });
@@ -222,4 +237,114 @@ it('closes existing socket and forwarding connections before restarting localSer
     driver.localServer?.close();
     await server.close();
   }
+});
+
+it('normalizes mobile extension names for lifecycle and other native commands', async () => {
+  const driver = fakeDriver();
+  driver.currentContext = 'NATIVE_APP';
+  for (const method of ['activateApp', 'launchApp', 'terminateApp', 'deviceInfo']) {
+    const params = [{skipAttachObservatoryUrl: true}];
+    for (const space of ['', ' ', '   ']) {
+      await FlutterDriver.prototype.executeCommand.call(driver, 'execute', `mobile:${space}${method}`, params);
+      assert.deepEqual(driver.proxydriver.executeCommand.mock.calls.at(-1)?.arguments, [
+        'execute',
+        `mobile: ${method}`,
+        params,
+      ]);
+    }
+  }
+});
+
+it('leaves mobile-prefixed text in regular command arguments untouched', async () => {
+  const driver = fakeDriver();
+  driver.currentContext = 'NATIVE_APP';
+  await FlutterDriver.prototype.executeCommand.call(driver, 'setValue', 'mobile:terminateApp', 'element');
+  assert.deepEqual(driver.proxydriver.executeCommand.mock.calls[0].arguments, [
+    'setValue',
+    'mobile:terminateApp',
+    'element',
+  ]);
+  assert.deepEqual(driver.events, ['clearTimeout', 'proxy', 'startTimeout']);
+});
+
+for (const context of ['FLUTTER', 'NATIVE_APP']) {
+  it(`normalizes clipboard execute names before forwarding in ${context}`, async () => {
+    const driver = fakeDriver();
+    driver.currentContext = context;
+    for (const space of ['', ' ', '   ']) {
+      for (const method of ['setClipboard', 'getClipboard']) {
+        const params = method === 'setClipboard' ? [{content: 'YQ=='}] : [];
+        await FlutterDriver.prototype.executeCommand.call(driver, 'execute', `mobile:${space}${method}`, params);
+        assert.deepEqual(driver.proxydriver.executeCommand.mock.calls.at(-1)?.arguments, [
+          'execute',
+          `mobile: ${method}`,
+          params,
+        ]);
+      }
+    }
+  });
+
+  it(`validates mobile clipboard writes and forwards native options in ${context}`, async () => {
+    const driver = fakeDriver();
+    driver.currentContext = context;
+    await assert.rejects(
+      FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile:   setClipboard', [
+        {content: '/w==', contentType: 'plaintext'},
+      ]),
+      errors.InvalidArgumentError,
+    );
+    assert.equal(driver.proxydriver.executeCommand.mock.callCount(), 0);
+    for (const params of [
+      {content: 'YQ', label: 'Android'},
+      {content: '/w==', contentType: 'image', mode: 'xpc'},
+    ]) {
+      await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: setClipboard', [params]);
+    }
+    assert.deepEqual(
+      driver.proxydriver.executeCommand.mock.calls.map((call) => (call.arguments as unknown[])[2]),
+      [[{content: 'YQ==', label: 'Android'}], [{content: '/w==', contentType: 'image', mode: 'xpc'}]],
+    );
+    const reader = {...driver, proxydriver: {executeCommand: async () => 'YQ=='}};
+    assert.equal(
+      await FlutterDriver.prototype.executeCommand.call(reader, 'execute', 'mobile: getClipboard', []),
+      'YQ==',
+    );
+  });
+}
+
+it('converts iOS XPC text and URLs at the native clipboard boundary', async () => {
+  for (const [contentType, text] of [
+    [undefined, '日本語'],
+    ['plaintext', ''],
+    ['url', 'https://example.com/'],
+  ] as const) {
+    const driver = fakeDriver();
+    const options = {mode: 'xpc', contentType};
+    const content = Buffer.from(text).toString('base64');
+    await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: setClipboard', [
+      {...options, content},
+    ]);
+    assert.deepEqual(driver.proxydriver.executeCommand.mock.calls[0].arguments, [
+      'execute',
+      'mobile: setClipboard',
+      [{...options, content: text}],
+    ]);
+    const reader = {...driver, proxydriver: {executeCommand: async () => text}};
+    assert.equal(
+      await FlutterDriver.prototype.executeCommand.call(reader, 'execute', 'mobile: getClipboard', [options]),
+      content,
+    );
+  }
+});
+
+it('normalizes base64 for the proxied native clipboard endpoint', async () => {
+  const driver = fakeDriver();
+  driver.currentContext = 'NATIVE_APP';
+  await FlutterDriver.prototype.executeCommand.call(driver, 'setClipboard', 'Y Q', 'plaintext', 'label');
+  assert.deepEqual(driver.proxydriver.executeCommand.mock.calls[0].arguments, [
+    'setClipboard',
+    'YQ==',
+    'plaintext',
+    'label',
+  ]);
 });

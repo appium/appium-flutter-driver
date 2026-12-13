@@ -9,10 +9,13 @@ export const desiredCapConstraints = {
     isNumber: true,
   },
   platformName: {
-    inclusionCaseInsensitive: ['iOS', 'Android'],
+    inclusionCaseInsensitive: ['iOS', 'Android', 'Mac', 'Windows', 'Linux'],
     isString: true,
     presence: true,
   },
+  chromedriverPort: {isNumber: true},
+  clipboardOrigin: {isString: true},
+  headless: {isBoolean: true},
   retryBackoffTime: {
     isNumber: true,
   },

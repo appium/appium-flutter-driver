@@ -1,8 +1,15 @@
+import {errors} from 'appium/driver.js';
+
 import type {FlutterDriver} from '../../driver.js';
 
 const waitForConstructor =
   (command: `waitForAbsent` | `waitFor` | `waitForTappable`) =>
-  async (self: FlutterDriver, elementBase64: string, durationMilliseconds?: number): Promise<string> => {
+  async (
+    self: FlutterDriver,
+    elementBase64: string,
+    durationMilliseconds?: number,
+    replyTimeout?: number,
+  ): Promise<string> => {
     let args = {};
 
     if (typeof durationMilliseconds === `number`) {
@@ -10,11 +17,10 @@ const waitForConstructor =
         timeout: durationMilliseconds,
       };
     } else if (typeof durationMilliseconds !== `undefined`) {
-      // @todo BaseDriver's errors.InvalidArgumentError();
-      throw new Error(`durationMilliseconds is not a valid options`);
+      throw new errors.InvalidArgumentError('durationMilliseconds must be a number');
     }
 
-    await self.executeElementCommand(command, elementBase64, args);
+    await self.executeElementCommand(command, elementBase64, args, replyTimeout);
     return elementBase64;
   };
 

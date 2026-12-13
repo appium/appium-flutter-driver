@@ -1,9 +1,10 @@
+import {once} from 'node:events';
 import net from 'node:net';
+import {setTimeout as delay} from 'node:timers/promises';
 
 import type {W3CDriverCaps} from '@appium/types';
 import {utilities} from 'appium-ios-device';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
-import B from 'bluebird';
 import {checkPortStatus} from 'portscanner';
 
 import type {FlutterDriver} from '../driver.js';
@@ -61,10 +62,12 @@ export async function connectIOSSession(
   iosdriver: XCUITestDriver,
   caps: Record<string, any>,
   clearLog: boolean = false,
+  previousIsolateId?: string | number,
 ): Promise<IsolateSocket> {
+  const preferredIsolateId = previousIsolateId ?? (this.connectedVmServiceUrl ? caps.isolateId : undefined);
   const observatoryWsUri = await getObservatoryWsUri.bind(this)(iosdriver, caps, clearLog);
   this.connectedVmServiceUrl = observatoryWsUri;
-  return await connectSocket.bind(this)(observatoryWsUri, iosdriver, caps);
+  return await connectSocket.bind(this)(observatoryWsUri, caps, {preferredIsolateId});
 }
 
 /**
@@ -170,14 +173,9 @@ export async function getObservatoryWsUri(
     localSocket.pipe(remoteSocket);
     remoteSocket.pipe(localSocket);
   });
-  const listeningPromise = new B((resolve, reject) => {
-    this.localServer?.once(`listening`, resolve);
-    this.localServer?.once(`error`, reject);
-  });
-  if (this.localServer) {
-    activeForwardingSockets.set(this.localServer, openSockets);
-  }
-  this.localServer?.listen(localPort);
+  const listeningPromise = once(this.localServer, 'listening');
+  activeForwardingSockets.set(this.localServer, openSockets);
+  this.localServer.listen(localPort);
   try {
     await listeningPromise;
   } catch (e) {
@@ -218,7 +216,7 @@ async function ensureDeviceLogCaptureStarted(
     this.log.warn(
       `Device-log capture did not start during session create; retrying (attempt ${attempt}/${maxAttempts})`,
     );
-    await B.delay(2000);
+    await delay(2000);
     try {
       await iosdriver.startLogCapture();
     } catch (e) {
@@ -259,7 +257,7 @@ async function ensureDeviceLogCaptureStarted(
  * avoid a duplicate-key validation error). Otherwise the flags never reach the
  * app under test.
  *
- * If `dartVmServicePort` is not set, the caps are left untouched.
+ * If `dartVmServicePort` is not set, both `caps` and `w3cCaps` are left untouched.
  * @param caps The processed capabilities of the driver session.
  * @param w3cCaps The raw W3C capabilities forwarded to XCUITest.
  */

@@ -8,10 +8,12 @@ on:
   push:
     paths:
       - 'driver/**'
+      - '.github/workflows/nodejs.yml'
     branches: [ main ]
   pull_request:
     paths:
       - 'driver/**'
+      - '.github/workflows/nodejs.yml'
     branches: [ main ]
 
 permissions:
@@ -41,7 +43,22 @@ jobs:
         node-version: ${{ matrix.node-version }}
     - run: |
         npm install
-        npm test
         npm run lint
         npm run format:check
       working-directory: driver
+    - name: Run unit tests
+      if: strategy.job-index != 0
+      run: npm test
+      working-directory: driver
+    - name: Run unit tests with coverage
+      if: strategy.job-index == 0
+      run: npm run test:coverage
+      working-directory: driver
+    - uses: actions/upload-artifact@v7
+      if: strategy.job-index == 0
+      with:
+        name: driver-coverage
+        path: |
+          driver/coverage/lcov.info
+          driver/coverage/lcov-report/
+        if-no-files-found: error

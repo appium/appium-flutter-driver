@@ -58,9 +58,52 @@ export async function connectAndroidSession(
   caps: Record<string, any>,
   clearLog: boolean = false,
 ): Promise<IsolateSocket> {
-  const observatoryWsUri = await getObservatoryWsUri.bind(this)(androiddriver, caps, clearLog);
-  this.connectedVmServiceUrl = observatoryWsUri;
-  return await connectSocket.bind(this)(observatoryWsUri, caps);
+  const connect = async () => {
+    const url = await getObservatoryWsUri.call(this, androiddriver, caps);
+    this.connectedVmServiceUrl = url;
+    return await connectSocket.call(this, url, caps);
+  };
+
+  if (clearLog && this._logmon) {
+    const socket = await tryPreviousVmAnnouncement.call(this, androiddriver, caps, this._logmon, connect);
+    if (socket) {
+      return socket;
+    }
+  }
+  return await connect();
+}
+
+async function tryPreviousVmAnnouncement(
+  this: FlutterDriver,
+  androiddriver: AndroidUiautomator2Driver,
+  caps: Record<string, any>,
+  monitor: LogMonitor,
+  connect: () => Promise<IsolateSocket>,
+): Promise<IsolateSocket | null> {
+  // Start listening for a fresh announcement before checking the previous process with ADB.
+  const previous = monitor.lastMatch;
+  monitor.reset();
+  const appPackage = caps.appPackage ?? androiddriver.opts.appPackage;
+  const logcatPid = previous?.message.match(/^\d{2}-\d{2}\s+[\d:.]+\s+(\d+)\s+\d+\s+[VDIWEF]\s/)?.[1];
+  if (!logcatPid || !appPackage || caps.observatoryWsUri) {
+    return null;
+  }
+
+  try {
+    const runningPids = await androiddriver.adb.listAppProcessIds(appPackage);
+    if (!runningPids.includes(Number(logcatPid)) || monitor.lastMatch) {
+      return null;
+    }
+    monitor.restoreLastMatch(previous);
+    return await connect();
+  } catch (e) {
+    this.log.debug(`Could not reuse the previous Android VM service URL: ${e.message}`);
+    // Keep any newer announcement for the caller's next connection attempt.
+    if (monitor.lastMatch === previous) {
+      monitor.clearlastMatch();
+    }
+    return null;
+  }
 }
 
 /**
@@ -130,14 +173,12 @@ export async function getObservatoryWsUri(
  *
  * uiautomator2 appends `optionalIntentArguments` to the `am start` that launches the app, so when
  * `dartVmServicePort` is set we add `--ei vm-service-port <port> --ez disable-service-auth-codes
- * true` there. CRITICAL: the proxydriver launches the app from the createSession `args` (a deep
- * clone of the original capabilities — see driver.ts), NOT from the post-`super.createSession`
- * `caps` object; mutating `caps` is a no-op for the launch. So we set the cap on the W3C
- * capability object (`alwaysMatch`) *inside* `args`, and strip any prior `vm-service-port` extra so
- * this cap is authoritative. Flutter's own tooling discovers the port from the log instead, but the
- * embedding honours the extra.
+ * true` to the launch arguments. UiAutomator2 receives the cloned `w3cCaps`. Write the merged
+ * arguments to its `alwaysMatch` and remove that key from `firstMatch` to avoid duplicate keys.
+ * Preserve other intent extras and replace any existing VM service port with the requested port.
  *
- * If `dartVmServicePort` is not set, the args are left untouched.
+ * @param caps The processed capabilities of the driver session.
+ * @param w3cCaps The raw W3C capabilities forwarded to UiAutomator2.
  */
 function injectDartVmServicePortIntentArgs(caps: Record<string, any>, w3cCaps: W3CDriverCaps): void {
   const port = caps.dartVmServicePort;

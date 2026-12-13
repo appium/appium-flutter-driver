@@ -1,3 +1,5 @@
+import {errors} from 'appium/driver.js';
+
 import type {FlutterDriver} from '../driver.js';
 
 export const getText = async function (this: FlutterDriver, el: string): Promise<string | null> {
@@ -6,17 +8,16 @@ export const getText = async function (this: FlutterDriver, el: string): Promise
 };
 
 export const setValue = async function (this: FlutterDriver, textInput: string | [string], el: string) {
-  const clickPromise = this.click(el); // acquire focus
   let text: string;
   if (textInput instanceof Array) {
     text = textInput.reduce((previousValue, currentValue) => `${previousValue}${currentValue}`);
   } else if (typeof textInput === `string`) {
     text = textInput;
   } else {
-    throw new Error(`Invalid textInput: ${textInput}`);
+    throw new errors.InvalidArgumentError(`Invalid textInput: ${textInput}`);
   }
-  await clickPromise;
-  await this.execute(`flutter:enterText`, [text]);
+  await this.click(el); // acquire focus
+  await this.executeElementCommand('enter_text', '', {text});
 };
 
 export const clear = async function (this: FlutterDriver, el: string) {
