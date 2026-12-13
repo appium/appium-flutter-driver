@@ -87,7 +87,7 @@ function instrumentSocketCall(driver: FlutterDriver, socket: IsolateSocket) {
         throw e;
       }
       if (!socket.isConnected) {
-        throw new DartVmConnectionClosedError('The Dart VM connection is closed');
+        throw new DartVmConnectionClosedError(`The Dart VM connection is closed${socket.disconnectDetails}`);
       }
       driver.log.errorWithException(e instanceof Error ? e : new Error(JSON.stringify(e)));
     }
@@ -134,8 +134,8 @@ class ConnectionAttempt {
     this.socket.on('open', this.onOpen);
     this.socket.on('error', this.onError);
     this.socket.on('timeout', this.onTimeout);
-    const {driver, host} = this;
-    this.socket.on('close', () => driver.log.info(`Connection to ${host} closed`));
+    const {driver, host, socket} = this;
+    socket.on('close', () => driver.log.info(`Connection to ${host} closed${socket.disconnectDetails}`));
     if (this.options.setupTimeoutMs) {
       this.deadline = setTimeout(this.onTimeout, this.options.setupTimeoutMs);
     }
