@@ -17,6 +17,15 @@ async function findServiceUrl() {
       const events = JSON.parse(line);
       const url = events.find(event => event.event === 'app.debugPort')?.params.wsUri;
       if (url) return url;
+      if (events.some(event => event.event === 'app.stop')) {
+        throw new Error('Flutter stopped before publishing the VM Service URL. See flutter-errors.log.');
+      }
+    }
+    if (process.env.FLUTTER_EXIT_FILE) {
+      const exitCode = await readFile(process.env.FLUTTER_EXIT_FILE, 'utf8').catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (exitCode !== undefined) throw new Error(`flutter run exited (${exitCode.trim()}). See flutter-errors.log.`);
     }
     await delay(250);
   } while (Date.now() < deadline);
@@ -24,7 +33,10 @@ async function findServiceUrl() {
 }
 
 test('attaches to the desktop counter and reconnects to the same app', async (t) => {
-  const uri = await findServiceUrl();
+  const endpoint = new URL(await findServiceUrl());
+  const expectedEndpoint = new URL(endpoint);
+  if (endpoint.hostname === '127.0.0.1') endpoint.hostname = 'localhost';
+  if (expectedEndpoint.hostname === 'localhost') expectedEndpoint.hostname = '127.0.0.1';
   const attach = () => remote({
     hostname: '127.0.0.1',
     port: 4723,
@@ -33,7 +45,7 @@ test('attaches to the desktop counter and reconnects to the same app', async (t)
     capabilities: {
       platformName: process.env.FLUTTER_TEST_PLATFORM ?? (process.platform === 'win32' ? 'Windows' : 'Mac'),
       'appium:automationName': 'Flutter',
-      'appium:observatoryWsUri': uri,
+      'appium:observatoryWsUri': endpoint.href,
       'wdio:enforceWebDriverClassic': true,
     },
   });
@@ -57,11 +69,13 @@ test('attaches to the desktop counter and reconnects to the same app', async (t)
       await driver.execute('flutter:clickElement', button);
       assert.equal(await driver.getElementText(count), '2');
       await driver.execute('flutter:longTap', button, {durationMilliseconds: 600, frequency: 30});
+      await driver.execute('flutter:assertVisible', {text: 'Long pressed'});
+      assert.equal(await driver.getElementText(count), '2');
     });
 
     await t.test('session health, synchronization, and application data', async () => {
       assert.equal(await driver.execute('flutter:checkHealth'), 'ok');
-      assert.equal(await driver.execute('flutter:getVMServiceUrl'), uri);
+      assert.equal(await driver.execute('flutter:getVMServiceUrl'), expectedEndpoint.href);
       const isolate = await driver.execute('flutter:getIsolate');
       const vm = await driver.execute('flutter:getVMInfo');
       assert.ok(vm.isolates.some(entry => entry.id === isolate.id));

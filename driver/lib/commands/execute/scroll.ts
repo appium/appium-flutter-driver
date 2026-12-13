@@ -229,20 +229,26 @@ const scrollUntil =
     const finderTimeout = remainingMs();
     const target = wait(self, item, finderTimeout, finderTimeout);
     let pending = true;
-    const settlePause = new AbortController();
     const finishWait = () => {
       pending = false;
-      settlePause.abort();
     };
     void target.then(finishWait, finishWait);
     while (pending) {
       if (self.nativeDesktop) {
-        // Flutter's frame-synchronized finder needs idle frames between drags, including before the first one.
-        await delay(Math.min(500, remainingMs() ?? 500), undefined, {signal: settlePause.signal}).catch((error) => {
-          if (error.name !== 'AbortError') {
+        // Give the finder an idle frame. If animations keep running, resume dragging after the bounded wait.
+        const timeout = Math.min(500, remainingMs() ?? 500);
+        try {
+          await self.executeElementCommand(
+            'waitForCondition',
+            '',
+            {conditionName: 'NoTransientCallbacksCondition', timeout},
+            timeout,
+          );
+        } catch (error) {
+          if (!(error instanceof errors.TimeoutError)) {
             throw error;
           }
-        });
+        }
         if (!pending) {
           break;
         }

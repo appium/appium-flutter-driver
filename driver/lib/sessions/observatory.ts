@@ -6,7 +6,7 @@ import _ from 'lodash';
 
 import type {FlutterDriver} from '../driver.js';
 import {decode} from './base64url.js';
-import {DartVmConnectionClosedError, IsolateSocket} from './isolate_socket.js';
+import {DartVmConnectionClosedError, IsolateSocket, normalizeIsolateId} from './isolate_socket.js';
 import type {LogEntry} from './log-monitor.js';
 
 const truncateLength = 500;
@@ -30,26 +30,28 @@ async function selectFlutterDriverIsolate(
   isolateId?: string | number,
   preferredIsolateId?: string | number,
 ): Promise<void> {
-  if (preferredIsolateId) {
-    const vm = await socket.getVM();
-    if (
-      vm?.isolates?.some(({id}) => id === preferredIsolateId) &&
-      (await socket.hasFlutterDriverExtension(preferredIsolateId))
-    ) {
-      socket.isolateId = preferredIsolateId;
-      return;
-    }
-  }
-  if (isolateId) {
-    if (!(await socket.hasFlutterDriverExtension(isolateId))) {
+  if (isolateId && !preferredIsolateId) {
+    const id = normalizeIsolateId(isolateId);
+    if (!(await socket.hasFlutterDriverExtension(id))) {
       throw new Error(`"ext.flutter.driver" is not found in the given isolate ${isolateId}`);
     }
+    socket.isolateId = id;
     return;
   }
 
   const vm = await socket.getVM();
   if (!Array.isArray(vm?.isolates)) {
     throw new Error(`Cannot get Dart VM isolate info`);
+  }
+  if (preferredIsolateId) {
+    const preferred = vm.isolates.find(({id}) => normalizeIsolateId(id) === normalizeIsolateId(preferredIsolateId));
+    if (preferred && (await socket.hasFlutterDriverExtension(preferred.id))) {
+      socket.isolateId = preferred.id;
+      return;
+    }
+    this.log.info(
+      `Previous Flutter driver isolate ${preferredIsolateId} is unavailable. Discovering an active isolate.`,
+    );
   }
   this.log.info(`Listing all isolates: ${JSON.stringify(vm.isolates)}`);
 
@@ -96,9 +98,6 @@ async function waitForDriverIsolate(
   isolateId: string | number | undefined,
   options: ConnectionOptions,
 ) {
-  if (isolateId) {
-    socket.isolateId = isolateId;
-  }
   // A background engine may start before the UI isolate. Retry discovery while the socket is open.
   let closed: DartVmConnectionClosedError | undefined;
   await retryInterval(moduleCheckIntervalCount, moduleCheckIntervalMs, async () => {

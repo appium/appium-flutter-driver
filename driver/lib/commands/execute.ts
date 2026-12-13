@@ -3,6 +3,7 @@ import {errors} from 'appium/driver.js';
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
 import type {FlutterDriver} from '../driver.js';
 import {reconnectAfterAppLaunch} from '../sessions/app-launch.js';
+import {normalizeIsolateId} from '../sessions/isolate_socket.js';
 import {sendFlutterCommand} from '../sessions/observatory.js';
 import {reConnectFlutterDriver} from '../sessions/session.js';
 import {launchApp} from './../ios/app.js';
@@ -73,8 +74,10 @@ const vmCommandHandlers: CommandMap = {
   },
   getVMInfo: async (driver) => await driver.executeGetVMCommand(),
   setIsolateId: async (driver, isolateId: string) => {
-    driver.socket!.isolateId = isolateId;
-    return await driver.socket!.getIsolate(isolateId);
+    const id = normalizeIsolateId(isolateId);
+    const isolate = await driver.socket!.getIsolate(id);
+    driver.socket!.isolateId = id;
+    return isolate;
   },
   getIsolate: async (driver, isolateId?: string) =>
     await driver.executeGetIsolateCommand(isolateId || driver.socket!.isolateId!),

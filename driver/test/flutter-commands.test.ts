@@ -242,7 +242,8 @@ describe('Flutter commands', () => {
   describe('native desktop sessions', () => {
     for (const platformName of ['Mac', 'Windows']) {
       it(`attaches to the ${platformName} VM, reconnects, and detaches`, async (t) => {
-        const server = await startVmServer(['isolates/1', 'isolates/2']);
+        const isolateIds = ['isolates/1', 'isolates/2'];
+        const server = await startVmServer(isolateIds);
         const uri = `ws://127.0.0.1:${tcpPort(server.wss)}/ws`;
         const driver = new FlutterDriver({}, true);
         t.after(async () => {
@@ -258,12 +259,15 @@ describe('Flutter commands', () => {
         assert.equal(await driver.execute('flutter:getVMServiceUrl', []), uri);
         const socket = driver.socket!;
         assert.equal(socket.isolateId, 'isolates/1');
-        await driver.execute('flutter:setIsolateId', ['isolates/2']);
+        await driver.execute('flutter:setIsolateId', ['2']);
         const dispose = t.mock.method(socket, 'dispose');
         await driver.execute('flutter:connectObservatoryWsUrl', []);
         assert.equal(dispose.mock.callCount(), 1);
         assert.notEqual(driver.socket, socket);
         assert.equal(driver.socket?.isolateId, 'isolates/2');
+        isolateIds.pop();
+        await driver.execute('flutter:connectObservatoryWsUrl', []);
+        assert.equal(driver.socket?.isolateId, 'isolates/1');
         assert.deepEqual(await driver.getContexts(), ['FLUTTER']);
         await assert.rejects(driver.setContext('NATIVE_APP'), errors.UnsupportedOperationError);
         await assert.rejects(driver.executeCommand('execute', 'mobile:   setClipboard', []), {
@@ -420,13 +424,13 @@ describe('Flutter commands', () => {
         nativeDesktop: true,
         executeElementCommand: async (cmd: string) => {
           calls.push(cmd);
-          if (cmd === wait) {
-            await delay(10);
+          if (cmd === wait || cmd === 'waitForCondition') {
+            await delay(cmd === wait ? 10 : 20);
           }
         },
       };
       await execute.call(driver, `flutter:${scrollUntil}`, ['list', options]);
-      assert.deepEqual(calls, [wait, 'scrollIntoView']);
+      assert.deepEqual(calls, [wait, 'waitForCondition', 'scrollIntoView']);
     });
 
     it(`${scrollUntil} skips a gesture longer than the remaining timeout`, async () => {

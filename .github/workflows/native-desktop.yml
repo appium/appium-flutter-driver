@@ -59,11 +59,16 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
           FLUTTER_MACHINE_LOG: flutter-machine.log
+          FLUTTER_EXIT_FILE: flutter-exit-code
         run: |
           set -m
           appium --address 127.0.0.1 > appium.log 2>&1 &
           server_pid=$!
-          (cd example/native_counter && exec flutter run -d "$TARGET" --machine --no-pub --target integration_main.dart) > "$FLUTTER_MACHINE_LOG" 2> flutter-errors.log &
+          (
+            status=0
+            (cd example/native_counter && exec flutter run -d "$TARGET" --machine --no-pub --target integration_main.dart) || status=$?
+            echo "$status" > "$FLUTTER_EXIT_FILE"
+          ) > "$FLUTTER_MACHINE_LOG" 2> flutter-errors.log &
           app_pid=$!
           cleanup() {
             for pid in "$app_pid" "$server_pid"; do

@@ -93,6 +93,15 @@ it('passes the configured isolate through the iOS session connection', async () 
   assert.deepEqual(isolateRequests, ['isolates/explicit']);
 });
 
+it('discovers the new UI isolate when an iOS relaunch replaces the pinned isolate', async () => {
+  const messages: string[] = [];
+  const driver = {log: {...noopLog, info: (message: string) => messages.push(message)}, connectedVmServiceUrl: url};
+  socket = await connectIOSSession.call(driver, {}, {observatoryWsUri: url, isolateId: 'isolates/old'});
+  assert.equal(socket?.isolateId, 'isolates/ui');
+  assert.deepEqual(isolateRequests, ['isolates/background', 'isolates/ui']);
+  assert.ok(messages.some((message) => message.includes('isolates/old is unavailable')));
+});
+
 it('keeps the VM authentication path out of connection diagnostics', async () => {
   const messages: string[] = [];
   const record = (message: string) => messages.push(message);

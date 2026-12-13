@@ -7,6 +7,11 @@ interface IsolateRef {
   isolateGroupId?: string;
 }
 
+/** Dart VM Service object IDs include the isolates/ prefix. */
+export function normalizeIsolateId(id: string | number): string {
+  return /^\d+$/.test(String(id)) ? `isolates/${id}` : String(id);
+}
+
 export interface VMInfo {
   isolates?: IsolateRef[];
 }

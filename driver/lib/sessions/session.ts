@@ -25,6 +25,7 @@ export const reConnectFlutterDriver = async function (
     return;
   }
 
+  const previousIsolateId = this.socket?.isolateId;
   if (this.socket) {
     try {
       this.socket.close();
@@ -34,7 +35,7 @@ export const reConnectFlutterDriver = async function (
 
   switch (_.toLower(caps.platformName)) {
     case PLATFORM.IOS:
-      this.socket = await connectIOSSession.bind(this)(this.proxydriver, caps, clearLog);
+      this.socket = await connectIOSSession.bind(this)(this.proxydriver, caps, clearLog, previousIsolateId);
       break;
     case PLATFORM.ANDROID:
       this.socket = await connectAndroidSession.bind(this)(this.proxydriver, caps, clearLog);
