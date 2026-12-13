@@ -423,6 +423,9 @@ driver.execute_script 'flutter:assertVisible', text_finder, 10000
 driver.execute_script 'flutter:waitFor', text_finder, 10000
 ```
 
+**NOTE**
+>`flutter:launchApp` launches an app via instrument service. `mobile:activateApp` and `driver.activate_app` are via XCTest API. They are a bit different.
+
 ## Boolean Checks (Client-Side Helper)
 
 If you need a boolean result instead of throwing on timeout, wrap `flutter:waitFor`, `flutter:waitForAbsent`, or `flutter:waitForTappable` in a small client-side helper that returns `false` on timeout and lets other errors propagate:
@@ -448,9 +451,6 @@ const isAbsent = (driver, finder, timeout) =>
 const isTappable = (driver, finder, timeout) =>
   checkCondition(driver, 'flutter:waitForTappable', finder, timeout);
 ```
-
-**NOTE**
->`flutter:launchApp` launches an app via instrument service. `mobile:activateApp` and `driver.activate_app` are via XCTest API. They are a bit different.
 
 
 ### `isolate` handling
