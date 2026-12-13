@@ -124,6 +124,53 @@ describe('Flutter commands', () => {
         ]);
       });
     }
+
+    it('checkCondition returns true on success, false on TimeoutError, and rethrows other errors', async () => {
+      const {driver, calls} = recordElementCommands(response);
+      for (const [condition, args] of [
+        ['waitFor', [finder]],
+        ['waitForAbsent', [finder, 0]],
+        ['waitForTappable', [finder, 500]],
+      ] as const) {
+        assert.equal(await execute.call(driver, 'flutter:checkCondition', [condition, ...args]), true);
+      }
+      assert.deepEqual(calls, [
+        ['waitFor', finder, {}, undefined],
+        ['waitForAbsent', finder, {timeout: 0}, undefined],
+        ['waitForTappable', finder, {timeout: 500}, undefined],
+      ]);
+
+      const timeoutDriver = {
+        executeElementCommand: async () => {
+          throw new errors.TimeoutError('Timeout while executing waitFor: timed out');
+        },
+      };
+      for (const condition of ['waitFor', 'waitForAbsent', 'waitForTappable']) {
+        assert.equal(await execute.call(timeoutDriver, 'flutter:checkCondition', [condition, finder, 100]), false);
+      }
+
+      const extensionError = new Error('Uncaught extension error');
+      const failingDriver = {
+        executeElementCommand: async () => {
+          throw extensionError;
+        },
+      };
+      await assert.rejects(
+        execute.call(failingDriver, 'flutter:checkCondition', ['waitFor', finder, 100]),
+        extensionError,
+      );
+
+      for (const invalid of [undefined, 'unknown', 'toString', 42]) {
+        await assert.rejects(
+          execute.call(driver, 'flutter:checkCondition', [invalid, finder, 100]),
+          errors.InvalidArgumentError,
+        );
+      }
+      await assert.rejects(
+        execute.call(driver, 'flutter:checkCondition', ['waitFor', finder, 'slow']),
+        errors.InvalidArgumentError,
+      );
+    });
     for (const [command, wait, options] of [
       ['assertVisible', 'waitFor', {visible: true}],
       ['assertNotVisible', 'waitForAbsent', {}],
