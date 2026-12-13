@@ -385,25 +385,21 @@ This module extends the `appium-flutter-driver` with custom visibility-related c
     <tr><td><code>assertVisible</code></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:assertVisible', { key: 'myKey' })</code><br><code>driver.execute('flutter:assertVisible', { text: 'Login' })</code></td><td>Widget</td></tr>
     <tr><td><code>assertNotVisible</code></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:assertNotVisible', { key: 'hiddenWidget' })</code></td><td>Widget</td></tr>
     <tr><td><code>assertTappable</code></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:assertTappable', { label: 'Submit' })</code></td><td>Widget</td></tr>
-    <tr><td><code>isVisible</code></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:isVisible', { key: 'myKey' }, 3000)</code></td><td>Widget</td></tr>
-    <tr><td><code>isNotVisible</code></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:isNotVisible', { key: 'hiddenWidget' }, 3000)</code></td><td>Widget</td></tr>
-    <tr><td><code>isAbsent</code></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:isAbsent', { key: 'hiddenWidget' }, 3000)</code> (alias for <code>isNotVisible</code>)</td><td>Widget</td></tr>
-    <tr><td><code>isTappable</code></td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:isTappable', { label: 'Submit' }, 3000)</code></td><td>Widget</td></tr>
   </tbody>
 </table>
 
-The `is*` commands return `true` when the condition is met and `false` on timeout instead of throwing. `isAbsent` is an alias for `isNotVisible`. All assertion and `is*` commands accept an optional `timeout` in milliseconds (defaulting to `5000` ms).
-
 ## 🔍 Input Formats
 
-Each assertion and `is*` command supports the following input formats:
+Each assertion supports the following input formats:
 
-- `{ key: 'valueKey' }` (maps to `byValueKey`)
-- `{ text: 'Text on widget' }` (maps to `byText`)
-- `{ label: 'Tooltip text' }` (maps to `byTooltip`)
-- Base64-encoded serialized finder string
-- Raw `SerializableFinder` object or a `FlutterElement`-like object exposing `getRawFinder()`
-- W3C (`{ 'element-6066-11e4-a52e-4f735466cecf': '<base64>' }`) or legacy JSONWP (`{ ELEMENT: '<base64>' }`) element objects
+- `{ key: 'valueKey' }`
+- `{ text: 'Text on widget' }`
+- `{ label: 'Tooltip text' }`
+
+These map to Flutter finders:
+- `byValueKey`
+- `byText`
+- `byTooltip`
 
 ## 📦 Integration
 
@@ -425,6 +421,32 @@ text_finder = by_text 'Tap me!'
 driver.execute_script 'flutter:assertVisible', text_finder, 10000
 # or
 driver.execute_script 'flutter:waitFor', text_finder, 10000
+```
+
+## Boolean Checks (Client-Side Helper)
+
+If you need a boolean result instead of throwing on timeout, wrap `flutter:waitFor`, `flutter:waitForAbsent`, or `flutter:waitForTappable` in a small client-side helper that returns `false` on timeout and lets other errors propagate:
+
+```js
+// JavaScript (WebdriverIO)
+async function checkCondition(driver, command, finder, timeout = 5000) {
+  try {
+    await driver.execute(command, finder, timeout);
+    return true;
+  } catch (err) {
+    if (err?.error === 'timeout' || err?.name === 'timeout') {
+      return false;
+    }
+    throw err;
+  }
+}
+
+const isVisible = (driver, finder, timeout) =>
+  checkCondition(driver, 'flutter:waitFor', finder, timeout);
+const isAbsent = (driver, finder, timeout) =>
+  checkCondition(driver, 'flutter:waitForAbsent', finder, timeout);
+const isTappable = (driver, finder, timeout) =>
+  checkCondition(driver, 'flutter:waitForTappable', finder, timeout);
 ```
 
 **NOTE**

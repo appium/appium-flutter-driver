@@ -203,22 +203,6 @@ export function sendFlutterCommand(
     : driver.socket!.executeSocketCommand(args, replyTimeout ?? undefined);
 }
 
-/**
- * Error thrown for non-timeout `isError` replies from the Flutter driver extension,
- * carrying the executed `command` name and raw server `response`.
- */
-export class FlutterCommandError extends Error {
-  public readonly command: string;
-  public readonly response: unknown;
-
-  constructor(command: string, data: unknown) {
-    super(`Cannot execute command ${command}, server response ${JSON.stringify(data, null, 2)}`);
-    this.name = 'FlutterCommandError';
-    this.command = command;
-    this.response = data;
-  }
-}
-
 export async function executeElementCommand(
   this: FlutterDriver,
   command: string,
@@ -242,7 +226,7 @@ export async function executeElementCommand(
     if (typeof data.response === 'string' && data.response.startsWith(`Timeout while executing ${command}:`)) {
       throw new errors.TimeoutError(data.response);
     }
-    throw new FlutterCommandError(command, data);
+    throw new Error(`Cannot execute command ${command}, server response ${JSON.stringify(data, null, 2)}`);
   }
   return data.response;
 }

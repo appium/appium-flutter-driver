@@ -7,16 +7,7 @@ import {INSTRUMENT_CHANNEL, services} from 'appium-ios-device';
 import {errors} from 'appium/driver.js';
 import {Server} from 'rpc-websockets';
 
-import {
-  assertNotVisible,
-  assertTappable,
-  assertVisible,
-  isAbsent,
-  isNotVisible,
-  isTappable,
-  isVisible,
-  type FinderInput,
-} from '../build/lib/commands/assertions.js';
+import {assertNotVisible, assertTappable, assertVisible, type FinderInput} from '../build/lib/commands/assertions.js';
 import {
   driverShouldDoProxyCmd,
   FLUTTER_CONTEXT_NAME,
@@ -40,12 +31,7 @@ import {FlutterDriver} from '../build/lib/driver.js';
 import {getObservatoryWsUri} from '../build/lib/sessions/android.js';
 import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
 import {LogMonitor, type LogEntry} from '../build/lib/sessions/log-monitor.js';
-import {
-  connectSocket,
-  executeElementCommand,
-  extractObservatoryUrl,
-  FlutterCommandError,
-} from '../build/lib/sessions/observatory.js';
+import {connectSocket, executeElementCommand, extractObservatoryUrl} from '../build/lib/sessions/observatory.js';
 import {tcpPort} from './server.js';
 
 function recordElementCommands(response: unknown) {
@@ -982,84 +968,6 @@ describe('Flutter commands', () => {
 
       for (const invalid of [null, undefined, 42, {}, {unknown: 'x'}]) {
         await assert.rejects(assertVisible(flutterDriver, invalid as never, 100), errors.InvalidArgumentError);
-      }
-    });
-
-    it('boolean visibility commands return true on success and false on TimeoutError', async () => {
-      const {driver, calls} = recordElementCommands({});
-      const flutterDriver = driver as unknown as FlutterDriver;
-
-      assert.equal(await isVisible(flutterDriver, {key: 'enabled-button'}, 3000), true);
-      assert.equal(await isNotVisible(flutterDriver, {text: 'Hidden'}, 1500), true);
-      assert.equal(await isAbsent(flutterDriver, {label: 'Gone'}, 1000), true);
-      assert.equal(await isTappable(flutterDriver, {key: 'submit'}, 2000), true);
-
-      assert.deepEqual(
-        calls.map(([cmd, , opts]) => [cmd, opts]),
-        [
-          ['waitFor', {timeout: 3000, visible: true}],
-          ['waitForAbsent', {timeout: 1500}],
-          ['waitForAbsent', {timeout: 1000}],
-          ['waitForTappable', {timeout: 2000}],
-        ],
-      );
-
-      const failingDriver = {
-        executeElementCommand: async () => {
-          throw new errors.TimeoutError('Timeout while executing waitFor: timed out');
-        },
-      } as unknown as FlutterDriver;
-      assert.equal(await isVisible(failingDriver, {key: 'btn'}, 1000), false);
-      assert.equal(await isNotVisible(failingDriver, {key: 'btn'}, 1000), false);
-      assert.equal(await isAbsent(failingDriver, {key: 'btn'}, 1000), false);
-      assert.equal(await isTappable(failingDriver, {key: 'btn'}, 1000), false);
-    });
-
-    it('boolean visibility commands rethrow non-timeout failures such as FlutterCommandError and socket errors', async () => {
-      for (const err of [
-        new FlutterCommandError('waitFor', {isError: true, response: 'Uncaught extension error'}),
-        new Error('Dart VM socket closed'),
-      ]) {
-        const brokenDriver = {
-          executeElementCommand: async () => {
-            throw err;
-          },
-        } as unknown as FlutterDriver;
-
-        await assert.rejects(isVisible(brokenDriver, {key: 'btn'}, 1000), err);
-        await assert.rejects(isNotVisible(brokenDriver, {key: 'btn'}, 1000), err);
-        await assert.rejects(isAbsent(brokenDriver, {key: 'btn'}, 1000), err);
-        await assert.rejects(isTappable(brokenDriver, {key: 'btn'}, 1000), err);
-      }
-    });
-
-    it('boolean visibility commands accept W3C, legacy ELEMENT, and getRawFinder inputs and dispatch via execute', async () => {
-      const {driver, calls} = recordElementCommands({});
-      const flutterDriver = driver as unknown as FlutterDriver;
-      const encoded = Buffer.from(JSON.stringify({finderType: 'ByText', text: 'Hello'})).toString('base64');
-      const rawFinder = {finderType: 'ByType', type: 'ElevatedButton'} as unknown as FinderInput;
-
-      assert.equal(await isVisible(flutterDriver, {'element-6066-11e4-a52e-4f735466cecf': encoded}, 500), true);
-      assert.equal(await isNotVisible(flutterDriver, {ELEMENT: encoded}, 500), true);
-      assert.equal(await isTappable(flutterDriver, {getRawFinder: () => rawFinder as never}, 500), true);
-
-      assert.equal(calls[0][1], encoded);
-      assert.equal(calls[1][1], encoded);
-      assert.deepEqual(JSON.parse(Buffer.from(calls[2][1] as string, 'base64').toString()), rawFinder);
-
-      await assert.rejects(isVisible(flutterDriver, {} as never, 100), errors.InvalidArgumentError);
-
-      for (const cmd of ['isVisible', 'isNotVisible', 'isAbsent', 'isTappable']) {
-        assert.equal(await execute.call(flutterDriver, `flutter:${cmd}`, [{key: 'btn'}, 1000]), true);
-      }
-
-      const timeoutDriver = {
-        executeElementCommand: async () => {
-          throw new errors.TimeoutError('Timeout while executing waitFor: timed out');
-        },
-      };
-      for (const cmd of ['isVisible', 'isNotVisible', 'isAbsent', 'isTappable']) {
-        assert.equal(await execute.call(timeoutDriver, `flutter:${cmd}`, [{key: 'btn'}, 1000]), false);
       }
     });
   });
