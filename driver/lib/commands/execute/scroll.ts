@@ -225,6 +225,28 @@ const scrollUntil =
       await scrollUntilInBrowser(self.desktopChromium, command, center, opts, remainingMs);
       return scrollIntoView(self, item, {alignment, timeout: remainingMs()}, null);
     }
+    if (self.nativeDesktop) {
+      // Probe the actual finder between drags: the VM can be idle before a newly built item is hittable.
+      for (;;) {
+        const ms = remainingMs();
+        const canDrag = ms === undefined || gesture.durationMilliseconds < ms;
+        const probeMs = canDrag ? Math.min(250, Math.max(1, (ms ?? Infinity) - gesture.durationMilliseconds)) : ms;
+        try {
+          await waitForReply(wait(self, item, probeMs, ms), ms);
+          break;
+        } catch (error) {
+          if (!(error instanceof errors.TimeoutError) || !canDrag) {
+            throw error;
+          }
+        }
+        const dragMs = remainingMs();
+        if (dragMs === undefined || gesture.durationMilliseconds < dragMs) {
+          await waitForReply(scroll(self, element, gesture, dragMs), dragMs);
+        }
+      }
+      const ms = remainingMs();
+      return waitForReply(scrollIntoView(self, item, {alignment, timeout: ms}, ms), ms);
+    }
     // Observe the finder immediately so a failure during a gesture is retained.
     const finderTimeout = remainingMs();
     const target = wait(self, item, finderTimeout, finderTimeout);
@@ -234,25 +256,6 @@ const scrollUntil =
     };
     void target.then(finishWait, finishWait);
     while (pending) {
-      if (self.nativeDesktop) {
-        // Give the finder an idle frame. If animations keep running, resume dragging after the bounded wait.
-        const timeout = Math.min(500, remainingMs() ?? 500);
-        try {
-          await self.executeElementCommand(
-            'waitForCondition',
-            '',
-            {conditionName: 'NoTransientCallbacksCondition', timeout},
-            timeout,
-          );
-        } catch (error) {
-          if (!(error instanceof errors.TimeoutError)) {
-            throw error;
-          }
-        }
-        if (!pending) {
-          break;
-        }
-      }
       const ms = remainingMs();
       if (ms !== undefined && gesture.durationMilliseconds >= ms) {
         await waitForReply(target, ms);

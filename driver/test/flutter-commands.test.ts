@@ -424,13 +424,28 @@ describe('Flutter commands', () => {
         nativeDesktop: true,
         executeElementCommand: async (cmd: string) => {
           calls.push(cmd);
-          if (cmd === wait || cmd === 'waitForCondition') {
-            await delay(cmd === wait ? 10 : 20);
+          if (cmd === wait) {
+            await delay(10);
           }
         },
       };
       await execute.call(driver, `flutter:${scrollUntil}`, ['list', options]);
-      assert.deepEqual(calls, [wait, 'waitForCondition', 'scrollIntoView']);
+      assert.deepEqual(calls, [wait, 'scrollIntoView']);
+    });
+
+    it(`${scrollUntil} rechecks a native desktop finder after a drag`, async () => {
+      const calls: string[] = [];
+      const driver = {
+        nativeDesktop: true,
+        executeElementCommand: async (cmd: string) => {
+          calls.push(cmd);
+          if (calls.length === 1) {
+            throw new errors.TimeoutError('Finder is not ready');
+          }
+        },
+      };
+      await execute.call(driver, `flutter:${scrollUntil}`, ['list', options]);
+      assert.deepEqual(calls, [wait, 'scroll', wait, 'scrollIntoView']);
     });
 
     it(`${scrollUntil} skips a gesture longer than the remaining timeout`, async () => {
