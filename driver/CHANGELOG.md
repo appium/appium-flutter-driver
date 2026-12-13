@@ -1,3 +1,9 @@
+## [4.6.0](https://github.com/appium/appium-flutter-driver/compare/v4.5.1...v4.6.0) (2026-12-13)
+
+### Features
+
+* support native Flutter desktop automation on macOS and Windows ([#977](https://github.com/appium/appium-flutter-driver/issues/977)) ([9d22f89](https://github.com/appium/appium-flutter-driver/commit/9d22f89fe139d812cce20c3d04320117d750497a))
+
 ## [4.5.1](https://github.com/appium/appium-flutter-driver/compare/v4.5.0...v4.5.1) (2026-12-12)
 
 ### Bug Fixes
