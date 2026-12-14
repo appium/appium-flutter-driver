@@ -1,6 +1,7 @@
 import {errors} from 'appium/driver.js';
 
 import type {FlutterDriver} from '../../driver.js';
+import {FlutterCommandTimeoutError} from '../../sessions/observatory.js';
 
 const waitForConstructor =
   (command: `waitForAbsent` | `waitFor` | `waitForTappable`) =>
@@ -60,7 +61,7 @@ export const checkCondition = async (
     await WAIT_CONDITIONS[condition](self, elementBase64, durationMilliseconds, replyTimeout);
     return true;
   } catch (err) {
-    if (err instanceof errors.TimeoutError) {
+    if (err instanceof FlutterCommandTimeoutError) {
       return false;
     }
     throw err;

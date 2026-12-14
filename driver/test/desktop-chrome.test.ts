@@ -5,9 +5,11 @@ import {compileFunction} from 'node:vm';
 import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
 
+import {execute} from '../build/lib/commands/execute.js';
 import {scrollUntilTapable} from '../build/lib/commands/execute/scroll.js';
 import type {FlutterDriver} from '../build/lib/driver.js';
 import {DesktopChromium} from '../build/lib/sessions/desktop-chromium.js';
+import {executeElementCommand} from '../build/lib/sessions/observatory.js';
 
 it('keeps a late Flutter web reply separate from the next command', async (t) => {
   const received: Record<string, string>[] = [];
@@ -154,4 +156,38 @@ it('skips gestures longer than the remaining finder wait', async (t) => {
     /target missing/,
   );
   assert.equal(perform.mock.callCount(), 0);
+});
+
+it('checkCondition propagates missing-extension timeout and returns false on condition timeout', async (t) => {
+  let page: Record<string, unknown> = {};
+  t.mock.method(Chromedriver.prototype, 'sendCommand', async (_url, _method, {script, args}) =>
+    compileFunction(script, [], {contextExtensions: [{window: page}]})(...args),
+  );
+  const driver = {
+    desktopChromium: new DesktopChromium(),
+    executeElementCommand,
+    log: {debug() {}},
+  } as unknown as FlutterDriver;
+  const finder = Buffer.from(JSON.stringify({finderType: 'ByValueKey', keyValueString: 'btn'})).toString('base64');
+
+  for (const condition of ['waitFor', 'waitForAbsent', 'waitForTappable']) {
+    await assert.rejects(
+      execute.call(driver, 'flutter:checkCondition', [condition, finder, 0]),
+      (err: unknown) => err instanceof errors.TimeoutError && /extension unavailable/.test(err.message),
+    );
+  }
+
+  for (const condition of ['waitFor', 'waitForAbsent', 'waitForTappable']) {
+    page = {
+      $flutterDriverResult: null as string | null,
+      $flutterDriver(payload: string) {
+        const cmd = JSON.parse(payload);
+        this.$flutterDriverResult = JSON.stringify({
+          isError: true,
+          response: `Timeout while executing ${cmd.command}: timed out`,
+        });
+      },
+    };
+    assert.equal(await execute.call(driver, 'flutter:checkCondition', [condition, finder, 0]), false);
+  }
 });

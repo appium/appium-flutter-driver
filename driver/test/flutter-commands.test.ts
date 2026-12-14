@@ -31,7 +31,12 @@ import {FlutterDriver} from '../build/lib/driver.js';
 import {getObservatoryWsUri} from '../build/lib/sessions/android.js';
 import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
 import {LogMonitor, type LogEntry} from '../build/lib/sessions/log-monitor.js';
-import {connectSocket, executeElementCommand, extractObservatoryUrl} from '../build/lib/sessions/observatory.js';
+import {
+  connectSocket,
+  executeElementCommand,
+  extractObservatoryUrl,
+  FlutterCommandTimeoutError,
+} from '../build/lib/sessions/observatory.js';
 import {tcpPort} from './server.js';
 
 function recordElementCommands(response: unknown) {
@@ -142,23 +147,24 @@ describe('Flutter commands', () => {
 
       const timeoutDriver = {
         executeElementCommand: async () => {
-          throw new errors.TimeoutError('Timeout while executing waitFor: timed out');
+          throw new FlutterCommandTimeoutError('Timeout while executing waitFor: timed out');
         },
       };
       for (const condition of ['waitFor', 'waitForAbsent', 'waitForTappable']) {
         assert.equal(await execute.call(timeoutDriver, 'flutter:checkCondition', [condition, finder, 100]), false);
       }
 
-      const extensionError = new Error('Uncaught extension error');
-      const failingDriver = {
-        executeElementCommand: async () => {
-          throw extensionError;
-        },
-      };
-      await assert.rejects(
-        execute.call(failingDriver, 'flutter:checkCondition', ['waitFor', finder, 100]),
-        extensionError,
-      );
+      for (const err of [
+        new errors.TimeoutError('Flutter web driver extension unavailable'),
+        new Error('Uncaught extension error'),
+      ]) {
+        const failingDriver = {
+          executeElementCommand: async () => {
+            throw err;
+          },
+        };
+        await assert.rejects(execute.call(failingDriver, 'flutter:checkCondition', ['waitFor', finder, 100]), err);
+      }
 
       for (const invalid of [undefined, 'unknown', 'toString', 42]) {
         await assert.rejects(

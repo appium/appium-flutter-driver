@@ -4,6 +4,7 @@ import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
 
 import {prepareClipboardContent} from '../commands/clipboard.js';
+import {FlutterCommandTimeoutError} from './observatory.js';
 
 const DEFAULT_BROWSER_TIMEOUT_MS = 10000;
 
@@ -163,7 +164,7 @@ export class DesktopChromium {
             typeof reply.response === 'string' &&
             reply.response.startsWith(`Timeout while executing ${command.command}:`)
           ) {
-            throw new errors.TimeoutError(reply.response);
+            throw new FlutterCommandTimeoutError(reply.response);
           }
           return reply;
         }
@@ -180,10 +181,11 @@ export class DesktopChromium {
         break;
       }
     }
+    if (started) {
+      throw new FlutterCommandTimeoutError(`Flutter ${command.command} timed out after ${timeout} ms`);
+    }
     throw new errors.TimeoutError(
-      started
-        ? `Flutter ${command.command} timed out after ${timeout} ms`
-        : 'Flutter web driver extension unavailable. Call enableFlutterDriverExtension() before runApp().',
+      'Flutter web driver extension unavailable. Call enableFlutterDriverExtension() before runApp().',
     );
   }
 }

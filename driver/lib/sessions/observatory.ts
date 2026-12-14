@@ -203,6 +203,12 @@ export function sendFlutterCommand(
     : driver.socket!.executeSocketCommand(args, replyTimeout ?? undefined);
 }
 
+/**
+ * Error thrown when an invoked Flutter driver command times out waiting for its condition.
+ * Distinguishes condition wait timeouts from transport or missing-extension timeouts.
+ */
+export class FlutterCommandTimeoutError extends errors.TimeoutError {}
+
 export async function executeElementCommand(
   this: FlutterDriver,
   command: string,
@@ -224,7 +230,7 @@ export async function executeElementCommand(
     // Flutter Driver returns TimeoutException as a message without an error code.
     // Match its command-specific prefix so exception details and stack traces can vary.
     if (typeof data.response === 'string' && data.response.startsWith(`Timeout while executing ${command}:`)) {
-      throw new errors.TimeoutError(data.response);
+      throw new FlutterCommandTimeoutError(data.response);
     }
     throw new Error(`Cannot execute command ${command}, server response ${JSON.stringify(data, null, 2)}`);
   }
