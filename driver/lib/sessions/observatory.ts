@@ -1,11 +1,11 @@
 import {URL} from 'node:url';
 
-import {errors} from 'appium/driver.js';
 import {retryInterval} from 'asyncbox';
 import _ from 'lodash';
 
 import type {FlutterDriver} from '../driver.js';
 import {decode} from './base64url.js';
+import {FlutterCommandTimeoutError} from './errors.js';
 import {DartVmConnectionClosedError, IsolateSocket, normalizeIsolateId} from './isolate_socket.js';
 import type {LogEntry} from './log-monitor.js';
 
@@ -242,12 +242,6 @@ export function sendFlutterCommand(
     ? driver.desktopChromium.execute(args, undefined, replyTimeout)
     : driver.socket!.executeSocketCommand(args, replyTimeout ?? undefined);
 }
-
-/**
- * Error thrown when an invoked Flutter driver command times out waiting for its condition.
- * Distinguishes condition wait timeouts from transport or missing-extension timeouts.
- */
-export class FlutterCommandTimeoutError extends errors.TimeoutError {}
 
 export async function executeElementCommand(
   this: FlutterDriver,

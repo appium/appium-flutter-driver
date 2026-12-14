@@ -4,9 +4,10 @@ import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
 
 import {prepareClipboardContent} from '../commands/clipboard.js';
-import {FlutterCommandTimeoutError} from './observatory.js';
+import {FlutterCommandTimeoutError} from './errors.js';
 
 const DEFAULT_BROWSER_TIMEOUT_MS = 10000;
+const BROWSER_REPLY_GRACE_MS = 500;
 
 // Flutter publishes all replies to one slot. If a command times out, only start
 // another once the late reply arrives or navigation creates a new document.
@@ -148,7 +149,8 @@ export class DesktopChromium {
     );
     const payload = JSON.stringify(Object.fromEntries(params.map(([key, value]) => [key, String(value)])));
     const startTime = Date.now();
-    const deadline = timeout === null ? Infinity : startTime + timeout;
+    const commandDeadline = timeout === null ? Infinity : startTime + timeout;
+    const replyDeadline = timeout === null ? Infinity : commandDeadline + BROWSER_REPLY_GRACE_MS;
     const extensionDeadline = startTime + (timeout ?? DEFAULT_BROWSER_TIMEOUT_MS);
     let started = false;
     while (true) {
@@ -169,20 +171,23 @@ export class DesktopChromium {
           return reply;
         }
       }
-      const remainingMs = deadline - Date.now();
-      if (remainingMs <= 0) {
+      const remainingReplyMs = replyDeadline - Date.now();
+      if (remainingReplyMs <= 0) {
         break;
       }
       if (started) {
-        await whilePending?.(remainingMs);
+        const remainingCommandMs = commandDeadline - Date.now();
+        if (remainingCommandMs > 0) {
+          await whilePending?.(remainingCommandMs);
+        }
       }
-      await delay(Math.min(100, Math.max(0, deadline - Date.now())));
+      await delay(Math.min(100, Math.max(0, replyDeadline - Date.now())));
       if (!started && Date.now() >= extensionDeadline) {
         break;
       }
     }
     if (started) {
-      throw new FlutterCommandTimeoutError(`Flutter ${command.command} timed out after ${timeout} ms`);
+      throw new errors.TimeoutError(`Flutter ${command.command} timed out after ${timeout} ms`);
     }
     throw new errors.TimeoutError(
       'Flutter web driver extension unavailable. Call enableFlutterDriverExtension() before runApp().',

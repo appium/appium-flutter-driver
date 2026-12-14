@@ -1,7 +1,9 @@
 import {errors} from 'appium/driver.js';
 
 import type {FlutterDriver} from '../../driver.js';
-import {FlutterCommandTimeoutError} from '../../sessions/observatory.js';
+import {FlutterCommandTimeoutError} from '../../sessions/errors.js';
+
+const DEFAULT_CHECK_CONDITION_TIMEOUT_MS = 5000;
 
 const waitForConstructor =
   (command: `waitForAbsent` | `waitFor` | `waitForTappable`) =>
@@ -41,8 +43,8 @@ export type WaitCondition = keyof typeof WAIT_CONDITIONS;
 
 /**
  * Checks whether a wait condition (`waitFor`, `waitForAbsent`, or `waitForTappable`)
- * succeeds within the optional timeout. Returns `true` on success, `false` on timeout,
- * and rethrows any other error.
+ * succeeds within the given timeout (defaults to 5000 ms). Returns `true` on success,
+ * `false` on condition timeout, and rethrows any other error.
  */
 export const checkCondition = async (
   self: FlutterDriver,
@@ -57,8 +59,10 @@ export const checkCondition = async (
     );
   }
 
+  const timeout = durationMilliseconds === undefined ? DEFAULT_CHECK_CONDITION_TIMEOUT_MS : durationMilliseconds;
+
   try {
-    await WAIT_CONDITIONS[condition](self, elementBase64, durationMilliseconds, replyTimeout);
+    await WAIT_CONDITIONS[condition](self, elementBase64, timeout, replyTimeout);
     return true;
   } catch (err) {
     if (err instanceof FlutterCommandTimeoutError) {

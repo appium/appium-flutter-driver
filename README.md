@@ -445,7 +445,7 @@ driver.execute_script 'flutter:waitFor', text_finder, 10000
 
 ## Boolean Checks (`flutter:checkCondition`)
 
-Use `flutter:checkCondition` to check `waitFor`, `waitForAbsent`, or `waitForTappable` and get a boolean result (`true` on success, `false` on timeout) while letting other errors propagate:
+Use `flutter:checkCondition` to check `waitFor`, `waitForAbsent`, or `waitForTappable` and get a boolean result (`true` on success, `false` on condition timeout) while letting other errors propagate. The timeout argument is optional and defaults to `5000` ms:
 
 ```js
 // JavaScript (WebdriverIO)

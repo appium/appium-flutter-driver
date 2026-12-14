@@ -9,6 +9,7 @@ import {execute} from '../build/lib/commands/execute.js';
 import {scrollUntilTapable} from '../build/lib/commands/execute/scroll.js';
 import type {FlutterDriver} from '../build/lib/driver.js';
 import {DesktopChromium} from '../build/lib/sessions/desktop-chromium.js';
+import {FlutterCommandTimeoutError} from '../build/lib/sessions/errors.js';
 import {executeElementCommand} from '../build/lib/sessions/observatory.js';
 
 it('keeps a late Flutter web reply separate from the next command', async (t) => {
@@ -174,6 +175,20 @@ it('checkCondition propagates missing-extension timeout and returns false on con
     await assert.rejects(
       execute.call(driver, 'flutter:checkCondition', [condition, finder, 0]),
       (err: unknown) => err instanceof errors.TimeoutError && /extension unavailable/.test(err.message),
+    );
+  }
+
+  for (const condition of ['waitFor', 'waitForAbsent', 'waitForTappable']) {
+    page = {
+      $flutterDriverResult: null as string | null,
+      $flutterDriver() {},
+    };
+    await assert.rejects(
+      execute.call(driver, 'flutter:checkCondition', [condition, finder, 0]),
+      (err: unknown) =>
+        err instanceof errors.TimeoutError &&
+        !(err instanceof FlutterCommandTimeoutError) &&
+        /timed out/.test(err.message),
     );
   }
 

@@ -29,15 +29,11 @@ import {click, longTap, performTouch, tap, tapEl} from '../build/lib/commands/ge
 import {getScreenshot} from '../build/lib/commands/screen.js';
 import {FlutterDriver} from '../build/lib/driver.js';
 import {getObservatoryWsUri} from '../build/lib/sessions/android.js';
+import {FlutterCommandTimeoutError} from '../build/lib/sessions/errors.js';
 import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
 import {LogMonitor, type LogEntry} from '../build/lib/sessions/log-monitor.js';
 import {nativeDesktopEndpoint} from '../build/lib/sessions/native-desktop.js';
-import {
-  connectSocket,
-  executeElementCommand,
-  extractObservatoryUrl,
-  FlutterCommandTimeoutError,
-} from '../build/lib/sessions/observatory.js';
+import {connectSocket, executeElementCommand, extractObservatoryUrl} from '../build/lib/sessions/observatory.js';
 import {tcpPort} from './server.js';
 
 function recordElementCommands(response: unknown) {
@@ -141,7 +137,7 @@ describe('Flutter commands', () => {
         assert.equal(await execute.call(driver, 'flutter:checkCondition', [condition, ...args]), true);
       }
       assert.deepEqual(calls, [
-        ['waitFor', finder, {}, undefined],
+        ['waitFor', finder, {timeout: 5000}, undefined],
         ['waitForAbsent', finder, {timeout: 0}, undefined],
         ['waitForTappable', finder, {timeout: 500}, undefined],
       ]);
