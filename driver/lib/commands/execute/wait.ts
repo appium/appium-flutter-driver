@@ -51,7 +51,6 @@ export const checkCondition = async (
   condition: WaitCondition,
   elementBase64: string,
   durationMilliseconds?: number,
-  replyTimeout?: number,
 ): Promise<boolean> => {
   if (typeof condition !== 'string' || !Object.hasOwn(WAIT_CONDITIONS, condition)) {
     throw new errors.InvalidArgumentError(
@@ -62,7 +61,7 @@ export const checkCondition = async (
   const timeout = durationMilliseconds === undefined ? DEFAULT_CHECK_CONDITION_TIMEOUT_MS : durationMilliseconds;
 
   try {
-    await WAIT_CONDITIONS[condition](self, elementBase64, timeout, replyTimeout);
+    await WAIT_CONDITIONS[condition](self, elementBase64, timeout);
     return true;
   } catch (err) {
     if (err instanceof FlutterCommandTimeoutError) {

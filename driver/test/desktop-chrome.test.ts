@@ -206,3 +206,51 @@ it('checkCondition propagates missing-extension timeout and returns false on con
     assert.equal(await execute.call(driver, 'flutter:checkCondition', [condition, finder, 0]), false);
   }
 });
+
+it('anchors reply grace to command start and omits grace when only defaultTimeout is set', async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  let startPolls = 0;
+  let resultPolls = 0;
+  let page: Record<string, unknown> = {};
+  t.mock.method(Chromedriver.prototype, 'sendCommand', async (_url, _method, {script, args}) => {
+    if (script === 'return window.$flutterDriverResult') {
+      resultPolls++;
+      if (resultPolls === 1) {
+        now += 520;
+      } else if (resultPolls === 2) {
+        page.$flutterDriverResult = JSON.stringify({
+          isError: true,
+          response: 'Timeout while executing waitFor: timed out',
+        });
+      }
+    } else {
+      startPolls++;
+      if (startPolls === 1) {
+        now += 40;
+      } else if (startPolls === 2) {
+        page = {
+          $flutterDriverResult: null as string | null,
+          $flutterDriver() {},
+        };
+      }
+    }
+    return compileFunction(script, [], {contextExtensions: [{window: page}]})(...args);
+  });
+
+  const browser = new DesktopChromium();
+  await assert.rejects(browser.execute({command: 'waitFor', timeout: 50}), FlutterCommandTimeoutError);
+  assert.equal(startPolls, 2);
+  assert.equal(resultPolls, 2);
+
+  resultPolls = 0;
+  page = {
+    $flutterDriverResult: null as string | null,
+    $flutterDriver() {},
+  };
+  await assert.rejects(
+    browser.execute({command: 'waitFor'}, undefined, 50),
+    (err: unknown) => err instanceof errors.TimeoutError && !(err instanceof FlutterCommandTimeoutError),
+  );
+  assert.equal(resultPolls, 1);
+});

@@ -149,13 +149,19 @@ export class DesktopChromium {
     );
     const payload = JSON.stringify(Object.fromEntries(params.map(([key, value]) => [key, String(value)])));
     const startTime = Date.now();
-    const commandDeadline = timeout === null ? Infinity : startTime + timeout;
-    const replyDeadline = timeout === null ? Infinity : commandDeadline + BROWSER_REPLY_GRACE_MS;
+    const replyGraceMs = command.timeout != null ? BROWSER_REPLY_GRACE_MS : 0;
     const extensionDeadline = startTime + (timeout ?? DEFAULT_BROWSER_TIMEOUT_MS);
+    let commandDeadline = timeout === null ? Infinity : startTime + timeout;
+    let replyDeadline = timeout === null ? Infinity : commandDeadline + replyGraceMs;
     let started = false;
     while (true) {
       if (!started) {
         started = Boolean(await this.runScript(START_COMMAND, [payload]));
+        if (started && timeout !== null) {
+          const startedAt = Date.now();
+          commandDeadline = startedAt + timeout;
+          replyDeadline = commandDeadline + replyGraceMs;
+        }
       }
       if (started) {
         const result = await this.runScript('return window.$flutterDriverResult');
@@ -170,20 +176,21 @@ export class DesktopChromium {
           }
           return reply;
         }
-      }
-      const remainingReplyMs = replyDeadline - Date.now();
-      if (remainingReplyMs <= 0) {
-        break;
-      }
-      if (started) {
+        const remainingReplyMs = replyDeadline - Date.now();
+        if (remainingReplyMs <= 0) {
+          break;
+        }
         const remainingCommandMs = commandDeadline - Date.now();
         if (remainingCommandMs > 0) {
           await whilePending?.(remainingCommandMs);
         }
-      }
-      await delay(Math.min(100, Math.max(0, replyDeadline - Date.now())));
-      if (!started && Date.now() >= extensionDeadline) {
-        break;
+        await delay(Math.min(100, Math.max(0, replyDeadline - Date.now())));
+      } else {
+        const remainingExtensionMs = extensionDeadline - Date.now();
+        if (remainingExtensionMs <= 0) {
+          break;
+        }
+        await delay(Math.min(100, remainingExtensionMs));
       }
     }
     if (started) {
