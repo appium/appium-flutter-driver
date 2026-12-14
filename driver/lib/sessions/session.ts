@@ -8,6 +8,7 @@ import {PLATFORM} from '../platform.js';
 import {startAndroidSession, connectAndroidSession} from './android.js';
 import {DesktopChromium} from './desktop-chromium.js';
 import {startIOSSession, connectIOSSession} from './ios.js';
+import {startNativeDesktopSession, reconnectNativeDesktop} from './native-desktop.js';
 
 export const reConnectFlutterDriver = async function (
   this: FlutterDriver,
@@ -19,6 +20,12 @@ export const reConnectFlutterDriver = async function (
     this.log.errorWithException(new Error(`No platformName was given`));
   }
 
+  if (this.nativeDesktop) {
+    await reconnectNativeDesktop.call(this, caps);
+    return;
+  }
+
+  const previousIsolateId = this.socket?.isolateId;
   if (this.socket) {
     try {
       this.socket.close();
@@ -28,7 +35,7 @@ export const reConnectFlutterDriver = async function (
 
   switch (_.toLower(caps.platformName)) {
     case PLATFORM.IOS:
-      this.socket = await connectIOSSession.bind(this)(this.proxydriver, caps, clearLog);
+      this.socket = await connectIOSSession.bind(this)(this.proxydriver, caps, clearLog, previousIsolateId);
       break;
     case PLATFORM.ANDROID:
       this.socket = await connectAndroidSession.bind(this)(this.proxydriver, caps, clearLog);
@@ -45,6 +52,10 @@ export const reConnectFlutterDriver = async function (
 
 export const createSession: any = async function (this: FlutterDriver, sessionId: string, caps, ...args) {
   try {
+    if (['mac', 'windows'].includes(_.toLower(caps.platformName)) && !caps.browserName) {
+      await startNativeDesktopSession.call(this, caps);
+      return [sessionId, this.opts];
+    }
     // setup proxies - if platformName is not empty, make it less case sensitive
     switch (_.toLower(caps.platformName)) {
       case 'mac':

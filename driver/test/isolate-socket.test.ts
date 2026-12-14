@@ -89,7 +89,10 @@ it('rejects a pending command when the Dart VM connection closes', {timeout: 500
   sockets.push(socket);
   await new Promise((resolve) => socket.once('open', resolve));
 
-  await assert.rejects(socket.executeSocketCommand({command: 'waitForAbsent'}), /connection was closed/);
+  await assert.rejects(
+    socket.executeSocketCommand({command: 'waitForAbsent'}),
+    /connection was closed.*WebSocket close 1006/,
+  );
 });
 
 it('fails an element command instead of hanging when the Dart VM connection closes', {timeout: 5000}, async () => {
@@ -123,11 +126,14 @@ it('fails a command that calls the socket directly when the Dart VM connection c
   sockets.push(driver.socket);
 
   // enterText returns the socket result as is, without the checks of executeElementCommand.
+  driver.socket.emit('error', {error: Object.assign(new Error('private authentication path'), {code: 'ECONNRESET'})});
   await assert.rejects(
     execute.call(driver, 'flutter:enterText', ['hello']),
     /The Dart VM connection was closed before it replied/,
   );
   // A command sent after the drop fails too, instead of resolving with undefined.
-  await assert.rejects(execute.call(driver, 'flutter:enterText', ['hello']), /The Dart VM connection is closed/);
+  await assert.rejects(execute.call(driver, 'flutter:enterText', ['hello']), {
+    message: 'The Dart VM connection is closed (ECONNRESET, WebSocket close 1006)',
+  });
   assert.deepEqual(logged, []);
 });

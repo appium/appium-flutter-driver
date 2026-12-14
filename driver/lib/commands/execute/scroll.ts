@@ -206,52 +206,104 @@ async function scrollUntilInBrowser(
   }
 }
 
+const MAX_DESKTOP_FINDER_WAIT_MS = 250;
+
+async function scrollUntilOnNativeDesktop(
+  self: FlutterDriver,
+  element: string,
+  wait: typeof waitFor,
+  {item, gesture}: ReturnType<typeof parseScrollUntilOptions>,
+  {remainingMs, waitForReply}: ReturnType<typeof createScrollDeadline>,
+) {
+  // A newly built item can still be outside the hit-test area. Check the finder before each drag.
+  const gestureFits = (ms?: number) => ms === undefined || gesture.durationMilliseconds < ms;
+  for (;;) {
+    const ms = remainingMs();
+    if (!gestureFits(ms)) {
+      await waitForReply(wait(self, item, ms, ms), ms);
+      return;
+    }
+
+    // Reserve enough of the command timeout for the next drag.
+    const finderBudget = (ms ?? Infinity) - gesture.durationMilliseconds;
+    const probeMs = Math.min(MAX_DESKTOP_FINDER_WAIT_MS, Math.max(1, finderBudget));
+    try {
+      await waitForReply(wait(self, item, probeMs, ms), ms);
+      return;
+    } catch (error) {
+      if (!(error instanceof errors.TimeoutError)) {
+        throw error;
+      }
+    }
+
+    const dragMs = remainingMs();
+    if (gestureFits(dragMs)) {
+      await waitForReply(scroll(self, element, gesture, dragMs), dragMs);
+    }
+  }
+}
+
+async function scrollUntilOnMobile(
+  self: FlutterDriver,
+  element: string,
+  wait: typeof waitFor,
+  {item, gesture}: ReturnType<typeof parseScrollUntilOptions>,
+  {remainingMs, waitForReply}: ReturnType<typeof createScrollDeadline>,
+) {
+  // Observe the finder immediately so a failure during a gesture is retained.
+  const finderTimeout = remainingMs();
+  const target = wait(self, item, finderTimeout, finderTimeout);
+  let pending = true;
+  const finishWait = () => {
+    pending = false;
+  };
+  void target.then(finishWait, finishWait);
+  while (pending) {
+    const ms = remainingMs();
+    if (ms !== undefined && gesture.durationMilliseconds >= ms) {
+      await waitForReply(target, ms);
+      break;
+    }
+    try {
+      await waitForReply(scroll(self, element, gesture, ms), ms);
+    } catch (error) {
+      if (error instanceof errors.TimeoutError || error instanceof errors.InvalidArgumentError) {
+        throw error;
+      }
+      // A transient gesture error can be retried while the finder is pending.
+      await delay(Math.min(10, remainingMs() ?? 10));
+    }
+  }
+  await target;
+}
+
 const scrollUntil =
   (wait: typeof waitFor, command: 'waitFor' | 'waitForTappable') =>
   async (self: FlutterDriver, element: string, opts: ScrollUntilOptions) => {
-    const {item, alignment, gesture, timeout} = parseScrollUntilOptions(opts);
+    const options = parseScrollUntilOptions(opts);
+    const {item, alignment, timeout} = options;
     // FIXME: Introduce a shared finite default for mobile and Chromium in a future breaking release.
-    const {remainingMs, waitForReply} = createScrollDeadline(timeout);
+    const deadline = createScrollDeadline(timeout);
     if (self.desktopChromium) {
       const center = await self.executeElementCommand(
         'get_offset',
         element,
         {
           offsetType: 'center',
-          timeout: remainingMs(),
+          timeout: deadline.remainingMs(),
         },
         null,
       );
-      await scrollUntilInBrowser(self.desktopChromium, command, center, opts, remainingMs);
-      return scrollIntoView(self, item, {alignment, timeout: remainingMs()}, null);
+      await scrollUntilInBrowser(self.desktopChromium, command, center, opts, deadline.remainingMs);
+      return scrollIntoView(self, item, {alignment, timeout: deadline.remainingMs()}, null);
     }
-    // Observe the finder immediately so a failure during a gesture is retained.
-    const finderTimeout = remainingMs();
-    const target = wait(self, item, finderTimeout, finderTimeout);
-    let pending = true;
-    const markSettled = () => {
-      pending = false;
-    };
-    void target.then(markSettled, markSettled);
-    while (pending) {
-      const ms = remainingMs();
-      if (ms !== undefined && gesture.durationMilliseconds >= ms) {
-        await waitForReply(target, ms);
-        break;
-      }
-      try {
-        await waitForReply(scroll(self, element, gesture, ms), ms);
-      } catch (error) {
-        if (error instanceof errors.TimeoutError || error instanceof errors.InvalidArgumentError) {
-          throw error;
-        }
-        // A transient gesture error can be retried while the finder is pending.
-        await delay(Math.min(10, remainingMs() ?? 10));
-      }
+    if (self.nativeDesktop) {
+      await scrollUntilOnNativeDesktop(self, element, wait, options, deadline);
+    } else {
+      await scrollUntilOnMobile(self, element, wait, options, deadline);
     }
-    await target;
-    const ms = remainingMs();
-    return await waitForReply(scrollIntoView(self, item, {alignment, timeout: ms}, ms), ms);
+    const ms = deadline.remainingMs();
+    return deadline.waitForReply(scrollIntoView(self, item, {alignment, timeout: ms}, ms), ms);
   };
 
 export const scrollUntilVisible = scrollUntil(waitFor, 'waitFor');

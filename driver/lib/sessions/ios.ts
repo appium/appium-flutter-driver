@@ -62,10 +62,12 @@ export async function connectIOSSession(
   iosdriver: XCUITestDriver,
   caps: Record<string, any>,
   clearLog: boolean = false,
+  previousIsolateId?: string | number,
 ): Promise<IsolateSocket> {
+  const preferredIsolateId = previousIsolateId ?? (this.connectedVmServiceUrl ? caps.isolateId : undefined);
   const observatoryWsUri = await getObservatoryWsUri.bind(this)(iosdriver, caps, clearLog);
   this.connectedVmServiceUrl = observatoryWsUri;
-  return await connectSocket.bind(this)(observatoryWsUri, iosdriver, caps);
+  return await connectSocket.bind(this)(observatoryWsUri, caps, {preferredIsolateId});
 }
 
 /**

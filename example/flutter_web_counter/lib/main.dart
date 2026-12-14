@@ -30,6 +30,7 @@ class Counter extends StatefulWidget {
 
 class _CounterState extends State<Counter> {
   int count = 0;
+  bool longPressed = false;
   String submitted = '';
 
   @override
@@ -46,7 +47,8 @@ class _CounterState extends State<Counter> {
           TextButton(
             key: const ValueKey('increment'),
             onPressed: () => setState(() => count++),
-            child: const Text('Increment'),
+            onLongPress: () => setState(() => longPressed = true),
+            child: Text(longPressed ? 'Long pressed' : 'Increment'),
           ),
           Expanded(
             child: ListView.builder(
