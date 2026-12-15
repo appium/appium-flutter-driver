@@ -1,3 +1,10 @@
+## [5.0.1](https://github.com/appium/appium-flutter-driver/compare/v5.0.0...v5.0.1) (2026-12-15)
+
+### Bug Fixes
+
+* **driver:** declare sharp as optional; verify the npm bundle on PRs ([#995](https://github.com/appium/appium-flutter-driver/issues/995)) ([757b5dd](https://github.com/appium/appium-flutter-driver/commit/757b5ddaedb24868ebc9a33913f73861e04f9e0c))
+* **driver:** throw the errors reported by the logger instead of swallowing them ([#996](https://github.com/appium/appium-flutter-driver/issues/996)) ([9e697e6](https://github.com/appium/appium-flutter-driver/commit/9e697e679f43ca0fdae8b3fcab39be47770a004b))
+
 ## [5.0.0](https://github.com/appium/appium-flutter-driver/compare/v4.7.0...v5.0.0) (2026-12-15)
 
 ### ⚠ BREAKING CHANGES
