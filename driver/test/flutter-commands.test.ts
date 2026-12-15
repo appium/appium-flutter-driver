@@ -818,7 +818,7 @@ describe('Flutter commands', () => {
           assert.equal(pkg, 'com.example.test');
           return [1234];
         },
-        forwardPort: async (_local: string, _remote: string) => {},
+        adbExec: async (_args: string[]) => {},
       };
       const caps = {platformName: 'Android', appPackage: 'com.example.test', maxRetryCount: 1};
       const log = {info() {}, debug() {}, error() {}};
@@ -859,8 +859,8 @@ describe('Flutter commands', () => {
     it('keeps a new announcement received while trying the cached endpoint', async (t) => {
       const {driver, monitor, adb, entry, port} = await fixture(t);
       monitor.restoreLastMatch(entry(1234, 1));
-      adb.forwardPort = async (_local, remote) => {
-        if (remote === '1') {
+      adb.adbExec = async (args) => {
+        if (args[3] === 'tcp:1') {
           monitor.clearlastMatch();
           monitor.restoreLastMatch(entry(1234, port));
           throw new Error('Old endpoint unavailable');

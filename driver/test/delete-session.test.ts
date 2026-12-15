@@ -6,28 +6,38 @@ import {FlutterDriver} from '../lib/driver.js';
 import {AndroidSession} from '../lib/platforms/android.js';
 
 // An Android session that forwarded a port for the Dart VM service.
-function androidSession(removePortForward: () => Promise<void>) {
+async function androidSession(removePortForward: () => Promise<void>) {
   const warnings: string[] = [];
   const proxydriver = {
     eventEmitter: new EventEmitter(),
-    adb: {removePortForward: mock.fn(removePortForward)},
+    adb: {
+      adbExec: async () => '',
+      curDeviceId: 'device',
+      getForwardList: async () => ['device tcp:51234 tcp:51234'],
+      removePortForward: mock.fn(removePortForward),
+    },
     deleteSession: mock.fn(async () => {}),
   };
   const driver = new FlutterDriver({}, false);
   driver.sessionId = 'test-session';
   driver._internalCaps = {...driver.caps, platformName: 'Android'};
   driver._proxydriver = proxydriver as unknown as FlutterDriver['_proxydriver'];
-  const session = new AndroidSession(proxydriver as never, {platformName: 'Android'}, driver.log);
-  // The session forwarded the port while connecting
-  (session as unknown as {forwardedPort: string}).forwardedPort = '51234';
+  const session = new AndroidSession(
+    proxydriver as never,
+    {
+      observatoryWsUri: 'ws://127.0.0.1:51234/ws',
+      skipPortForward: false,
+    },
+    driver.log,
+  );
   driver._platformSession = session;
-  driver._connectedVmServiceUrl = 'ws://127.0.0.1:51234/ws';
+  driver._connectedVmServiceUrl = await session.resolveVmServiceUrl();
   mock.method(driver.log, 'warn', (message: string) => warnings.push(message));
   return {driver, proxydriver, warnings};
 }
 
 it('deleteSession removes the port forward and deletes the proxy session', async () => {
-  const {driver, proxydriver, warnings} = androidSession(async () => {});
+  const {driver, proxydriver, warnings} = await androidSession(async () => {});
 
   await driver.deleteSession();
 
@@ -39,7 +49,7 @@ it('deleteSession removes the port forward and deletes the proxy session', async
 });
 
 it('deleteSession still deletes the proxy session when the port forward cannot be removed', async () => {
-  const {driver, proxydriver, warnings} = androidSession(async () => {
+  const {driver, proxydriver, warnings} = await androidSession(async () => {
     throw new Error("adb: error: listener 'tcp:51234' not found");
   });
 

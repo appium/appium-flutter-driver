@@ -46,7 +46,12 @@ const isListening = (port: number) =>
 it('releases the Android port forward and the log monitor when the VM connection fails at startup', async () => {
   const port = await unusedPort();
   const {logs, announce} = announcedLog(port);
-  const adb = {forwardPort: mock.fn(async () => {}), removePortForward: mock.fn(async () => {})};
+  const adb = {
+    adbExec: mock.fn(async () => ''),
+    curDeviceId: 'device',
+    getForwardList: async () => [`device tcp:${port} tcp:${port}`],
+    removePortForward: mock.fn(async () => {}),
+  };
   mock.method(AndroidUiautomator2Driver.prototype, 'createSession', async function (this: any) {
     this.adb = adb;
     this.eventEmitter.emit('syslogStarted', logs);
@@ -58,7 +63,7 @@ it('releases the Android port forward and the log monitor when the VM connection
     /Cannot connect/,
   );
 
-  assert.deepEqual(adb.forwardPort.mock.calls[0].arguments, [`${port}`, `${port}`]);
+  assert.deepEqual(adb.adbExec.mock.calls[0].arguments, [['forward', '--no-rebind', `tcp:${port}`, `tcp:${port}`]]);
   assert.deepEqual(adb.removePortForward.mock.calls[0].arguments, [`${port}`]);
   assert.equal(logs.listenerCount('output'), 0, 'the log monitor is stopped');
 });
@@ -81,4 +86,35 @@ it('releases the iOS local forwarding server and the log monitor when the VM con
 
   assert.equal(await isListening(forwardingPort), false, 'the local forwarding server is closed');
   assert.equal(logs.listenerCount('output'), 0, 'the log monitor is stopped');
+});
+
+it('deletes the started Android proxy once and preserves the conflict on a port owned by another device', async () => {
+  const conflict = new Error('cannot rebind existing socket');
+  const adb = {
+    adbExec: async () => {
+      throw conflict;
+    },
+    curDeviceId: 'device',
+    getForwardList: async () => ['other tcp:9999 tcp:43210'],
+    removePortForward: mock.fn(async () => {}),
+  };
+  const create = mock.method(AndroidUiautomator2Driver.prototype, 'createSession', async function (this: any) {
+    this.adb = adb;
+  });
+  const remove = mock.method(AndroidUiautomator2Driver.prototype, 'deleteSession', async () => {
+    throw new Error('proxy cleanup failed');
+  });
+  const caps = {
+    appPackage: 'com.example.app',
+    observatoryWsUri: 'ws://127.0.0.1:43210/ws',
+    skipPortForward: false,
+    forwardingPort: 9999,
+  };
+  await assert.rejects(
+    new AndroidPlatform().start({log: noopLog} as never, caps, w3cCaps()),
+    (err) => err === conflict,
+  );
+  assert.equal(create.mock.callCount(), 1);
+  assert.equal(remove.mock.callCount(), 1);
+  assert.equal(adb.removePortForward.mock.callCount(), 0);
 });
