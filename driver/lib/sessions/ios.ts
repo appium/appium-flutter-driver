@@ -71,7 +71,8 @@ export async function connectIOSSession(
 }
 
 /**
- * Reads iOS device logs until the Flutter observatory WebSocket URL is found.
+ * Resolves the Flutter VM service WebSocket URL: the pinned `dartVmServicePort`, or the one
+ * announced in the iOS device log.
  */
 export async function getObservatoryWsUri(
   this: FlutterDriver,
@@ -92,6 +93,11 @@ export async function getObservatoryWsUri(
     if (caps.skipPortForward === undefined || caps.skipPortForward) {
       return urlObject.toJSON();
     }
+  } else if (typeof caps.dartVmServicePort === 'number') {
+    // The engine binds to this exact port without auth codes (see `injectDartVmServicePortFlags`), so the
+    // URL is known. Scanning the device log is not needed; it can come up empty (e.g. diagnosticd is off).
+    this.log.info(`Using the pinned dartVmServicePort=${caps.dartVmServicePort}`);
+    urlObject = new URL(`ws://${LOCALHOST}:${caps.dartVmServicePort}/ws`);
   } else {
     if (!this._logmon) {
       throw new Error(
@@ -107,28 +113,13 @@ export async function getObservatoryWsUri(
       this.log.error(e);
     }
     if (!lastMatch) {
-      // If `dartVmServicePort` is set, the engine was instructed to bind to
-      // that exact port at launch via the flags injected by
-      // `injectDartVmServicePortFlags`. The syslog line normally confirms this,
-      // but iOS unified-logging privacy filters can silently drop the Flutter
-      // framework's "Dart VM service is listening on …" line on some launches.
-      // Fall back to the requested port — the engine is reachable there.
-      if (typeof caps.dartVmServicePort === 'number') {
-        this.log.info(
-          `LogMonitor scan exhausted; falling back to ` +
-            `dartVmServicePort=${caps.dartVmServicePort} from capabilities`,
-        );
-        urlObject = new URL(`ws://${LOCALHOST}:${caps.dartVmServicePort}/ws`);
-      } else {
-        throw new Error(
-          `No observatory URL matching to '${OBSERVATORY_URL_PATTERN}' was found in the device log. ` +
-            `Please make sure the application under test is configured properly according to ` +
-            `https://github.com/appium/appium-flutter-driver#usage and that it does not crash on startup.`,
-        );
-      }
-    } else {
-      urlObject = extractObservatoryUrl(lastMatch) as URL;
+      throw new Error(
+        `No observatory URL matching to '${OBSERVATORY_URL_PATTERN}' was found in the device log. ` +
+          `Please make sure the application under test is configured properly according to ` +
+          `https://github.com/appium/appium-flutter-driver#usage and that it does not crash on startup.`,
+      );
     }
+    urlObject = extractObservatoryUrl(lastMatch) as URL;
   }
   if (!proxydriver.isRealDevice()) {
     this.log.info(`Running on iOS simulator`);

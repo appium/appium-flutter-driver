@@ -82,21 +82,49 @@ it('gives XCUITest its own copy of the session capabilities', async () => {
   }
 });
 
-// A pinned port makes the log scan unnecessary, but the driver still waits out its whole retry budget
-// (30 x 2s by default) when the device log has no VM service line, e.g. on a CI simulator.
-it(
-  'does not wait for the device log when dartVmServicePort is pinned',
-  {todo: 'The log scan runs to the end of maxRetryCount x retryBackoffTime before the pinned port is used'},
-  async () => {
-    const logmon = new LogMonitor(new EventEmitter(), async () => false).start();
-    const driver = {log: noopLog, _logmon: logmon};
-    const caps = {dartVmServicePort: 8283, maxRetryCount: 5, retryBackoffTime: 400};
-    const started = Date.now();
+const simulator = {isRealDevice: () => false};
+const vmServiceLine = (url: string) => ({
+  timestamp: 0,
+  level: 'INFO',
+  message: `flutter: The Dart VM service is listening on ${url}`,
+});
 
-    const url = await getObservatoryWsUri.call(driver, {isRealDevice: () => false}, caps);
+it('does not wait for the device log when dartVmServicePort is pinned', async () => {
+  const logmon = new LogMonitor(new EventEmitter(), async () => false).start();
+  const waitForLastMatchExist = mock.method(logmon, 'waitForLastMatchExist');
+  const driver = {log: noopLog, _logmon: logmon};
 
-    assert.equal(url, 'ws://127.0.0.1:8283/ws');
-    // The unfixed scan takes about 1.6s here
-    assert.ok(Date.now() - started < 500, `took ${Date.now() - started} ms`);
-  },
-);
+  const url = await getObservatoryWsUri.call(driver, simulator, {dartVmServicePort: 8283});
+
+  assert.equal(url, 'ws://127.0.0.1:8283/ws');
+  assert.equal(waitForLastMatchExist.mock.callCount(), 0);
+});
+
+it('pins the port even when the device log has no VM service line and no log monitor runs', async () => {
+  const url = await getObservatoryWsUri.call({log: noopLog, _logmon: null}, simulator, {dartVmServicePort: 8283});
+
+  assert.equal(url, 'ws://127.0.0.1:8283/ws');
+});
+
+it('reads the VM service URL from the device log when the port is not pinned', async () => {
+  const logs = new EventEmitter();
+  const logmon = new LogMonitor(logs, async (entry) => entry.message.includes('VM service')).start();
+  logs.emit('output', vmServiceLine('http://127.0.0.1:50123/abc=/'));
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const url = await getObservatoryWsUri.call({log: noopLog, _logmon: logmon}, simulator, {
+    maxRetryCount: 1,
+    retryBackoffTime: 1,
+  });
+
+  assert.equal(url, 'ws://127.0.0.1:50123/abc=/ws');
+});
+
+it('fails when the port is not pinned and the device log has no VM service line', async () => {
+  const logmon = new LogMonitor(new EventEmitter(), async () => false).start();
+
+  await assert.rejects(
+    getObservatoryWsUri.call({log: noopLog, _logmon: logmon}, simulator, {maxRetryCount: 1, retryBackoffTime: 1}),
+    /No observatory URL matching/,
+  );
+});
