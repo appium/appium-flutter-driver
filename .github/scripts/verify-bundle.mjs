@@ -1,59 +1,104 @@
 // Verifies a staged npm bundle. Run from the package dir (driver/).
 // Usage: BUNDLE=<extracted package dir> UNBUNDLED="sharp ..." node verify-bundle.mjs
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
-import fs from 'node:fs';
+import {execFile} from 'node:child_process';
+import {access, readdir, readFile} from 'node:fs/promises';
 import path from 'node:path';
+import {promisify} from 'node:util';
 
-const bundle = process.env.BUNDLE;
-const unbundled = new Set((process.env.UNBUNDLED ?? '').split(/\s+/).filter(Boolean));
-const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
-const own = readJson('package.json');
-const staged = readJson(path.join(bundle, 'package.json'));
-const modules = path.join(bundle, 'node_modules');
+const execFileAsync = promisify(execFile);
 
-// runtime dependencies are bundled and present
-const runtime = Object.keys(own.dependencies ?? {}).filter((n) => !unbundled.has(n));
-assert.deepEqual([...staged.bundleDependencies].sort(), [...runtime].sort());
-for (const name of runtime) {
-  assert.ok(fs.existsSync(path.join(modules, name, 'package.json')), `Missing ${name}`);
+const PUBLISHED_FILES = ['build', 'lib', 'scripts', 'LICENSE', 'README.md'];
+
+const readJson = async (file) => JSON.parse(await readFile(file, 'utf8'));
+const exists = (file) =>
+  access(file).then(
+    () => true,
+    () => false,
+  );
+
+/** Names of everything in the production dependency tree (excluding dev and peer). */
+async function productionTree() {
+  const names = new Set();
+  const walk = (node) => {
+    for (const [name, child] of Object.entries(node.dependencies ?? {})) {
+      names.add(name);
+      walk(child);
+    }
+  };
+  const {stdout} = await execFileAsync('npm', ['ls', '--omit=dev', '--omit=peer', '--all', '--json'], {
+    maxBuffer: 1 << 28,
+  });
+  walk(JSON.parse(stdout));
+  return names;
 }
 
-// every dependency is exact-pinned
-for (const field of ['dependencies', 'optionalDependencies']) {
-  for (const [name, range] of Object.entries(staged[field] ?? {})) {
-    assert.match(range, /^\d+\.\d+\.\d+/, `${name} is not pinned: ${range}`);
+/** Runtime dependencies are bundled, present and exact-pinned. */
+async function verifyDependencies({own, staged, modules, unbundled}) {
+  const runtime = Object.keys(own.dependencies ?? {}).filter((n) => !unbundled.has(n));
+  assert.deepEqual([...staged.bundleDependencies].sort(), [...runtime].sort());
+  for (const name of runtime) {
+    assert.ok(await exists(path.join(modules, name, 'package.json')), `Missing ${name}`);
+  }
+  for (const field of ['dependencies', 'optionalDependencies']) {
+    for (const [name, range] of Object.entries(staged[field] ?? {})) {
+      assert.match(range, /^\d+\.\d+\.\d+/, `${name} is not pinned: ${range}`);
+    }
+  }
+  return runtime.length;
+}
+
+/** Dev dependencies, scripts and Appium itself are not part of the package. */
+async function verifyExclusions({own, staged, modules}) {
+  assert.equal(staged.devDependencies, undefined);
+  assert.equal(staged.scripts, undefined);
+
+  const prod = await productionTree();
+  for (const name of Object.keys(own.devDependencies ?? {})) {
+    assert.ok(prod.has(name) || !(await exists(path.join(modules, name))), `Dev dependency embedded: ${name}`);
+  }
+
+  assert.ok(!(await exists(path.join(modules, 'appium'))), 'Appium must remain a peer dependency');
+  assert.ok(staged.peerDependencies?.appium, 'Missing appium peer dependency');
+}
+
+/** Unbundled packages must not ship the CI runner's native binaries. */
+async function verifyNoEmbeddedNatives({modules}) {
+  const img = path.join(modules, '@img');
+  const entries = (await exists(img)) ? await readdir(img) : [];
+  const natives = entries.filter((n) => n.startsWith('sharp-'));
+  assert.deepEqual(natives, [], `Embedded sharp binaries: ${natives}`);
+}
+
+async function verifyPublishedFiles({bundle}) {
+  for (const file of PUBLISHED_FILES) {
+    assert.ok(await exists(path.join(bundle, file)), `Missing ${file}`);
   }
 }
 
-// dev dependencies and scripts are dropped
-assert.equal(staged.devDependencies, undefined);
-assert.equal(staged.scripts, undefined);
-
-// anything outside the production tree must not be embedded
-const prod = new Set();
-const walk = (node) => {
-  for (const [name, child] of Object.entries(node.dependencies ?? {})) {
-    prod.add(name);
-    walk(child);
+async function main() {
+  const bundle = process.env.BUNDLE;
+  if (!bundle) {
+    throw new Error('BUNDLE must point to the extracted package directory');
   }
-};
-walk(JSON.parse(execFileSync('npm', ['ls', '--omit=dev', '--omit=peer', '--all', '--json'], {maxBuffer: 1 << 28})));
-for (const name of Object.keys(own.devDependencies ?? {})) {
-  assert.ok(prod.has(name) || !fs.existsSync(path.join(modules, name)), `Dev dependency embedded: ${name}`);
+  const ctx = {
+    bundle,
+    modules: path.join(bundle, 'node_modules'),
+    unbundled: new Set((process.env.UNBUNDLED ?? '').split(/\s+/).filter(Boolean)),
+    own: await readJson('package.json'),
+    staged: await readJson(path.join(bundle, 'package.json')),
+  };
+
+  const bundled = await verifyDependencies(ctx);
+  await verifyExclusions(ctx);
+  await verifyNoEmbeddedNatives(ctx);
+  await verifyPublishedFiles(ctx);
+  console.log(`OK: ${bundled} bundled dependencies verified`);
 }
 
-// appium stays a peer
-assert.ok(!fs.existsSync(path.join(modules, 'appium')), 'Appium must remain a peer dependency');
-assert.ok(staged.peerDependencies?.appium, 'Missing appium peer dependency');
-
-// unbundled packages ship no runner-specific native binaries
-const img = path.join(modules, '@img');
-const natives = fs.existsSync(img) ? fs.readdirSync(img).filter((n) => n.startsWith('sharp-')) : [];
-assert.deepEqual(natives, [], `Embedded sharp binaries: ${natives}`);
-
-// published files
-for (const file of ['build', 'lib', 'scripts', 'LICENSE', 'README.md']) {
-  assert.ok(fs.existsSync(path.join(bundle, file)), `Missing ${file}`);
+try {
+  await main();
+} catch (err) {
+  console.error(err.message);
+  process.exitCode = 1;
 }
-console.log(`OK: ${runtime.length} bundled dependencies verified`);
