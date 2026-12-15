@@ -41,8 +41,15 @@ jobs:
           head=$(read_version < $app/pubspec.yaml)
           [[ -n "$base" ]] || { echo "No previous version to compare with"; exit 0; }
           # Inputs of the released builds; tests and workflows do not need a new release.
-          if git diff --quiet "$BASE_SHA" HEAD -- $app/lib $app/integration_main.dart $app/pubspec.lock \
-              $app/android $app/ios $app/web example/dart; then
+          inputs_changed() {
+            ! git diff --quiet "$BASE_SHA" HEAD -- $app/lib $app/integration_main.dart $app/pubspec.lock \
+              $app/android $app/ios $app/web example/dart
+          }
+          # pubspec.yaml counts unless only its version line changed.
+          pubspec_changed() {
+            git diff -U0 "$BASE_SHA" HEAD -- $app/pubspec.yaml | grep -E '^[+-]' | grep -Evq '^(\+\+\+|---|[+-]version:)'
+          }
+          if ! inputs_changed && ! pubspec_changed; then
             exit 0
           fi
           if [[ "$base" == "$head" ]]; then
