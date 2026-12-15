@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
 import {afterEach, beforeEach, it, mock} from 'node:test';
 
 import {XCUITestDriver} from 'appium-xcuitest-driver';
 
 import {FlutterDriver} from '../build/lib/driver.js';
-import {startIOSSession} from '../build/lib/sessions/ios.js';
+import {getObservatoryWsUri, startIOSSession} from '../build/lib/sessions/ios.js';
+import {LogMonitor} from '../build/lib/sessions/log-monitor.js';
 
 const noopLog = {info() {}, debug() {}, warn() {}, error() {}};
 type Capabilities = Record<string, unknown>;
@@ -79,3 +81,22 @@ it('gives XCUITest its own copy of the session capabilities', async () => {
     await driver.deleteSession();
   }
 });
+
+// A pinned port makes the log scan unnecessary, but the driver still waits out its whole retry budget
+// (30 x 2s by default) when the device log has no VM service line, e.g. on a CI simulator.
+it(
+  'does not wait for the device log when dartVmServicePort is pinned',
+  {todo: 'The log scan runs to the end of maxRetryCount x retryBackoffTime before the pinned port is used'},
+  async () => {
+    const logmon = new LogMonitor(new EventEmitter(), async () => false).start();
+    const driver = {log: noopLog, _logmon: logmon};
+    const caps = {dartVmServicePort: 8283, maxRetryCount: 5, retryBackoffTime: 400};
+    const started = Date.now();
+
+    const url = await getObservatoryWsUri.call(driver, {isRealDevice: () => false}, caps);
+
+    assert.equal(url, 'ws://127.0.0.1:8283/ws');
+    // The unfixed scan takes about 1.6s here
+    assert.ok(Date.now() - started < 500, `took ${Date.now() - started} ms`);
+  },
+);
