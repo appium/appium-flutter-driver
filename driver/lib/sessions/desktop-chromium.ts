@@ -26,9 +26,16 @@ const START_COMMAND = `
 export class DesktopChromium {
   private readonly driver: Chromedriver;
 
+  /**
+   * @param port Port for the browser driver server.
+   * @param browserName Browser to automate.
+   * @param allowUnverifiedExecutable Skip SHA-256 verification of ChromeDriver or Edge WebDriver
+   * only when the Appium server enables `chromedriver_allow_any_executable`.
+   */
   constructor(
     port?: number,
     private readonly browserName: 'chrome' | 'MicrosoftEdge' = 'chrome',
+    allowUnverifiedExecutable = false,
   ) {
     const executable =
       browserName === 'MicrosoftEdge' ? process.env.MSEDGEDRIVER_EXECUTABLE : process.env.CHROMEDRIVER_EXECUTABLE;
@@ -40,6 +47,7 @@ export class DesktopChromium {
     this.driver = new Chromedriver({
       port: port?.toString(),
       executable,
+      allowUnverifiedExecutable,
     });
   }
 

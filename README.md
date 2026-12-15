@@ -42,7 +42,7 @@ If you'd like to test a release app, which can be released from app store as-is,
 
 ## Installation
 
-Appium Flutter Driver version `3.0.0` requires Appium 3.
+This driver requires Appium 4, Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, and npm 10 or newer. For Appium 3, use Appium Flutter Driver 4.7.0, the last release that supports it (`appium driver install --source=npm appium-flutter-driver@4.7.0`).
 
 The driver package is ESM-only. Appium loads it as an extension automatically; programmatic Node.js consumers must use `import` or dynamic `import()` instead of `require()`.
 
@@ -101,6 +101,8 @@ Windows also supports Microsoft Edge. Install Edge and a matching Microsoft Edge
 For Chrome, install Chrome on the Appium host and set `CHROMEDRIVER_EXECUTABLE` to the absolute path of a matching ChromeDriver before starting Appium. Serve a Flutter web test build that calls `enableFlutterDriverExtension()` before `runApp()`.
 
 In the Flutter web test entry point, import `driverLog` from `package:flutter_driver/flutter_driver.dart` and set `driverLog = (source, message) => debugPrint('$source: $message');` before enabling the extension. Flutter 3.41’s default driver logger writes to stderr, which can prevent failed commands from publishing their reply in a browser. See the [counter entry point](example/flutter_web_counter/lib/main.dart).
+
+Appium checks the SHA-256 of ChromeDriver and Edge WebDriver before launching them. If a trusted host binary is missing from the checksum list, the server operator can opt in with `--allow-insecure=flutter:chromedriver_allow_any_executable`.
 
 The example uses WebdriverIO and two widgets with the value keys `increment` and `count`. Use the host platform name (`Mac`, `Windows`, or `Linux`). Set `appium:headless` to `true` for headless Chrome. For parallel sessions, give each session a distinct `appium:chromedriverPort` (default 9515).
 
@@ -361,7 +363,7 @@ Please replace them properly with your client.
     <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/startTracing.html">startTracing</a></td><td>❌</td><td>❌</td><td>❌</td><td>❌</td><td>❌</td><td></td><td>Session</td></tr>
     <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/stopTracingAndDownloadTimeline.html">stopTracingAndDownloadTimeline</a></td><td>❌</td><td>❌</td><td>❌</td><td>❌</td><td>❌</td><td></td><td>Session</td></tr>
     <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/tap.html">tap</a></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td><a href="https://github.com/appium/appium-flutter-driver/blob/5df7386b59bb99008cb4cff262552c7259bb2af2/example/src/index.js#L46"><code>driver.elementClick(buttonFinder)</code></a></td><td>Widget</td></tr>
-    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/tap.html">tap</a></td><td>❌</td><td>❌</td><td>❌</td><td>❌</td><td>❌</td><td><a href="https://github.com/appium/appium-flutter-driver/blob/5df7386b59bb99008cb4cff262552c7259bb2af2/example/src/index.js#L47"><code>driver.touchAction({action: 'tap', element: {elementId: buttonFinder}})</code></a> (legacy API; use <code>elementClick</code> with Appium 3)</td><td>Widget</td></tr>
+    <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/tap.html">tap</a></td><td>❌</td><td>❌</td><td>❌</td><td>❌</td><td>❌</td><td><a href="https://github.com/appium/appium-flutter-driver/blob/5df7386b59bb99008cb4cff262552c7259bb2af2/example/src/index.js#L47"><code>driver.touchAction({action: 'tap', element: {elementId: buttonFinder}})</code></a> (legacy API; use <code>elementClick</code> with Appium 3 or newer)</td><td>Widget</td></tr>
     <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/tap.html">tap</a></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td><a href="https://github.com/appium/appium-flutter-driver/blob/5df7386b59bb99008cb4cff262552c7259bb2af2/example/src/index.js#L47"><code>driver.execute('flutter:clickElement', buttonFinder, {timeout:5000})</code></a></td><td>Widget</td></tr>
     <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/traceAction.html">traceAction</a></td><td>❌</td><td>❌</td><td>❌</td><td>❌</td><td>❌</td><td></td><td>Session</td></tr>
     <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/waitFor.html">waitFor</a></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:waitFor', buttonFinder, 100)</code></td><td>Widget</td></tr>

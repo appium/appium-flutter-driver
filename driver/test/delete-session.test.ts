@@ -12,27 +12,20 @@ function androidSession(removePortForward: () => Promise<void>) {
     adb: {removePortForward: mock.fn(removePortForward)},
     deleteSession: mock.fn(async () => {}),
   };
-  const driver = {
-    sessionId: 'test-session' as string | null,
-    internalCaps: {platformName: 'Android'},
-    log: {info() {}, debug() {}, warn: (message: string) => warnings.push(message), error() {}},
-    _logmon: null,
-    portForwardLocalPort: '51234',
-    connectedVmServiceUrl: 'ws://127.0.0.1:51234/ws' as string | null,
-    proxydriver: proxydriver as typeof proxydriver | null,
-    desktopChromium: undefined,
-    isCommandsQueueEnabled: false,
-    clearNewCommandTimeout: async () => {},
-  };
+  const driver = new FlutterDriver({}, false);
+  driver.sessionId = 'test-session';
+  driver.internalCaps = {...driver.caps, platformName: 'Android'};
+  driver.proxydriver = proxydriver as unknown as FlutterDriver['proxydriver'];
+  driver.portForwardLocalPort = '51234';
+  driver.connectedVmServiceUrl = 'ws://127.0.0.1:51234/ws';
+  mock.method(driver.log, 'warn', (message: string) => warnings.push(message));
   return {driver, proxydriver, warnings};
 }
-
-const deleteSession = (driver: unknown) => FlutterDriver.prototype.deleteSession.call(driver as FlutterDriver);
 
 it('deleteSession removes the port forward and deletes the proxy session', async () => {
   const {driver, proxydriver, warnings} = androidSession(async () => {});
 
-  await deleteSession(driver);
+  await driver.deleteSession();
 
   assert.deepEqual(proxydriver.adb.removePortForward.mock.calls[0].arguments, ['51234']);
   assert.equal(proxydriver.deleteSession.mock.callCount(), 1);
@@ -46,7 +39,7 @@ it('deleteSession still deletes the proxy session when the port forward cannot b
     throw new Error("adb: error: listener 'tcp:51234' not found");
   });
 
-  await deleteSession(driver);
+  await driver.deleteSession();
 
   assert.equal(proxydriver.adb.removePortForward.mock.callCount(), 1);
   assert.equal(proxydriver.deleteSession.mock.callCount(), 1);

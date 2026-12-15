@@ -1,3 +1,4 @@
+import type {W3CDriverCaps} from '@appium/types';
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import type {XCUITestDriver} from 'appium-xcuitest-driver';
 import {errors} from 'appium/driver.js';
@@ -50,7 +51,12 @@ export const reConnectFlutterDriver = async function (
   }
 };
 
-export const createSession: any = async function (this: FlutterDriver, sessionId: string, caps, ...args) {
+export const createSession: any = async function (
+  this: FlutterDriver,
+  sessionId: string,
+  caps,
+  w3cCaps: W3CDriverCaps,
+) {
   try {
     if (['mac', 'windows'].includes(_.toLower(caps.platformName)) && !caps.browserName) {
       await startNativeDesktopSession.call(this, caps);
@@ -68,19 +74,23 @@ export const createSession: any = async function (this: FlutterDriver, sessionId
             'Desktop Flutter sessions require browserName "chrome" or, on Windows, "MicrosoftEdge"',
           );
         }
-        this.desktopChromium = new DesktopChromium(caps.chromedriverPort, isEdge ? 'MicrosoftEdge' : 'chrome');
+        this.desktopChromium = new DesktopChromium(
+          caps.chromedriverPort,
+          isEdge ? 'MicrosoftEdge' : 'chrome',
+          this.isFeatureEnabled('chromedriver_allow_any_executable'),
+        );
         const browserCaps = await this.desktopChromium.start(caps.headless, caps.clipboardOrigin);
         return [sessionId, {...this.opts, browserVersion: browserCaps.browserVersion}];
       }
       case PLATFORM.IOS:
-        [this.proxydriver, this.socket] = await startIOSSession.bind(this)(caps, ...args);
+        [this.proxydriver, this.socket] = await startIOSSession.bind(this)(caps, w3cCaps);
         (this.proxydriver as XCUITestDriver).relaxedSecurityEnabled = this.relaxedSecurityEnabled;
         (this.proxydriver as XCUITestDriver).denyInsecure = this.denyInsecure;
         (this.proxydriver as XCUITestDriver).allowInsecure = this.allowInsecure;
 
         break;
       case PLATFORM.ANDROID:
-        [this.proxydriver, this.socket] = await startAndroidSession.bind(this)(caps, ...args);
+        [this.proxydriver, this.socket] = await startAndroidSession.bind(this)(caps, w3cCaps);
         (this.proxydriver as AndroidUiautomator2Driver).relaxedSecurityEnabled = this.relaxedSecurityEnabled;
         (this.proxydriver as AndroidUiautomator2Driver).denyInsecure = this.denyInsecure;
         (this.proxydriver as AndroidUiautomator2Driver).allowInsecure = this.allowInsecure;

@@ -7,10 +7,36 @@ import {errors} from 'appium/driver.js';
 
 import {execute} from '../build/lib/commands/execute.js';
 import {scrollUntilTapable} from '../build/lib/commands/execute/scroll.js';
-import type {FlutterDriver} from '../build/lib/driver.js';
+import {FlutterDriver} from '../build/lib/driver.js';
 import {DesktopChromium} from '../build/lib/sessions/desktop-chromium.js';
 import {FlutterCommandTimeoutError} from '../build/lib/sessions/errors.js';
 import {executeElementCommand} from '../build/lib/sessions/observatory.js';
+
+it('applies the server checksum policy to the desktop browser driver', async (t) => {
+  const allowUnverified: boolean[] = [];
+  t.mock.method(Chromedriver.prototype, 'start', async function (this: Chromedriver) {
+    allowUnverified.push(this.allowUnverifiedExecutable);
+    return {browserVersion: 'test'};
+  });
+  t.mock.method(Chromedriver.prototype, 'stop', async () => {});
+  const alwaysMatch = {platformName: 'Mac', browserName: 'chrome', 'appium:automationName': 'Flutter'};
+  const feature = 'flutter:chromedriver_allow_any_executable';
+  for (const [allow, deny] of [
+    [[], []],
+    [[feature], []],
+    [[feature], [feature]],
+  ]) {
+    const driver = new FlutterDriver({}, false);
+    driver.allowInsecure = allow;
+    driver.denyInsecure = deny;
+    try {
+      await driver.createSession({alwaysMatch, firstMatch: [{}]});
+    } finally {
+      await driver.deleteSession();
+    }
+  }
+  assert.deepEqual(allowUnverified, [false, true, false]);
+});
 
 it('keeps a late Flutter web reply separate from the next command', async (t) => {
   const received: Record<string, string>[] = [];

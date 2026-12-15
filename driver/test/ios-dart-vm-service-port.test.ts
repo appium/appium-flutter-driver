@@ -3,6 +3,7 @@ import {afterEach, beforeEach, it, mock} from 'node:test';
 
 import {XCUITestDriver} from 'appium-xcuitest-driver';
 
+import {FlutterDriver} from '../build/lib/driver.js';
 import {startIOSSession} from '../build/lib/sessions/ios.js';
 
 const noopLog = {info() {}, debug() {}, warn() {}, error() {}};
@@ -30,9 +31,9 @@ it('forwards the injected VM service flags to XCUITest', async () => {
     {'appium:processArguments': {args: ['--foo'], env: {A: '1'}}},
   ]);
 
-  await start(caps, forwarded, undefined, {});
+  await start(caps, forwarded);
 
-  assert.equal(forwardedArgs[0], forwarded);
+  assert.deepEqual(forwardedArgs, [forwarded]);
   assert.deepEqual(forwarded.alwaysMatch['appium:processArguments'], {
     args: ['--foo', '--vm-service-port=9123', '--disable-service-auth-codes'],
     env: {A: '1'},
@@ -58,4 +59,23 @@ it('forwards the W3C caps unchanged when dartVmServicePort is not set', async ()
   await start({}, forwarded);
 
   assert.deepEqual(forwardedArgs[0], w3cCaps({'appium:app': 'x'}));
+});
+
+it('gives XCUITest its own copy of the session capabilities', async () => {
+  mock.method(XCUITestDriver.prototype, 'deleteSession', async () => {});
+  const requested = w3cCaps({platformName: 'iOS', 'appium:dartVmServicePort': 9123});
+  const driver = new FlutterDriver({}, false);
+
+  try {
+    await driver.createSession(requested);
+
+    const [forwarded] = forwardedArgs as [ReturnType<typeof w3cCaps>];
+    assert.notEqual(forwarded, requested);
+    assert.deepEqual(forwarded.alwaysMatch['appium:processArguments'], {
+      args: ['--vm-service-port=9123', '--disable-service-auth-codes'],
+    });
+    assert.deepEqual(requested, w3cCaps({platformName: 'iOS', 'appium:dartVmServicePort': 9123}));
+  } finally {
+    await driver.deleteSession();
+  }
 });

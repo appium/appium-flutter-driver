@@ -42,22 +42,23 @@ jobs:
       uses: maxim-lobanov/setup-xcode@v1
       with:
         xcode-version: ${{ env.XCODE_VERSION }}
+    - run: xcrun --sdk iphonesimulator --show-sdk-version
     - run: defaults write com.apple.iphonesimulator PasteboardAutomaticSync -bool false
 
     # Start Appium
-    - run: npm install -g appium
+    - run: npm install -g appium@4
     - run: npm install
       working-directory:
         driver
     - name: Download the simulator WDA used by the Flutter driver
       working-directory: driver
-      run: node node_modules/appium-xcuitest-driver/scripts/download-wda.mjs --platform=iOS --kind=sim --outdir="$RUNNER_TEMP/wda"
+      run: node scripts/download-wda-sim.mjs --platform=iOS --kind=sim --outdir="$RUNNER_TEMP/wda"
     - name: Start Appium with the downloaded WDA
       env:
         WDA_CAPABILITIES: >-
           {"appium:isHeadless":true,"appium:usePreinstalledWDA":true,"appium:prebuiltWDAPath":"${{ runner.temp }}/wda/WebDriverAgentRunner-Runner.app"}
       run: |
-        appium driver install --source=local driver
+        appium driver install --source=local "$GITHUB_WORKSPACE/driver"
         nohup appium --default-capabilities "$WDA_CAPABILITIES" --log-timestamp --log-no-colors > appium.log &
 
     - name: Set up Ruby
@@ -107,12 +108,12 @@ jobs:
         node-version: 'lts/*'
 
     # Start Appium
-    - run: npm install -g appium
+    - run: npm install -g appium@4
     - run: npm install
       working-directory:
         driver
     - run: |
-        appium driver install --source=local driver
+        appium driver install --source=local "$GITHUB_WORKSPACE/driver"
         nohup appium --log-timestamp --log-no-colors > appium.log &
 
     - name: Enable KVM group perms

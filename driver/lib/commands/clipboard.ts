@@ -37,6 +37,5 @@ export const getClipboard = async function (this: FlutterDriver, contentType?: s
   if (this.desktopChromium) {
     return this.desktopChromium.clipboard(contentType);
   }
-  // @ts-expect-error The two native drivers declare different content types.
   return await this.proxydriver?.getClipboard(contentType);
 };
