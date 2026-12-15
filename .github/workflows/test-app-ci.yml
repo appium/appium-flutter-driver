@@ -32,6 +32,8 @@ jobs:
         working-directory: .
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           app=example/flutter_test_app
           read_version() { sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p'; }
@@ -44,7 +46,11 @@ jobs:
             exit 0
           fi
           if [[ "$base" == "$head" ]]; then
-            echo "::error file=$app/pubspec.yaml::The app sources changed; bump version ($head) so a new build is released"
+            echo "::error file=$app/pubspec.yaml::The app sources changed; bump the version number before the + ($head) so a new build is released"
+            exit 1
+          fi
+          if gh release view "flutter-test-app-v$head" > /dev/null 2>&1; then
+            echo "::error file=$app/pubspec.yaml::Release flutter-test-app-v$head already exists; use a new version"
             exit 1
           fi
       - uses: subosito/flutter-action@v2
@@ -57,5 +63,3 @@ jobs:
 
   build:
     uses: ./.github/workflows/test-app-build.yml
-    with:
-      upload_pr_artifacts: ${{ github.event_name == 'pull_request' }}

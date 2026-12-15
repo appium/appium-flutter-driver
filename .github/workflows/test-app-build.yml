@@ -1,30 +1,9 @@
 name: Build Flutter test app (Reusable)
 
 # Builds the debug Android APK and the iOS simulator app of example/flutter_test_app.
-# Nothing is published: the files are attached to the workflow run or to a GitHub release.
+# Nothing is published: the files are uploaded as workflow artifacts (7 days).
 on:
   workflow_call:
-    inputs:
-      upload_pr_artifacts:
-        description: 'Upload the builds as workflow artifacts'
-        required: false
-        type: boolean
-        default: false
-      upload_release_artifacts:
-        description: 'Attach the builds to the GitHub release release_tag'
-        required: false
-        type: boolean
-        default: false
-      release_tag:
-        description: 'Release tag the builds are attached to'
-        required: false
-        type: string
-        default: ''
-      checkout_ref:
-        description: 'Git ref to build'
-        required: false
-        type: string
-        default: ''
 
 env:
   FLUTTER_VERSION: '3.41.6'
@@ -36,8 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.checkout_ref || github.ref }}
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -55,7 +32,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/dist"
           cp build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/dist/flutter_test_app-android.apk"
       - uses: actions/upload-artifact@v7
-        if: inputs.upload_pr_artifacts || inputs.upload_release_artifacts
         with:
           name: flutter_test_app-android.apk
           path: ${{ runner.temp }}/dist/flutter_test_app-android.apk
@@ -66,8 +42,6 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.checkout_ref || github.ref }}
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: '26.0'
@@ -84,28 +58,7 @@ jobs:
           # ditto keeps the symlinks inside the .app bundle intact
           ditto -c -k --keepParent build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/dist/flutter_test_app-iphonesimulator.zip"
       - uses: actions/upload-artifact@v7
-        if: inputs.upload_pr_artifacts || inputs.upload_release_artifacts
         with:
           name: flutter_test_app-iphonesimulator.zip
           path: ${{ runner.temp }}/dist/flutter_test_app-iphonesimulator.zip
           retention-days: 7
-
-  release:
-    name: Attach to the GitHub release
-    needs: [android, ios]
-    if: inputs.upload_release_artifacts
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          path: dist
-          merge-multiple: true
-      - uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ inputs.release_tag }}
-          target_commitish: ${{ inputs.checkout_ref || github.sha }}
-          make_latest: 'false'
-          files: dist/*
-          token: ${{ secrets.GITHUB_TOKEN }}

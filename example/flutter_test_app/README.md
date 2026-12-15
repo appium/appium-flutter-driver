@@ -33,5 +33,5 @@ macOS and Windows projects are generated on demand with `flutter create --platfo
   (`flutter_test_app-android.apk`, `flutter_test_app-iphonesimulator.zip`).
   The release is not marked as the latest one, and nothing is published anywhere else.
 
-**Bump `version` in `pubspec.yaml` whenever `lib/`, `integration_main.dart`, `android/`, `ios/`, `web/`
+**Bump the `version` number (the part before `+`) in `pubspec.yaml` whenever `lib/`, `integration_main.dart`, `android/`, `ios/`, `web/`
 or `../dart` change.** The pull request check fails otherwise.
