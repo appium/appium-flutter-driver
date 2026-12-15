@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'driver/**'
+      - 'README.md'
+      - 'LICENSE'
+      - '.github/workflows/release.yml'
+
+# Runs wait on the Release environment's manual approval, so pushes can pile up
+# behind it. Keep at most one pending run per branch: a newer push cancels the
+# older *pending* run (it would be stale by the time it's approved anyway), while
+# cancel-in-progress: false never kills a run that's already publishing.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment: Release
+    defaults:
+      run:
+        working-directory: driver
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Fetch all tags
+      run: git fetch --tags --force
+    - name: Use Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: lts/*
+        check-latest: true
+    - run: npm install --no-package-lock
+      name: Install dependencies
+    - run: npm run lint
+      name: Run NPM Lint
+    - run: npm test
+      name: Run unit tests
+    - run: echo "PREV_VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+      name: Record current version
+    - run: npx semantic-release
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      name: Release
+    - run: echo "NEW_VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+      name: Record released version
+    # semantic-release only bumps package.json (npmPublish: false in release.config.mjs);
+    # the actual publish happens below from a staged, bundled copy of the package so that
+    # published node_modules never include devDependencies. Skipped when there was no release.
+    # README/LICENSE live at the repo root; prepublishOnly is skipped by the bundle action.
+    - run: cp ../README.md ../LICENSE ./
+      if: env.PREV_VERSION != env.NEW_VERSION
+      name: Copy README and LICENSE
+    - uses: appium/appium-workflows/.github/actions/publish-npm-bundle@main
+      if: env.PREV_VERSION != env.NEW_VERSION
+      with:
+        working-directory: driver
+        # sharp's native binaries are platform-specific; let consumers' install fetch them
+        unbundled-packages: sharp
