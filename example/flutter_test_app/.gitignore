@@ -1,0 +1,8 @@
+/.dart_tool/
+/build/
+/.idea/
+*.iml
+# generated on demand (flutter create --platforms=...) by the desktop jobs
+/macos/
+/windows/
+/linux/

@@ -6,7 +6,7 @@ on:
   pull_request:
     paths:
       - 'driver/**'
-      - 'example/flutter_web_counter/**'
+      - 'example/flutter_test_app/**'
       - 'example/dart/**'
       - 'example/nodejs/**'
       - '.github/workflows/native-desktop.yml'
@@ -39,15 +39,12 @@ jobs:
         with:
           flutter-version: '3.41.6'
           cache: true
-      - name: Prepare the native counter
+      - name: Prepare the native app
         env:
           TARGET: ${{ matrix.target }}
+        working-directory: example/flutter_test_app
         run: |
-          flutter create --no-pub --platforms="$TARGET" --project-name flutter_web_counter example/native_counter
-          cp example/flutter_web_counter/pubspec.yaml example/native_counter/
-          cp example/flutter_web_counter/lib/main.dart example/native_counter/lib/
-          cp example/flutter_web_counter/integration_main.dart example/native_counter/
-          cd example/native_counter
+          flutter create --no-pub --org io.appium --project-name flutter_test_app --platforms="$TARGET" .
           flutter pub get
       - name: Install Appium and test dependencies
         run: |
@@ -66,7 +63,7 @@ jobs:
           server_pid=$!
           (
             status=0
-            (cd example/native_counter && exec flutter run -d "$TARGET" --machine --no-pub --target integration_main.dart) || status=$?
+            (cd example/flutter_test_app && exec flutter run -d "$TARGET" --machine --no-pub --target integration_main.dart) || status=$?
             echo "$status" > "$FLUTTER_EXIT_FILE"
           ) > "$FLUTTER_MACHINE_LOG" 2> flutter-errors.log &
           app_pid=$!

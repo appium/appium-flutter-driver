@@ -1,0 +1,65 @@
+name: Flutter test app CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'example/flutter_test_app/**'
+      - 'example/dart/**'
+      - '.github/workflows/test-app-*.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Analyze and test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: example/flutter_test_app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Require a version bump when the app changes
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          app=example/flutter_test_app
+          read_version() { sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p'; }
+          base=$(git show "$BASE_SHA:$app/pubspec.yaml" 2>/dev/null | read_version || true)
+          head=$(read_version < $app/pubspec.yaml)
+          [[ -n "$base" ]] || { echo "No previous version to compare with"; exit 0; }
+          # Inputs of the released builds; tests and workflows do not need a new release.
+          if git diff --quiet "$BASE_SHA" HEAD -- $app/lib $app/integration_main.dart $app/pubspec.lock \
+              $app/android $app/ios $app/web example/dart; then
+            exit 0
+          fi
+          if [[ "$base" == "$head" ]]; then
+            echo "::error file=$app/pubspec.yaml::The app sources changed; bump the version number before the + ($head) so a new build is released"
+            exit 1
+          fi
+          if gh release view "flutter-test-app-v$head" > /dev/null 2>&1; then
+            echo "::error file=$app/pubspec.yaml::Release flutter-test-app-v$head already exists; use a new version"
+            exit 1
+          fi
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.6'
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  build:
+    uses: ./.github/workflows/test-app-build.yml

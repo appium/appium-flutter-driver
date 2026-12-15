@@ -6,7 +6,7 @@ on:
     branches: [main]
     paths: &test_paths
       - 'driver/**'
-      - 'example/flutter_web_counter/**'
+      - 'example/flutter_test_app/**'
       - 'example/dart/**'
       - 'example/nodejs/package.json'
       - 'example/nodejs/src/desktop-chrome.test.mts'
@@ -46,7 +46,7 @@ jobs:
           cache: true
       - name: Build Flutter web counter
         run: flutter build web --target integration_main.dart --debug --no-web-resources-cdn
-        working-directory: example/flutter_web_counter
+        working-directory: example/flutter_test_app
       - name: Install driver from checkout
         run: |
           npm install -g appium@4
@@ -78,7 +78,7 @@ jobs:
             "$CHROMEDRIVER_EXECUTABLE" --version
             google-chrome --version
           fi
-          python -m http.server 8080 --bind 127.0.0.1 --directory example/flutter_web_counter/build/web > fixture.log 2>&1 &
+          python -m http.server 8080 --bind 127.0.0.1 --directory example/flutter_test_app/build/web > fixture.log 2>&1 &
           fixture_pid=$!
           appium --address 127.0.0.1 --allow-insecure=flutter:chromedriver_allow_any_executable > appium.log 2>&1 &
           appium_pid=$!

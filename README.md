@@ -100,7 +100,7 @@ Windows also supports Microsoft Edge. Install Edge and a matching Microsoft Edge
 
 For Chrome, install Chrome on the Appium host and set `CHROMEDRIVER_EXECUTABLE` to the absolute path of a matching ChromeDriver before starting Appium. Serve a Flutter web test build that calls `enableFlutterDriverExtension()` before `runApp()`.
 
-In the Flutter web test entry point, import `driverLog` from `package:flutter_driver/flutter_driver.dart` and set `driverLog = (source, message) => debugPrint('$source: $message');` before enabling the extension. Flutter 3.41’s default driver logger writes to stderr, which can prevent failed commands from publishing their reply in a browser. See the [counter entry point](example/flutter_web_counter/lib/main.dart).
+In the Flutter web test entry point, import `driverLog` from `package:flutter_driver/flutter_driver.dart` and set `driverLog = (source, message) => debugPrint('$source: $message');` before enabling the extension. Flutter 3.41’s default driver logger writes to stderr, which can prevent failed commands from publishing their reply in a browser. See the [counter entry point](example/flutter_test_app/lib/main.dart).
 
 Appium checks the SHA-256 of ChromeDriver and Edge WebDriver before launching them. If a trusted host binary is missing from the checksum list, the server operator can opt in with `--allow-insecure=flutter:chromedriver_allow_any_executable`.
 

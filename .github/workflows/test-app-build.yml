@@ -1,0 +1,64 @@
+name: Build Flutter test app (Reusable)
+
+# Builds the debug Android APK and the iOS simulator app of example/flutter_test_app.
+# Nothing is published: the files are uploaded as workflow artifacts (7 days).
+on:
+  workflow_call:
+
+env:
+  FLUTTER_VERSION: '3.41.6'
+  APP_DIR: example/flutter_test_app
+
+jobs:
+  android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Build the debug APK
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          flutter pub get
+          flutter build apk --debug --target integration_main.dart --target-platform android-arm64,android-x64
+          mkdir -p "$RUNNER_TEMP/dist"
+          cp build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/dist/flutter_test_app-android.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flutter_test_app-android.apk
+          path: ${{ runner.temp }}/dist/flutter_test_app-android.apk
+          retention-days: 7
+
+  ios:
+    name: Build iOS simulator app
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.0'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Build the debug simulator app
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          flutter pub get
+          flutter build ios --simulator --debug --no-codesign --target integration_main.dart
+          mkdir -p "$RUNNER_TEMP/dist"
+          # ditto keeps the symlinks inside the .app bundle intact
+          ditto -c -k --keepParent build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/dist/flutter_test_app-iphonesimulator.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flutter_test_app-iphonesimulator.zip
+          path: ${{ runner.temp }}/dist/flutter_test_app-iphonesimulator.zip
+          retention-days: 7
