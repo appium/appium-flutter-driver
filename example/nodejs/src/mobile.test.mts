@@ -38,7 +38,6 @@ const capabilities = {
 };
 // Known driver failures run as todo (not fatal); the timeout keeps a hang from stalling the job.
 const TODO_TIMEOUT = 60000;
-const SCREENSHOT_ISSUE = 'The engine cannot capture a Dart VM screenshot with Impeller (flutter/flutter#170357)';
 const SCROLL_ISSUE = 'scrollUntilTapable gets no reply from the Dart VM';
 const appId = platform === 'android' ? {appId: 'io.appium.flutter_test_app'} : {bundleId: 'io.appium.flutterTestApp'};
 
@@ -69,10 +68,7 @@ test(`${platform} Flutter commands`, async (t) => {
 
     await t.test('geometry, diagnostics, and semantics', () => scenarios.geometry(driver));
 
-    // TODO: known driver issue, fix in the driver and remove the todo
-    await t.test('screenshot in the FLUTTER context', {todo: SCREENSHOT_ISSUE, timeout: TODO_TIMEOUT}, () =>
-      scenarios.screenshot(driver),
-    );
+    await t.test('screenshot in the FLUTTER context', () => scenarios.screenshot(driver));
 
     await t.test('text entry, clearing, and submitting', () => scenarios.textEntry(driver));
 

@@ -4,35 +4,52 @@ import {it} from 'node:test';
 import {getScreenshot} from '../build/lib/commands/screen.js';
 import type {FlutterDriver} from '../build/lib/driver.js';
 
+const log = {debug() {}};
 const engineError = {code: -32000, message: 'Could not capture image screenshot.'};
 const asDriver = (value: unknown) => value as FlutterDriver;
 
-it('returns the screenshot of the Dart VM', async () => {
-  const driver = asDriver({socket: {call: async () => ({screenshot: 'vm'})}});
+function driverWith(socket: {
+  executeSocketCommand: (args: any) => Promise<unknown>;
+  call?: (method: string) => Promise<unknown>;
+}) {
+  return asDriver({log, socket});
+}
 
-  assert.equal(await getScreenshot.call(driver), 'vm');
+it('takes the screenshot with the Flutter driver command, which also works with Impeller', async (t) => {
+  const executeSocketCommand = t.mock.fn(async () => ({isError: false, response: {data: 'driver-png'}}));
+  const call = t.mock.fn(async () => Promise.reject(engineError));
+
+  assert.equal(await getScreenshot.call(driverWith({executeSocketCommand, call})), 'driver-png');
+  assert.deepEqual(executeSocketCommand.mock.calls[0].arguments, [{command: 'screenshot', format: '4'}]);
+  assert.equal(call.mock.callCount(), 0);
 });
 
-it('explains that the engine cannot capture a screenshot with Impeller, and does not fall back', async (t) => {
-  const native = t.mock.fn(async () => 'native');
-  const driver = asDriver({
-    socket: {call: async () => Promise.reject(engineError)},
-    proxydriver: {getScreenshot: native},
+it('falls back to the engine screenshot when the Flutter driver does not know the command', async () => {
+  const driver = driverWith({
+    executeSocketCommand: async () => ({isError: true, response: 'Unsupported command kind screenshot'}),
+    call: async (method) => {
+      assert.equal(method, '_flutter.screenshot');
+      return {screenshot: 'engine-png'};
+    },
   });
 
-  await assert.rejects(getScreenshot.call(driver), (e: Error) => {
-    assert.match(e.message, /Could not capture image screenshot/);
-    assert.match(e.message, /Impeller/);
-    assert.match(e.message, /NATIVE_APP/);
-    assert.equal(e.cause, engineError);
-    return true;
-  });
-  assert.equal(native.mock.callCount(), 0);
+  assert.equal(await getScreenshot.call(driver), 'engine-png');
 });
 
-it('rethrows any other Dart VM failure unchanged', async () => {
-  const failure = new Error('No Dart VM reply');
-  const driver = asDriver({socket: {call: async () => Promise.reject(failure)}});
+it('falls back to the engine screenshot when the Flutter driver command throws', async () => {
+  const driver = driverWith({
+    executeSocketCommand: async () => Promise.reject(new Error('boom')),
+    call: async () => ({screenshot: 'engine-png'}),
+  });
 
-  await assert.rejects(getScreenshot.call(driver), (e: unknown) => e === failure);
+  assert.equal(await getScreenshot.call(driver), 'engine-png');
+});
+
+it('rethrows the engine failure when no screenshot can be taken', async () => {
+  const driver = driverWith({
+    executeSocketCommand: async () => ({isError: true, response: 'failed'}),
+    call: async () => Promise.reject(engineError),
+  });
+
+  await assert.rejects(getScreenshot.call(driver), (e: unknown) => e === engineError);
 });

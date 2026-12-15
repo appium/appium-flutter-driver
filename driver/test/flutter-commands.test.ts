@@ -1349,19 +1349,19 @@ describe('Flutter commands', () => {
       await assert.rejects(setValue.call(driver, 123 as unknown as string, 'el-input'), errors.InvalidArgumentError);
     });
 
-    it('getScreenshot routes to desktop Chromium or Dart VM _flutter.screenshot', async (t) => {
+    it('getScreenshot routes to desktop Chromium or the Flutter driver screenshot command', async (t) => {
       const screenshot = t.mock.fn(async () => 'chrome-png-b64');
       const desktopDriver = {desktopChromium: {screenshot}} as unknown as FlutterDriver;
       assert.equal(await getScreenshot.call(desktopDriver), 'chrome-png-b64');
       assert.equal(screenshot.mock.callCount(), 1);
 
-      const call = t.mock.fn(async (method: string) => {
-        assert.equal(method, '_flutter.screenshot');
-        return {screenshot: 'vm-png-b64'};
+      const executeSocketCommand = t.mock.fn(async (args: {command: string}) => {
+        assert.equal(args.command, 'screenshot');
+        return {isError: false, response: {data: 'vm-png-b64'}};
       });
-      const vmDriver = {socket: {call}} as unknown as FlutterDriver;
+      const vmDriver = {socket: {executeSocketCommand}} as unknown as FlutterDriver;
       assert.equal(await getScreenshot.call(vmDriver), 'vm-png-b64');
-      assert.equal(call.mock.callCount(), 1);
+      assert.equal(executeSocketCommand.mock.callCount(), 1);
     });
   });
 });
