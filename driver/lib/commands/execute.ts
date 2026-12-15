@@ -66,7 +66,7 @@ const vmCommandHandlers: CommandMap = {
   launchApp: async (driver, appId: string, opts = {}) => {
     const {arguments: args = [], environment: env = {}} = opts;
     await reconnectAfterAppLaunch.bind(driver)(async () => {
-      await launchApp(driver.internalCaps.udid!, appId, args, env);
+      await launchApp(driver.proxydriver, appId, args, env);
     });
   },
   connectObservatoryWsUrl: async (driver) => {
@@ -250,9 +250,6 @@ export const execute = async function (this: FlutterDriver, rawCommand: string, 
   }
 
   const command = matching[1].trim();
-  if (this.nativeDesktop && command === 'launchApp') {
-    throw new errors.UnsupportedOperationError('flutter:launchApp requires an iOS device session');
-  }
   if (this.desktopChromium && command === 'getClipboard') {
     return this.desktopChromium.clipboard(args[0]);
   }

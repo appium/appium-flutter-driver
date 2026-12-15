@@ -3,7 +3,6 @@ import {EventEmitter} from 'node:events';
 import {describe, it, type TestContext} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 
-import {INSTRUMENT_CHANNEL, services} from 'appium-ios-device';
 import {errors} from 'appium/driver.js';
 import {Server} from 'rpc-websockets';
 
@@ -834,26 +833,31 @@ describe('Flutter commands', () => {
             level: 'I',
             message: `flutter: The Dart VM service is listening on ${url}`,
           });
-        const driver = {
-          log: {info() {}, debug() {}, warn() {}, error() {}},
-          internalCaps: {platformName: 'iOS', udid: 'test-udid', maxRetryCount: 1, retryBackoffTime: 1},
-          proxydriver: {isRealDevice: () => false},
-          _logmon: logmon,
-          socket: null as IsolateSocket | null,
-          connectedVmServiceUrl: null as string | null,
-        };
         const args = ['--verbose-logging'];
         const env = {TEST_MODE: 'true'};
-        const callChannel = t.mock.fn(async () => {
+        const launch = t.mock.fn(async () => {
           assert.equal(logmon.lastMatch, null, 'clear the old URL before starting the app');
           emitUrl(`http://127.0.0.1:${port}/`);
           await new Promise((resolve) => setImmediate(resolve));
         });
-        const close = t.mock.fn();
-        const startInstrumentService = t.mock.method(services, 'startInstrumentService', async () => ({
-          callChannel,
-          close,
-        }));
+        const close = t.mock.fn(async () => {});
+        const startDVTService = t.mock.fn(async () => ({processControl: {launch}, dvtService: {close}}));
+        const driver = {
+          log: {info() {}, debug() {}, warn() {}, error() {}},
+          internalCaps: {platformName: 'iOS', maxRetryCount: 1, retryBackoffTime: 1},
+          proxydriver: {
+            isRealDevice: () => true,
+            remoteXPCFacade: {
+              createDevicePortForwarder: async () => ({on() {}, async start() {}, async stop() {}}),
+              udid: 'session-udid',
+              isTunnelTier: async () => true,
+              requireTunnelService: async (_feature, operation) => operation({startDVTService}),
+            },
+          },
+          _logmon: logmon,
+          socket: null as IsolateSocket | null,
+          connectedVmServiceUrl: null as string | null,
+        };
 
         try {
           emitUrl('http://127.0.0.1:1/old=/');
@@ -861,15 +865,9 @@ describe('Flutter commands', () => {
 
           await execute.call(driver, 'flutter:launchApp', ['com.example.app', {arguments: args, environment: env}]);
 
-          assert.deepEqual(startInstrumentService.mock.calls[0].arguments, ['test-udid']);
-          assert.deepEqual(callChannel.mock.calls[0].arguments, [
-            INSTRUMENT_CHANNEL.PROCESS_CONTROL,
-            'launchSuspendedProcessWithDevicePath:bundleIdentifier:environment:arguments:options:',
-            '',
-            'com.example.app',
-            env,
-            args,
-            {StartSuspendedKey: 0, KillExisting: 1},
+          assert.deepEqual(startDVTService.mock.calls[0].arguments, ['session-udid']);
+          assert.deepEqual(launch.mock.calls[0].arguments, [
+            {bundleId: 'com.example.app', arguments: args, environment: env, killExisting: true},
           ]);
           assert.equal(close.mock.callCount(), 1);
           assert.equal(driver.connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
@@ -881,6 +879,55 @@ describe('Flutter commands', () => {
         }
       },
     );
+
+    it('closes DVT and reports a launch failure before reconnecting', async (t) => {
+      const close = t.mock.fn(async () => {});
+      const driver = {
+        proxydriver: {
+          isRealDevice: () => true,
+          remoteXPCFacade: {
+            isTunnelTier: async () => true,
+            requireTunnelService: async () => ({
+              processControl: {
+                async launch() {
+                  throw new Error('launch failed');
+                },
+              },
+              dvtService: {close},
+            }),
+          },
+        },
+      };
+      await assert.rejects(execute.call(driver, 'flutter:launchApp', ['com.example.app']), /launch failed/);
+      assert.equal(close.mock.callCount(), 1);
+    });
+
+    it('terminates before launching through XCTest on usbmux-only devices', async (t) => {
+      const server = await startVmServer();
+      const calls: unknown[][] = [];
+      const driver = {
+        log: {info() {}, debug() {}, warn() {}, error() {}},
+        internalCaps: {platformName: 'iOS', observatoryWsUri: `ws://127.0.0.1:${tcpPort(server.wss)}/ws`},
+        proxydriver: {
+          isRealDevice: () => true,
+          remoteXPCFacade: {isTunnelTier: async () => false},
+          mobileTerminateApp: async (...args) => calls.push(['terminate', ...args]),
+          mobileLaunchApp: async (...args) => calls.push(['launch', ...args]),
+        },
+        socket: null as IsolateSocket | null,
+      };
+      t.after(async () => {
+        driver.socket?.close();
+        await server.close();
+      });
+      const options = {arguments: ['--flag'], environment: {TEST_MODE: 'true'}};
+      await execute.call(driver, 'flutter:launchApp', ['com.example.app', options]);
+      assert.deepEqual(calls, [
+        ['terminate', 'com.example.app'],
+        ['launch', 'com.example.app', options.arguments, options.environment],
+      ]);
+      assert.equal(driver.socket?.isolateId, 'isolates/1');
+    });
   });
   it('loads the ESM finder from the ESM driver', async (t) => {
     const driver = new FlutterDriver({}, false);

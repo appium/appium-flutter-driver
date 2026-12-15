@@ -1,11 +1,7 @@
-import {once} from 'node:events';
-import net from 'node:net';
 import {setTimeout as delay} from 'node:timers/promises';
 
 import type {W3CDriverCaps} from '@appium/types';
-import {utilities} from 'appium-ios-device';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
-import {checkPortStatus} from 'portscanner';
 
 import type {FlutterDriver} from '../driver.js';
 import type {IsolateSocket} from './isolate_socket.js';
@@ -14,7 +10,6 @@ import type {LogEntry} from './log-monitor.js';
 import {connectSocket, extractObservatoryUrl, OBSERVATORY_URL_PATTERN} from './observatory.js';
 
 const LOCALHOST = `127.0.0.1`;
-const activeForwardingSockets = new WeakMap<net.Server, Set<net.Socket>>();
 
 const VM_SERVICE_PORT_FLAG = `--vm-service-port`;
 const DISABLE_SERVICE_AUTH_CODES_FLAG = `--disable-service-auth-codes`;
@@ -43,6 +38,8 @@ export async function startIOSSession(
     });
   }
   await iosdriver.createSession(w3cCaps);
+  // Session cleanup must also reach XCUITest if the subsequent VM attachment fails.
+  this.proxydriver = iosdriver;
 
   // the session starts without any apps
   if (caps.app === undefined && caps.bundleId === undefined) {
@@ -65,9 +62,27 @@ export async function connectIOSSession(
   previousIsolateId?: string | number,
 ): Promise<IsolateSocket> {
   const preferredIsolateId = previousIsolateId ?? (this.connectedVmServiceUrl ? caps.isolateId : undefined);
-  const observatoryWsUri = await getObservatoryWsUri.bind(this)(iosdriver, caps, clearLog);
+  await stopIOSPortForwarding.call(this);
+  const observatoryWsUri = await getObservatoryWsUri.call(this, iosdriver, caps, clearLog);
   this.connectedVmServiceUrl = observatoryWsUri;
-  return await connectSocket.bind(this)(observatoryWsUri, caps, {preferredIsolateId});
+  try {
+    return await connectSocket.call(this, observatoryWsUri, caps, {preferredIsolateId});
+  } catch (err) {
+    await stopIOSPortForwarding.call(this);
+    throw err;
+  }
+}
+
+export async function stopIOSPortForwarding(this: FlutterDriver): Promise<void> {
+  const forwarder = this.iosPortForwarder;
+  this.iosPortForwarder = null;
+  if (forwarder) {
+    try {
+      await forwarder.stop();
+    } catch (err) {
+      this.log.warn(`Could not stop iOS port forwarding: ${err.message}`);
+    }
+  }
 }
 
 /**
@@ -135,62 +150,19 @@ export async function getObservatoryWsUri(
     return urlObject.toJSON();
   }
 
-  const remotePort = urlObject.port;
+  const remotePort = Number(urlObject.port || 80);
   const localPort = caps.forwardingPort ?? remotePort;
-  urlObject.port = localPort;
-
-  this.log.info(`Running on iOS real device`);
-  const {udid} = proxydriver.opts;
-  await requireFreePort.bind(this)(localPort);
-  const openSockets = new Set<net.Socket>();
-  this.localServer = net.createServer(async (localSocket) => {
-    openSockets.add(localSocket);
-    localSocket.once(`close`, () => openSockets.delete(localSocket));
-    let remoteSocket;
-    try {
-      remoteSocket = await utilities.connectPort(udid, remotePort);
-    } catch {
-      localSocket.destroy();
-      return;
-    }
-
-    const destroyCommChannel = () => {
-      remoteSocket.unpipe(localSocket);
-      localSocket.unpipe(remoteSocket);
-    };
-    remoteSocket.once(`close`, () => {
-      destroyCommChannel();
-      localSocket.destroy();
-    });
-    remoteSocket.on('error', (e) => this.log.debug(e));
-
-    localSocket.once(`end`, destroyCommChannel);
-    localSocket.once(`close`, () => {
-      destroyCommChannel();
-      remoteSocket.destroy();
-    });
-    localSocket.on('error', (e) => this.log.warn(e.message));
-    localSocket.pipe(remoteSocket);
-    remoteSocket.pipe(localSocket);
-  });
-  const listeningPromise = once(this.localServer, 'listening');
-  activeForwardingSockets.set(this.localServer, openSockets);
-  this.localServer.listen(localPort);
+  const forwarder = await proxydriver.remoteXPCFacade.createDevicePortForwarder(localPort, remotePort);
+  forwarder.on('upstreamConnectError', (err) => this.log.debug(`Cannot connect to device port ${remotePort}: ${err}`));
   try {
-    await listeningPromise;
-  } catch (e) {
-    this.localServer = null;
-    throw new Error(`Cannot listen on the local port ${localPort}. Original error: ${e.message}`, {
-      cause: e,
-    });
+    await forwarder.start();
+  } catch (err) {
+    throw new Error(`Cannot listen on the local port ${localPort}. Original error: ${err.message}`, {cause: err});
   }
-
+  this.iosPortForwarder = forwarder;
   this.log.info(`Forwarding the remote port ${remotePort} to the local port ${localPort}`);
-
-  process.on(`beforeExit`, () => {
-    this.localServer?.close();
-    this.localServer = null;
-  });
+  urlObject.hostname = LOCALHOST;
+  urlObject.port = String(localPort);
   return urlObject.toJSON();
 }
 
@@ -280,40 +252,4 @@ function injectDartVmServicePortFlags(caps: Record<string, any>, w3cCaps: W3CDri
   for (const firstMatch of w3cCaps.firstMatch ?? []) {
     delete firstMatch['appium:processArguments'];
   }
-}
-
-async function requireFreePort(this: FlutterDriver, port: number) {
-  // Try to close existing local server if it exists
-  if (this.localServer) {
-    this.log.info(`Closing existing local server on port ${port}`);
-    const serverToClose = this.localServer;
-    this.localServer = null;
-    if (this.socket) {
-      try {
-        this.socket.close();
-      } catch {}
-      this.socket = null;
-    }
-    for (const sock of activeForwardingSockets.get(serverToClose) ?? []) {
-      sock.destroy();
-    }
-    await new Promise<void>((resolve) => {
-      serverToClose.close((err) => {
-        if (err) {
-          this.log.error(`Error occurred while closing the local server: ${err.message}`);
-          return resolve(); // Resolve even if there's an error to avoid hanging
-        }
-        this.log.info(`Previous local server closed`);
-        resolve();
-      });
-    });
-  }
-  if ((await checkPortStatus(port, LOCALHOST)) !== `open`) {
-    return;
-  }
-  this.log.warn(`Port #${port} is busy. Did you quit the previous driver session(s) properly?`);
-  throw new Error(
-    `The port :${port} is occupied by an other process. ` +
-      `You can either quit that process or select another free port.`,
-  );
 }

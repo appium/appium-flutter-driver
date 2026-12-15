@@ -1,5 +1,3 @@
-import type {Server} from 'node:net';
-
 import type {DefaultCreateSessionResult, DriverCaps, W3CDriverCaps, RouteMatcher, Orientation} from '@appium/types';
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
@@ -25,6 +23,7 @@ import {log as logger} from './logger.js';
 import {PLATFORM} from './platform.js';
 import {reconnectAfterAppLaunch} from './sessions/app-launch.js';
 import {DesktopChromium} from './sessions/desktop-chromium.js';
+import {stopIOSPortForwarding} from './sessions/ios.js';
 import type {IsolateSocket} from './sessions/isolate_socket.js';
 import type {LogMonitor} from './sessions/log-monitor.js';
 import {detachNativeDesktop} from './sessions/native-desktop.js';
@@ -94,7 +93,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   public device: any;
 
   public portForwardLocalPort: string | null;
-  public localServer: Server | null;
+  public iosPortForwarder: {stop(): Promise<void>} | null = null;
   // The observatory WS URL (ws://host:port/[auth-code]/ws) the driver discovered, forwarded, and
   // connected to. Exposed via the `flutter:getVMServiceUrl` command so an external client (e.g. a
   // test harness wanting its own Dart VM Service connection for `evaluate` / service extensions) can
@@ -150,9 +149,6 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     // Used to keep the port for port forward to clear the pair.
     this.portForwardLocalPort = null;
     this.connectedVmServiceUrl = null;
-
-    // Used for iOS to end the local server to proxy the request.
-    this.localServer = null;
   }
 
   /**
@@ -176,8 +172,13 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     this.log.info('Cleanup the port forward');
     switch (_.toLower(this.internalCaps.platformName)) {
       case PLATFORM.IOS:
-        this.localServer?.close();
-        this.localServer = null;
+        try {
+          this.socket?.close();
+        } catch (err) {
+          this.log.warn(`Could not close the Dart VM socket: ${err.message}`);
+        }
+        this.socket = null;
+        await stopIOSPortForwarding.call(this);
         break;
       case PLATFORM.ANDROID:
         if (this.portForwardLocalPort) {

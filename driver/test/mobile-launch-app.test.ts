@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
-import {EventEmitter} from 'node:events';
+import {EventEmitter, once} from 'node:events';
 import net from 'node:net';
 import {it, mock} from 'node:test';
 
-import {utilities} from 'appium-ios-device';
 import {errors} from 'appium/driver.js';
 import {Server} from 'rpc-websockets';
 
 import {FlutterDriver} from '../build/lib/driver.js';
+import {connectIOSSession} from '../build/lib/sessions/ios.js';
 import {LogMonitor} from '../build/lib/sessions/log-monitor.js';
 import {extractObservatoryUrl} from '../build/lib/sessions/observatory.js';
 import {tcpPort} from './server.js';
@@ -23,10 +23,10 @@ function fakeDriver() {
     internalCaps,
     _logmon: null as LogMonitor | null,
     socket: null as FlutterDriver['socket'],
-    localServer: null as FlutterDriver['localServer'],
+    iosPortForwarder: null as FlutterDriver['iosPortForwarder'],
     connectedVmServiceUrl: null as string | null,
     proxydriver: {
-      opts: {} as {udid?: string},
+      deleteSession: mock.fn(async () => {}),
       executeCommand: mock.fn(async () => {
         events.push('proxy');
       }),
@@ -179,64 +179,93 @@ it('captures a new observatory URL emitted while mobile: launchApp is executing'
   assert.equal(driver.connectedVmServiceUrl, 'ws://127.0.0.1:2/new=/ws');
 });
 
-it('closes existing socket and forwarding connections before restarting localServer on real iOS device activateApp', async () => {
-  const server = new Server({host: '127.0.0.1', port: 0});
-  await new Promise<void>((resolve) => server.on('listening', resolve));
-  const remotePort = tcpPort(server.wss);
-  server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}), '/ws');
-  server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
-
+it('replaces the iOS forwarder on activation and closes it on session deletion', {timeout: 5000}, async (t) => {
   const probe = net.createServer();
-  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  probe.listen(0, '127.0.0.1');
+  await once(probe, 'listening');
   const forwardingPort = tcpPort(probe);
   await new Promise((resolve) => probe.close(resolve));
 
-  const connectPortMock = mock.method(utilities, 'connectPort', async (_udid: string, targetPort: number) => {
-    const sock = net.connect(Number(targetPort), '127.0.0.1');
-    await new Promise<void>((resolve, reject) => {
-      sock.once('connect', resolve);
-      sock.once('error', reject);
-    });
-    return sock;
+  // Stand in for XCUITest by serving the VM protocol at each requested local endpoint.
+  const events: string[] = [];
+  const createDevicePortForwarder = t.mock.fn(async (localPort: number, devicePort: number) => {
+    assert.equal(devicePort, 9123);
+    assert.equal(localPort, forwardingPort);
+    let server: Server;
+    return {
+      on() {},
+      async start() {
+        events.push('start');
+        server = new Server({host: '127.0.0.1', port: localPort});
+        await new Promise<void>((resolve) => server.on('listening', resolve));
+        server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}), '/auth=/ws');
+        server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/auth=/ws');
+      },
+      async stop() {
+        await server.close();
+        events.push('stop');
+      },
+    };
   });
-
   const driver = fakeDriver();
   driver.internalCaps = {platformName: 'iOS', forwardingPort};
   driver.proxydriver.isRealDevice = () => true;
-  driver.proxydriver.opts = {udid: 'real-device-udid'};
-
+  Object.assign(driver.proxydriver, {remoteXPCFacade: {createDevicePortForwarder}});
   const {emitter, logmon} = createLogMonitor();
   driver._logmon = logmon;
   emitter.emit('output', {
     timestamp: Date.now(),
     level: 'I',
-    message: `flutter: The Dart VM service is listening on http://127.0.0.1:${remotePort}/`,
+    message: 'flutter: The Dart VM service is listening on http://127.0.0.1:9123/auth=/',
   });
   await new Promise((resolve) => setImmediate(resolve));
 
   try {
-    // Initial connection sets up driver.localServer and a live WebSocket through it
     await FlutterDriver.prototype.activateApp.call(driver, 'com.example.app');
-    const firstServer = driver.localServer;
     const firstSocket = driver.socket;
-    assert.ok(firstServer);
     assert.ok(firstSocket);
-    assert.equal(driver.connectedVmServiceUrl, `ws://127.0.0.1:${forwardingPort}/ws`);
-
-    // Second activateApp with no new log line while the first connection is still alive
     await FlutterDriver.prototype.activateApp.call(driver, 'com.example.app');
-    assert.ok(driver.localServer);
-    assert.notEqual(driver.localServer, firstServer);
-    assert.ok(driver.socket);
     assert.notEqual(driver.socket, firstSocket);
-    assert.equal(driver.connectedVmServiceUrl, `ws://127.0.0.1:${forwardingPort}/ws`);
-    assert.ok(connectPortMock.mock.callCount() >= 2);
+    assert.equal(driver.socket?.isolateId, 'isolates/1');
+    assert.equal(driver.connectedVmServiceUrl, `ws://127.0.0.1:${forwardingPort}/auth=/ws`);
+    assert.deepEqual(events, ['start', 'stop', 'start']);
   } finally {
-    connectPortMock.mock.restore();
-    driver.socket?.close();
-    driver.localServer?.close();
-    await server.close();
+    await FlutterDriver.prototype.deleteSession.call(driver);
   }
+  assert.equal(driver.iosPortForwarder, null);
+  assert.equal(driver.socket, null);
+  assert.deepEqual(events, ['start', 'stop', 'start', 'stop']);
+});
+
+it('still releases the forwarder and native session if closing the VM socket fails', async (t) => {
+  const driver = fakeDriver();
+  const {deleteSession} = driver.proxydriver;
+  const stop = t.mock.fn(async () => {});
+  driver.iosPortForwarder = {stop};
+  Object.assign(driver, {
+    socket: {
+      close() {
+        throw new Error('socket already disconnected');
+      },
+    },
+  });
+
+  await FlutterDriver.prototype.deleteSession.call(driver);
+  assert.equal(stop.mock.callCount(), 1);
+  assert.equal(deleteSession.mock.callCount(), 1);
+});
+
+it('releases the iOS forwarder when VM attachment fails', async (t) => {
+  const driver = fakeDriver();
+  const stop = t.mock.fn(async () => {});
+  const ios = {
+    isRealDevice: () => true,
+    remoteXPCFacade: {createDevicePortForwarder: async () => ({on() {}, async start() {}, stop})},
+  };
+  const caps = {observatoryWsUri: 'ws://127.0.0.1:1/ws', skipPortForward: false};
+  await assert.rejects(connectIOSSession.call(driver, ios, caps), /Cannot connect to the Dart Observatory/);
+  assert.equal(stop.mock.callCount(), 1);
+  assert.equal(driver.iosPortForwarder, null);
 });
 
 it('normalizes mobile extension names for lifecycle and other native commands', async () => {
