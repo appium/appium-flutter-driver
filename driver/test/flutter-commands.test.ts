@@ -29,6 +29,7 @@ import {click, longTap, performTouch, tap, tapEl} from '../build/lib/commands/ge
 import {getScreenshot} from '../build/lib/commands/screen.js';
 import {FlutterDriver} from '../build/lib/driver.js';
 import {getObservatoryWsUri} from '../build/lib/sessions/android.js';
+import {FlutterCommandTimeoutError} from '../build/lib/sessions/errors.js';
 import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
 import {LogMonitor, type LogEntry} from '../build/lib/sessions/log-monitor.js';
 import {nativeDesktopEndpoint} from '../build/lib/sessions/native-desktop.js';
@@ -125,6 +126,54 @@ describe('Flutter commands', () => {
         ]);
       });
     }
+
+    it('checkCondition returns true on success, false on TimeoutError, and rethrows other errors', async () => {
+      const {driver, calls} = recordElementCommands(response);
+      for (const [condition, args] of [
+        ['waitFor', [finder]],
+        ['waitForAbsent', [finder, 0]],
+        ['waitForTappable', [finder, 500]],
+      ] as const) {
+        assert.equal(await execute.call(driver, 'flutter:checkCondition', [condition, ...args]), true);
+      }
+      assert.deepEqual(calls, [
+        ['waitFor', finder, {timeout: 5000}, undefined],
+        ['waitForAbsent', finder, {timeout: 0}, undefined],
+        ['waitForTappable', finder, {timeout: 500}, undefined],
+      ]);
+
+      const timeoutDriver = {
+        executeElementCommand: async () => {
+          throw new FlutterCommandTimeoutError('Timeout while executing waitFor: timed out');
+        },
+      };
+      for (const condition of ['waitFor', 'waitForAbsent', 'waitForTappable']) {
+        assert.equal(await execute.call(timeoutDriver, 'flutter:checkCondition', [condition, finder, 100]), false);
+      }
+
+      for (const err of [
+        new errors.TimeoutError('Flutter web driver extension unavailable'),
+        new Error('Uncaught extension error'),
+      ]) {
+        const failingDriver = {
+          executeElementCommand: async () => {
+            throw err;
+          },
+        };
+        await assert.rejects(execute.call(failingDriver, 'flutter:checkCondition', ['waitFor', finder, 100]), err);
+      }
+
+      for (const invalid of [undefined, 'unknown', 'toString', 42]) {
+        await assert.rejects(
+          execute.call(driver, 'flutter:checkCondition', [invalid, finder, 100]),
+          errors.InvalidArgumentError,
+        );
+      }
+      await assert.rejects(
+        execute.call(driver, 'flutter:checkCondition', ['waitFor', finder, 'slow']),
+        errors.InvalidArgumentError,
+      );
+    });
     for (const [command, wait, options] of [
       ['assertVisible', 'waitFor', {visible: true}],
       ['assertNotVisible', 'waitForAbsent', {}],

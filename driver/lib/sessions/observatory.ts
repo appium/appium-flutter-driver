@@ -1,11 +1,11 @@
 import {URL} from 'node:url';
 
-import {errors} from 'appium/driver.js';
 import {retryInterval} from 'asyncbox';
 import _ from 'lodash';
 
 import type {FlutterDriver} from '../driver.js';
 import {decode} from './base64url.js';
+import {FlutterCommandTimeoutError} from './errors.js';
 import {DartVmConnectionClosedError, IsolateSocket, normalizeIsolateId} from './isolate_socket.js';
 import type {LogEntry} from './log-monitor.js';
 
@@ -264,7 +264,7 @@ export async function executeElementCommand(
     // Flutter Driver returns TimeoutException as a message without an error code.
     // Match its command-specific prefix so exception details and stack traces can vary.
     if (typeof data.response === 'string' && data.response.startsWith(`Timeout while executing ${command}:`)) {
-      throw new errors.TimeoutError(data.response);
+      throw new FlutterCommandTimeoutError(data.response);
     }
     throw new Error(`Cannot execute command ${command}, server response ${JSON.stringify(data, null, 2)}`);
   }

@@ -367,6 +367,7 @@ Please replace them properly with your client.
     <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/waitFor.html">waitFor</a></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:waitFor', buttonFinder, 100)</code></td><td>Widget</td></tr>
     <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/waitForAbsent.html">waitForAbsent</a></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:waitForAbsent', buttonFinder)</code></td><td>Widget</td></tr>
     <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/waitForTappable.html">waitForTappable</a></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:waitForTappable', buttonFinder)</code></td><td>Widget</td></tr>
+    <tr><td><code>checkCondition</code></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:checkCondition', 'waitFor', buttonFinder, 5000)</code></td><td>Widget</td></tr>
     <tr><td><a href="https://api.flutter.dev/flutter/flutter_driver/FlutterDriver/waitUntilNoTransientCallbacks.html">waitUntilNoTransientCallbacks</a></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:waitUntilNoTransientCallbacks', 5000)</code></td><td>Session</td></tr>
     <tr><td><code>getVMInfo</code></td><td>✅</td><td>✅</td><td>❌</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getVMInfo')</code></td><td>System</td></tr>
     <tr><td><code>getVMServiceUrl</code></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td><code>driver.execute('flutter:getVMServiceUrl')</code> — the connected Dart VM Service URL (<code>ws://host:port/[auth-code]/ws</code>) or <code>null</code> (returns <code>null</code> on Chromium)</td><td>System</td></tr>
@@ -441,6 +442,17 @@ driver.execute_script 'flutter:waitFor', text_finder, 10000
 
 **NOTE**
 >`flutter:launchApp` launches an app via instrument service. `mobile:activateApp` and `driver.activate_app` are via XCTest API. They are a bit different.
+
+## Boolean Checks (`flutter:checkCondition`)
+
+Use `flutter:checkCondition` to check `waitFor`, `waitForAbsent`, or `waitForTappable` and get a boolean result (`true` on success, `false` on condition timeout) while letting other errors propagate. The timeout argument is optional and defaults to `5000` ms:
+
+```js
+// JavaScript (WebdriverIO)
+const visible = await driver.execute('flutter:checkCondition', 'waitFor', buttonFinder, 5000);
+const absent = await driver.execute('flutter:checkCondition', 'waitForAbsent', loadingFinder, 5000);
+const tappable = await driver.execute('flutter:checkCondition', 'waitForTappable', buttonFinder, 5000);
+```
 
 
 ### `isolate` handling
