@@ -7,9 +7,7 @@ import {Server} from 'rpc-websockets';
 import {connectIOSSession} from '../build/lib/sessions/ios.js';
 import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
 import {connectSocket} from '../build/lib/sessions/observatory.js';
-import {tcpPort} from './server.js';
-
-const noopLog = {info() {}, debug() {}, warn() {}, error() {}, errorWithException() {}};
+import {noopLog, tcpPort} from './server.js';
 
 let server: Server;
 let url: string;

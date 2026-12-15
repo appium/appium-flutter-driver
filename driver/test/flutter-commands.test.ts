@@ -34,7 +34,7 @@ import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
 import {LogMonitor, type LogEntry} from '../build/lib/sessions/log-monitor.js';
 import {nativeDesktopEndpoint} from '../build/lib/sessions/native-desktop.js';
 import {connectSocket, executeElementCommand, extractObservatoryUrl} from '../build/lib/sessions/observatory.js';
-import {tcpPort} from './server.js';
+import {noopLog, tcpPort} from './server.js';
 
 function recordElementCommands(response: unknown) {
   const calls: unknown[][] = [];
@@ -578,8 +578,6 @@ describe('Flutter commands', () => {
       'newline',
     ];
 
-    const noopLog = {info() {}, debug() {}, warn() {}, error() {}, errorWithException() {}};
-
     async function createConnectedDriver(
       t: TestContext,
       reply: () => unknown = () => ({isError: false, response: {}}),
@@ -714,6 +712,23 @@ describe('Flutter commands', () => {
         ]),
         errors.TimeoutError,
       );
+    });
+
+    it('reports an RPC reply timeout as a TimeoutError', {timeout: 5000}, async (t) => {
+      const {driver} = await createConnectedDriver(t, () => new Promise(() => {}));
+      await assert.rejects(
+        driver.socket!.executeSocketCommand({command: 'waitFor'}, 50),
+        (err) => err instanceof errors.TimeoutError && /No Dart VM reply to waitFor within 50 ms/.test(err.message),
+      );
+      assert.ok(driver.socket!.isConnected);
+    });
+
+    it('rejects when the Dart VM answers with an RPC error on a live connection', {timeout: 5000}, async (t) => {
+      const {driver} = await createConnectedDriver(t, () => {
+        throw new Error('VM exploded');
+      });
+      await assert.rejects(execute.call(driver, 'flutter:checkHealth', []), /VM exploded/);
+      assert.ok(driver.socket!.isConnected);
     });
 
     it('expires both unanswered scroll RPCs while the VM socket stays open', {timeout: 5000}, async (t) => {
