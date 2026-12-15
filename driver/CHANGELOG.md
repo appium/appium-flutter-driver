@@ -1,3 +1,9 @@
+## [5.0.2](https://github.com/appium/appium-flutter-driver/compare/v5.0.1...v5.0.2) (2026-12-15)
+
+### Bug Fixes
+
+* **driver:** use the pinned Dart VM service port on iOS without scanning the device log ([#1000](https://github.com/appium/appium-flutter-driver/issues/1000)) ([aeae29d](https://github.com/appium/appium-flutter-driver/commit/aeae29dd7a0a7a39f796de49a80adb9e012658bb))
+
 ## [5.0.1](https://github.com/appium/appium-flutter-driver/compare/v5.0.0...v5.0.1) (2026-12-15)
 
 ### Bug Fixes
