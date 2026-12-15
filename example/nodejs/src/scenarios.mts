@@ -8,13 +8,47 @@ import type {Browser} from 'webdriverio';
 
 const STEP_TIMEOUT_MS = 90_000;
 
-/** Subtests with a time limit, so a hung command fails its step instead of stalling the job. */
-export function steps(t: TestContext, timeout = STEP_TIMEOUT_MS) {
+class StepTimeout extends Error {}
+
+/**
+ * Subtests with a time limit. A step that times out ends the session, which cancels its pending
+ * requests, and the remaining steps are skipped, so a late reply cannot affect a later check.
+ * Close the session with `step.close()`.
+ */
+export function steps(t: TestContext, driver: Browser, timeout = STEP_TIMEOUT_MS) {
   type Body = () => Promise<unknown>;
-  return (name: string, optionsOrBody: TestOptions | Body, body?: Body) =>
-    typeof optionsOrBody === 'function'
-      ? t.test(name, {timeout}, optionsOrBody)
-      : t.test(name, {timeout, ...optionsOrBody}, body as Body);
+  let ended = false;
+  // Requests after the session creation must not outlive a step either
+  driver.options.connectionRetryTimeout = timeout;
+  const close = async () => {
+    if (!ended) {
+      ended = true;
+      await driver.deleteSession();
+    }
+  };
+  const limited = (body: Body): Body => async () => {
+    let timer: NodeJS.Timeout | undefined;
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new StepTimeout(`The step timed out after ${timeout} ms`)), timeout);
+    });
+    try {
+      return await Promise.race([body(), expired]);
+    } catch (error) {
+      if (error instanceof StepTimeout) {
+        void close().catch(() => {});
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const step = (name: string, optionsOrBody: TestOptions | Body, body?: Body) => {
+    const [options, run] = typeof optionsOrBody === 'function' ? [{}, optionsOrBody] : [optionsOrBody, body as Body];
+    return ended
+      ? t.test(name, {skip: 'an earlier step timed out'}, async () => {})
+      : t.test(name, options, limited(run));
+  };
+  return Object.assign(step, {close});
 }
 
 export const keys = {

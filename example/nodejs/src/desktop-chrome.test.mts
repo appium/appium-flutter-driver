@@ -25,7 +25,7 @@ test(`desktop ${browserName} Flutter commands`, {timeout: 10 * 60_000}, async (t
       'appium:clipboardOrigin': 'http://127.0.0.1:8080',
     },
   });
-  const step = scenarios.steps(t);
+  const step = scenarios.steps(t, driver);
   try {
     await driver.url('http://127.0.0.1:8080');
     const {button, count} = scenarios.keys;
@@ -134,6 +134,6 @@ test(`desktop ${browserName} Flutter commands`, {timeout: 10 * 60_000}, async (t
       assert.equal(await driver.execute('flutter:checkHealth'), 'ok');
     });
   } finally {
-    await driver.deleteSession();
+    await step.close();
   }
 });

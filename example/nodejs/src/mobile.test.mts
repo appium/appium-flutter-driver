@@ -51,7 +51,7 @@ test(`${platform} Flutter commands`, {timeout: 20 * 60_000}, async (t) => {
     connectionRetryTimeout: 600000,
     capabilities: JSON.parse(JSON.stringify(capabilities)),
   });
-  const step = scenarios.steps(t);
+  const step = scenarios.steps(t, driver);
   try {
     const {button, count} = scenarios.keys;
     await driver.execute('flutter:waitFor', button, 30000);
@@ -119,6 +119,6 @@ test(`${platform} Flutter commands`, {timeout: 20 * 60_000}, async (t) => {
       assert.equal(await driver.getElementText(count), '0');
     });
   } finally {
-    await driver.deleteSession();
+    await step.close();
   }
 });

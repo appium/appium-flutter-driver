@@ -62,9 +62,9 @@ test('attaches to the desktop counter and reconnects to the same app', {timeout:
       'wdio:enforceWebDriverClassic': true,
     },
   });
-  const step = scenarios.steps(t);
   const {button, count} = scenarios.keys;
   const driver = await attach();
+  const step = scenarios.steps(t, driver);
   let beforeDetach;
   try {
     await driver.execute('flutter:waitFor', button, 30000);
@@ -108,7 +108,7 @@ test('attaches to the desktop counter and reconnects to the same app', {timeout:
 
     beforeDetach = await driver.getElementText(count);
   } finally {
-    await driver.deleteSession();
+    await step.close();
   }
   const second = await attach();
   try {
