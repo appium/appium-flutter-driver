@@ -98,6 +98,20 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
       );
     });
 
+    await t.test('returns a WebDriver unsupported operation for unrecognized execute commands', async () => {
+      for (const script of ['flutter:unknownCommand', 'unknownCommand']) {
+        const response = await fetch(`http://127.0.0.1:4723/session/${driver.sessionId}/execute/sync`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({script, args: []}),
+        });
+        assert.equal(response.status, 500);
+        const {value} = await response.json();
+        assert.equal(value.error, 'unsupported operation');
+        assert.equal(value.message, `Command not supported: "${script}"`);
+      }
+    });
+
     await t.test('reports commands requiring a mobile device or a Dart VM', async () => {
       for (const command of ['getVMInfo', 'clearTimeline', 'getIsolate', 'setIsolateId', 'connectObservatoryWsUrl', 'launchApp']) {
         await assert.rejects(driver.execute('flutter:' + command), /requires a mobile app or a Dart VM Service connection/);

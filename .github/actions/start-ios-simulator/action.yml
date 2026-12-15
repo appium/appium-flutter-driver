@@ -1,0 +1,40 @@
+name: 'Start the iOS simulator'
+description: >
+  Slims the simulator down, boots it and waits for the host CPU to settle. Booting is CPU and IO
+  heavy: run this after installing dependencies and right before the tests. Select Xcode first.
+
+inputs:
+  udid:
+    description: 'UDID of the simulator'
+    required: true
+  model:
+    description: 'Simulator model name, e.g. iPhone 17'
+    required: true
+  version:
+    description: 'Runtime version, e.g. 26.0'
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Open the simulator app
+      # Xcode 27 replaced Simulator.app with DeviceHub.app, one directory level up
+      run: |
+        developer="$(xcode-select --print-path)"
+        if [[ -d "$developer/../Applications/DeviceHub.app" ]]; then
+          open -Fn "$developer/../Applications/DeviceHub.app"
+        else
+          open -Fn "$developer/Applications/Simulator.app"
+        fi
+      shell: bash
+    - uses: appium/appium-workflows/.github/actions/slim-simulator@b65e1c003aa744056ca38a63dca5d6d4f5ffac91 # main
+      with:
+        platform: iOS
+        model: ${{ inputs.model }}
+        version: ${{ inputs.version }}
+    - name: Boot the simulator
+      # No erase: it would drop the disabled.plist written by slim-simulator
+      run: bash "$GITHUB_ACTION_PATH/boot.sh" "$UDID"
+      shell: bash
+      env:
+        UDID: ${{ inputs.udid }}

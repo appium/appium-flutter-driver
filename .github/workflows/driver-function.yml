@@ -13,6 +13,7 @@ on:
       - 'example/nodejs/src/mobile.test.mts'
       - 'example/nodejs/src/scenarios.mts'
       - '.github/actions/*test-app*/**'
+      - '.github/actions/start-ios-simulator/**'
       - '.github/scripts/pick-ios-simulator.mjs'
       - '.github/workflows/driver-function.yml'
       - '.github/workflows/test-app-build.yml'
@@ -77,15 +78,13 @@ jobs:
     # The clipboard of the simulator must not follow the one of the host
     - run: defaults write com.apple.iphonesimulator PasteboardAutomaticSync -bool false
 
-    - name: Start the simulator
+    - name: Pick the simulator
       id: simulator
       run: |
         read -r udid name version < <(node .github/scripts/pick-ios-simulator.mjs)
         echo "udid=$udid" >> "$GITHUB_OUTPUT"
         echo "name=${name//_/ }" >> "$GITHUB_OUTPUT"
         echo "version=$version" >> "$GITHUB_OUTPUT"
-        xcrun simctl boot "$udid"
-        xcrun simctl bootstatus "$udid" -b
 
     # Start Appium
     - run: npm install -g appium@4
@@ -105,6 +104,15 @@ jobs:
 
     - run: npm install
       working-directory: example/nodejs
+
+    # Last, right before the tests: the boot saturates the CPU and would slow the installs above
+    - name: Start the simulator
+      uses: ./.github/actions/start-ios-simulator
+      with:
+        udid: ${{ steps.simulator.outputs.udid }}
+        model: ${{ steps.simulator.outputs.name }}
+        version: ${{ steps.simulator.outputs.version }}
+
     - name: Run tests
       env:
         FLUTTER_TEST_PLATFORM: ios
