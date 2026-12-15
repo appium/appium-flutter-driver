@@ -1,8 +1,5 @@
 // Runs against the Flutter test app on an Android emulator or an iOS simulator.
-//   FLUTTER_TEST_PLATFORM  android | ios
-//   FLUTTER_TEST_APP       path to flutter_test_app-android.apk or flutter_test_app-iphonesimulator.zip
-//   FLUTTER_TEST_CAPS      optional JSON with extra capabilities (for example a prebuilt WDA path)
-//   ANDROID_UDID, IOS_UDID, IOS_DEVICE_NAME, IOS_VERSION   optional device selection
+// Environment variables are described in example/nodejs/README.md.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
@@ -39,7 +36,8 @@ const capabilities = {
       }),
   ...JSON.parse(process.env.FLUTTER_TEST_CAPS ?? '{}'),
 };
-// Known failures are reported as todo (they run, but do not fail the suite) until the driver is fixed.
+// Known driver failures run as todo (not fatal); the timeout keeps a hang from stalling the job.
+const TODO_TIMEOUT = 60000;
 const SCREENSHOT_ISSUE = 'FLUTTER-context screenshots fail with "Could not capture image screenshot"';
 const SCROLL_ISSUE = 'scrollUntilTapable gets no reply from the Dart VM';
 const appId = platform === 'android' ? {appId: 'io.appium.flutter_test_app'} : {bundleId: 'io.appium.flutterTestApp'};
@@ -72,7 +70,7 @@ test(`${platform} Flutter commands`, async (t) => {
     await t.test('geometry, diagnostics, and semantics', () => scenarios.geometry(driver));
 
     // TODO: known driver issue, fix in the driver and remove the todo
-    await t.test('screenshot in the FLUTTER context', {todo: SCREENSHOT_ISSUE}, () =>
+    await t.test('screenshot in the FLUTTER context', {todo: SCREENSHOT_ISSUE, timeout: TODO_TIMEOUT}, () =>
       scenarios.screenshot(driver),
     );
 
@@ -84,7 +82,7 @@ test(`${platform} Flutter commands`, async (t) => {
       scenarios.scrollUntil(driver, 'scrollUntilVisible', 'Item 15', scroll),
     );
     // TODO: known driver issue, fix in the driver and remove the todo
-    await t.test('scrolls until an item is tappable', {todo: SCROLL_ISSUE}, () =>
+    await t.test('scrolls until an item is tappable', {todo: SCROLL_ISSUE, timeout: TODO_TIMEOUT}, () =>
       scenarios.scrollUntil(driver, 'scrollUntilTapable', 'Item 35', scroll),
     );
 

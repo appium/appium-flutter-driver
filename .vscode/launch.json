@@ -1,32 +1,32 @@
 {
-  // Use IntelliSense to learn about possible attributes.
-  // Hover to view descriptions of existing attributes.
-  // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
   "version": "0.2.0",
   "configurations": [
     {
       "type": "node",
       "request": "launch",
-      "name": "Run test iOS",
+      "name": "Run mobile test (iOS)",
+      "runtimeArgs": ["--test", "${workspaceFolder}/example/nodejs/src/mobile.test.mts"],
       "env": {
-        "APPIUM_OS": "ios"
-      },
-      "program": "${workspaceFolder}/example/src/index.js",
-      "outFiles": [
-        "${workspaceFolder}/**/*.js"
-      ]
+        "FLUTTER_TEST_PLATFORM": "ios",
+        "FLUTTER_TEST_APP": "${input:app}"
+      }
     },
     {
       "type": "node",
       "request": "launch",
-      "name": "Run test Android",
+      "name": "Run mobile test (Android)",
+      "runtimeArgs": ["--test", "${workspaceFolder}/example/nodejs/src/mobile.test.mts"],
       "env": {
-        "APPIUM_OS": "android"
-      },
-      "program": "${workspaceFolder}/example/src/index.js",
-      "outFiles": [
-        "${workspaceFolder}/**/*.js"
-      ]
+        "FLUTTER_TEST_PLATFORM": "android",
+        "FLUTTER_TEST_APP": "${input:app}"
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "app",
+      "type": "promptString",
+      "description": "Path to flutter_test_app-android.apk or flutter_test_app-iphonesimulator.zip"
     }
   ]
 }
