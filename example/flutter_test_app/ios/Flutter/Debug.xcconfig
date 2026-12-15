@@ -1,0 +1,3 @@
+#include "Generated.xcconfig"
+// arm64 simulators only: the arm64 CI runners and Xcode 27 reject the universal debug build
+EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64

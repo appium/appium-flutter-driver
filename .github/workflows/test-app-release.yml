@@ -1,0 +1,55 @@
+name: Flutter test app release
+
+# Attaches the Flutter test app builds to a GitHub release (nothing is published elsewhere).
+# Bump `version` in example/flutter_test_app/pubspec.yaml to release a new build.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'example/flutter_test_app/**'
+      - 'example/dart/**'
+      - '.github/workflows/test-app-*.yml'
+
+concurrency:
+  group: test-app-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Detect the release
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.detect.outputs.tag }}
+      exists: ${{ steps.detect.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: detect
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' example/flutter_test_app/pubspec.yaml)
+          [[ -n "$version" ]] || { echo "::error::Cannot read the version from pubspec.yaml"; exit 1; }
+          tag="flutter-test-app-v$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::notice::Release $tag already exists; bump the pubspec version to release a new build"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  release:
+    name: Build and attach to ${{ needs.version.outputs.tag }}
+    needs: version
+    if: needs.version.outputs.exists == 'false'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/test-app-build.yml
+    with:
+      upload_release_artifacts: true
+      release_tag: ${{ needs.version.outputs.tag }}
+      checkout_ref: ${{ github.sha }}
