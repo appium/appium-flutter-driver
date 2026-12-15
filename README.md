@@ -158,7 +158,7 @@ SKIP_IOS=1 appium driver doctor flutter
 - `driver.activateApp(appId)` starts the given app and attaches to the observatory URL in the `FLUTTER` context. The method may raise an exception if no observaotry URL was found. The typical case is the `appId` is already running. Then, the driver will fail to find the observatory URL.
 - On iOS, Android, and native desktop, `waitTimeoutMilliseconds` covers the finder wait, scrolling gestures, and final alignment for `scrollUntilVisible` and `scrollUntilTapable`. The supported range is 0 to 2,147,483,647 ms. Omit it to keep scrolling until the item is found.
 - On iOS and Android, `mobile: getClipboard` returns clipboard content as a base64 string. `mobile: setClipboard` accepts base64 content (UTF-8 for plaintext); an empty string clears the clipboard. Supported content types and device permissions depend on the native driver.
-- Launch via `flutter:launchApp` or 3rd party tool (via instrument service) and attach to the Dart VM for an iOS real device (profile build)
+- Launch via `flutter:launchApp` or a third-party tool and attach to the Dart VM for an iOS real device (profile build)
     1. Do not set `app` nor `bundleId` to start a session without launching apps
     2. Start the app process via 3rd party tools such as [go-ios](https://github.com/danielpaulus/go-ios) to start the app process with debug mode in the middle of the new session process in 1) the above.
           - Then, the appium flutter session establish the WebSocket and proceed the session
@@ -269,12 +269,10 @@ You have a couple of methods to start the application under test by establishing
     4. (at the same time) Launch the application under test via outside the appium-flutter-driver
         - e.g. Launch an iOS process via [ios-go](https://github.com/danielpaulus/go-ios), [iproxy](https://github.com/libimobiledevice/libusbmuxd#iproxy) or [tidevice](https://github.com/alibaba/taobao-iphone-device)
     5. Once `flutter:connectObservatoryWsUrl` identify the observatory URL, the command will establish a connection to the Dart VM
-4. Launch the app with `flutter:launchApp` for iOS and attach to the Dart VM: for users whom application under test do not print the observatory url via regular launch/activate app method
-    1. Start a session without `app` capability
-    2. Install the application under test via `driver.install_app` or `mobile:installApp` command etc
-    3. Calls `flutter:launchApp` command to start an iOS app via instrument service
-        - `driver.execute_script 'flutter:launchApp', 'com.example.bundleId', {arguments: ['arg1'], environment: {ENV1: 'env'}}` is example usage
-        - This launching method is the same as the above 3rd party method, but does the same thing only via the appium flutter driver.
+4. Launch an app with arguments and environment variables on a physical iOS device
+    1. Start a session without `app` or `bundleId`.
+    2. If needed, install the app with `driver.install_app` or `mobile:installApp`.
+    3. Call `flutter:launchApp` to relaunch the app and attach to its Dart VM. For example, in Ruby, use `driver.execute_script 'flutter:launchApp', 'com.example.bundleId', {arguments: ['arg1'], environment: {ENV1: 'env'}}`.
 
 Please make sure the target app process stops before starting the target app with the above.
 
@@ -443,7 +441,7 @@ driver.execute_script 'flutter:waitFor', text_finder, 10000
 ```
 
 **NOTE**
->`flutter:launchApp` launches an app via instrument service. `mobile:activateApp` and `driver.activate_app` are via XCTest API. They are a bit different.
+> On physical iOS devices, `flutter:launchApp` relaunches the app with the supplied arguments and environment. It uses Instruments over the XCUITest session’s RemoteXPC tunnel when available. On usbmux-only sessions it terminates the app and launches it through XCTest so the new launch options take effect.
 
 ## Boolean Checks (`flutter:checkCondition`)
 
