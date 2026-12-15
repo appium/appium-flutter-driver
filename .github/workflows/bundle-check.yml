@@ -1,0 +1,52 @@
+name: Bundle check
+
+# Stages the npm bundle exactly like release.yml does, without publishing,
+# so packaging mistakes surface in the PR rather than in an approved release.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'driver/**'
+      - 'README.md'
+      - 'LICENSE'
+      - '.github/workflows/bundle-check.yml'
+      - '.github/scripts/verify-bundle.mjs'
+      - '.github/workflows/release.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: driver
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7
+      with:
+        repository: appium/appium-workflows
+        path: .appium-workflows
+    - uses: actions/setup-node@v7
+      with:
+        node-version: lts/*
+        check-latest: true
+    - run: npm install --no-package-lock
+      name: Install dependencies
+    - run: cp ../README.md ../LICENSE ./
+      name: Copy README and LICENSE
+    # Keep UNBUNDLED_PACKAGES in sync with release.yml
+    - name: Stage the bundle
+      env:
+        UNBUNDLED_PACKAGES: sharp
+        BUNDLE_FILENAME: package.tgz
+      run: node ../.appium-workflows/.github/actions/publish-npm-bundle/prepare-npm-bundle.mjs
+    - name: Verify the bundle
+      env:
+        UNBUNDLED: sharp
+      run: |
+        mkdir "$RUNNER_TEMP/bundle"
+        tar -xzf .release-pkg/package.tgz -C "$RUNNER_TEMP/bundle"
+        BUNDLE="$RUNNER_TEMP/bundle/package" node ../.github/scripts/verify-bundle.mjs
