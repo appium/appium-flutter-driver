@@ -110,8 +110,6 @@ jobs:
       uses: ./.github/actions/start-ios-simulator
       with:
         udid: ${{ steps.simulator.outputs.udid }}
-        model: ${{ steps.simulator.outputs.name }}
-        version: ${{ steps.simulator.outputs.version }}
 
     - name: Run tests
       env:
