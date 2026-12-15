@@ -10,7 +10,7 @@ Even though Flutter comes with superb integration test support, [Flutter Driver]
 - Writing tests in other languages than Dart
 - Running integration test for Flutter app with embedded webview or native view, or existing native app with embedded Flutter view
 - Running tests on multiple devices simultaneously
-- Running integration tests on device farms that offer Appium support (Please contact the availability for each vendor)
+- Running integration tests on device farms that offer Appium support (Please contact the availability for each vendor. For example, [TestMu AI (formerly LambdaTest)](https://www.testmuai.com/support/docs/testing-flutter-apps/) runs Appium Flutter Driver tests on real Android and iOS devices)
 
 Under the hood, Appium Flutter Driver uses the [Dart VM Service Protocol](https://github.com/dart-lang/sdk/blob/master/runtime/vm/service/service.md) with extension `ext.flutter.driver`, similar to Flutter Driver, to control the Flutter app-under-test (AUT).
 
