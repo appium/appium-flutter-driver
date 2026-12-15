@@ -1,16 +1,24 @@
 name: Run quick functionality check
 
+# Runs example/nodejs/src/mobile.test.mts against the Flutter test app on an Android emulator
+# and an iOS simulator. The app comes from its GitHub release; a pull request that changes the
+# app (new, unreleased version) builds it first.
 on:
   workflow_dispatch:
   push:
-    paths:
+    paths: &test_paths
       - 'driver/**'
+      - 'example/flutter_test_app/**'
+      - 'example/dart/**'
+      - 'example/nodejs/package.json'
+      - 'example/nodejs/src/mobile.test.mts'
+      - 'example/nodejs/src/scenarios.mts'
+      - '.github/actions/*test-app*/**'
       - '.github/workflows/driver-function.yml'
+      - '.github/workflows/test-app-build.yml'
     branches: [ main ]
   pull_request:
-    paths:
-      - 'driver/**'
-      - '.github/workflows/driver-function.yml'
+    paths: *test_paths
     branches: [ main ]
 
 permissions:
@@ -21,35 +29,68 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ios_test:
-    # The checked-in IOSFullScreen simulator app and Flutter framework are x86_64-only.
-    runs-on: macos-15-intel
+  app:
+    name: Find the test app
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      exists: ${{ steps.release.outputs.exists }}
+    steps:
+    - uses: actions/checkout@v7
+    - id: release
+      uses: ./.github/actions/test-app-release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
 
-    env:
-      XCODE_VERSION: 16.4
-      IOS_DEVICE_NAME: iPhone 16 Plus
-      IOS_VERSION: 18.5
+  app_build:
+    name: Build the unreleased test app
+    needs: app
+    if: needs.app.outputs.exists == 'false'
+    uses: ./.github/workflows/test-app-build.yml
+
+  ios_test:
+    needs: [app, app_build]
+    if: ${{ !cancelled() && needs.app.result == 'success' && needs.app_build.result != 'failure' }}
+    runs-on: macos-15
+    timeout-minutes: 30
 
     steps:
     - uses: actions/checkout@v7
 
-    - name: Install Node.js
-      uses: actions/setup-node@v7
+    - uses: actions/setup-node@v7
       with:
-        node-version: 'lts/*'
+        node-version: 24
 
-    - name: Select Xcode
-      uses: maxim-lobanov/setup-xcode@v1
+    - uses: maxim-lobanov/setup-xcode@v1
       with:
-        xcode-version: ${{ env.XCODE_VERSION }}
-    - run: xcrun --sdk iphonesimulator --show-sdk-version
+        xcode-version: '26.0'
+
+    - name: Fetch the test app
+      id: app
+      uses: ./.github/actions/fetch-test-app
+      with:
+        asset: flutter_test_app-iphonesimulator.zip
+        exists: ${{ needs.app.outputs.exists }}
+        tag: ${{ needs.app.outputs.tag }}
+
+    # The clipboard of the simulator must not follow the one of the host
     - run: defaults write com.apple.iphonesimulator PasteboardAutomaticSync -bool false
+
+    - name: Start the simulator
+      id: simulator
+      run: |
+        read -r udid name version < <(node .github/scripts/pick-ios-simulator.mjs)
+        echo "udid=$udid" >> "$GITHUB_OUTPUT"
+        echo "name=${name//_/ }" >> "$GITHUB_OUTPUT"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        xcrun simctl boot "$udid"
+        xcrun simctl bootstatus "$udid" -b
 
     # Start Appium
     - run: npm install -g appium@4
     - run: npm install
-      working-directory:
-        driver
+      working-directory: driver
     - name: Download the simulator WDA used by the Flutter driver
       working-directory: driver
       run: node scripts/download-wda-sim.mjs --platform=iOS --kind=sim --outdir="$RUNNER_TEMP/wda"
@@ -60,35 +101,31 @@ jobs:
       run: |
         appium driver install --source=local "$GITHUB_WORKSPACE/driver"
         nohup appium --default-capabilities "$WDA_CAPABILITIES" --log-timestamp --log-no-colors > appium.log &
+        curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:4723/status --output /dev/null
 
-    - name: Set up Ruby
-      uses: ruby/setup-ruby@v1
-      with:
-        ruby-version: 3.2
-    - name: Install dependencies
-      run: bundle install
-      working-directory: example/ruby
-    - uses: futureware-tech/simulator-action@v6
-      with:
-        # https://github.com/actions/runner-images/blob/main/images/macos/macos-15-Readme.md
-        model: ${{ env.IOS_DEVICE_NAME }}
-        os_version: ${{ env.IOS_VERSION }}
-        wait_for_boot: true
-        settle_timeout_seconds: 120
-
+    - run: npm install
+      working-directory: example/nodejs
     - name: Run tests
-      run: ruby example_sample2_ios.rb
-      working-directory: example/ruby
+      env:
+        FLUTTER_TEST_PLATFORM: ios
+        FLUTTER_TEST_APP: ${{ steps.app.outputs.path }}
+        IOS_UDID: ${{ steps.simulator.outputs.udid }}
+        IOS_DEVICE_NAME: ${{ steps.simulator.outputs.name }}
+        IOS_VERSION: ${{ steps.simulator.outputs.version }}
+      run: node --test example/nodejs/src/mobile.test.mts
 
     - name: Save server output
       if: ${{ always() }}
-      uses: actions/upload-artifact@master
+      uses: actions/upload-artifact@v7
       with:
         name: appium-ios.log
         path: appium.log
 
   android_test:
+    needs: [app, app_build]
+    if: ${{ !cancelled() && needs.app.result == 'success' && needs.app_build.result != 'failure' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     env:
       API_LEVEL: 34
@@ -102,19 +139,28 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
 
-    - name: Install Node.js
-      uses: actions/setup-node@v7
+    - uses: actions/setup-node@v7
       with:
-        node-version: 'lts/*'
+        node-version: 24
+
+    - name: Fetch the test app
+      id: app
+      uses: ./.github/actions/fetch-test-app
+      with:
+        asset: flutter_test_app-android.apk
+        exists: ${{ needs.app.outputs.exists }}
+        tag: ${{ needs.app.outputs.tag }}
 
     # Start Appium
     - run: npm install -g appium@4
     - run: npm install
-      working-directory:
-        driver
+      working-directory: driver
     - run: |
         appium driver install --source=local "$GITHUB_WORKSPACE/driver"
         nohup appium --log-timestamp --log-no-colors > appium.log &
+        curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:4723/status --output /dev/null
+    - run: npm install
+      working-directory: example/nodejs
 
     - name: Enable KVM group perms
       run: |
@@ -142,33 +188,23 @@ jobs:
         disable-animations: false
         script: echo "Generated AVD snapshot for caching."
 
-    - name: Set up Ruby
-      uses: ruby/setup-ruby@v1
-      with:
-        ruby-version: 3.2
-    - name: Install dependencies
-      run: bundle install
-      working-directory: example/ruby
-
     - name: Run tests
       uses: reactivecircus/android-emulator-runner@v2
       with:
         api-level: ${{ env.API_LEVEL }}
         arch: ${{ env.ARCH }}
-        script: ruby example/ruby/example_sample2.rb
+        script: node --test example/nodejs/src/mobile.test.mts
         target: google_apis
         profile: Nexus 5X
         disable-spellchecker: true
         disable-animations: true
       env:
-        ANDROID_SDK_VERSION: ${{ env.API_LEVEL }}
-        APPIUM_DRIVER: ${{matrix.test_targets.automation_name}}
-        IGNORE_VERSION_SKIP: true
-        CI: true
+        FLUTTER_TEST_PLATFORM: android
+        FLUTTER_TEST_APP: ${{ steps.app.outputs.path }}
 
     - name: Save server output
       if: ${{ always() }}
-      uses: actions/upload-artifact@master
+      uses: actions/upload-artifact@v7
       with:
         name: appium-android.log
         path: appium.log

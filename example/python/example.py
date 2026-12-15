@@ -1,47 +1,29 @@
 import os
 
 from appium.webdriver import Remote
-
-# from appium.options.common.base import AppiumOptions
-# AppiumOptions also can be used, but this may not have iOS specific commands.
 from appium.options.ios.xcuitest.base import XCUITestOptions
 from appium_flutter_finder.flutter_finder import FlutterElement, FlutterFinder
 
-# Example
-
+# Runs against the iOS simulator build of example/flutter_test_app. Download
+# flutter_test_app-iphonesimulator.zip from the flutter-test-app-v* GitHub release and set
+# FLUTTER_TEST_APP to its path.
 options = XCUITestOptions()
 options.automation_name = 'flutter'
 options.platform_name = 'ios'
-options.set_capability('platformVersion', '17.0')
-options.set_capability('deviceName', 'iPhone 15')
-options.set_capability('app', f'{os.path.dirname(os.path.realpath(__file__))}/../sample2/IOSFullScreen.zip')
+options.set_capability('app', os.environ['FLUTTER_TEST_APP'])
+# Pins the Dart VM service port, so the driver does not scrape the device log for its URL
+options.set_capability('dartVmServicePort', 8283)
 
 driver = Remote('http://localhost:4723', options=options)
+try:
+    finder = FlutterFinder()
+    count = FlutterElement(driver, finder.by_value_key('count'))
+    increment = FlutterElement(driver, finder.by_value_key('increment'))
 
-driver.quit()
+    print(count.text)  # 0
+    increment.click()
+    print(count.text)  # 1
 
-# below tests are different from the 'IOSFullScreen.zip'
-finder = FlutterFinder()
-
-text_finder = finder.by_text('You have pushed the button this many times:')
-text_element = FlutterElement(driver, text_finder)
-print(text_element.text)
-
-key_finder = finder.by_value_key("next_route_key")
-goto_next_route_element = FlutterElement(driver, key_finder)
-print(goto_next_route_element.text)
-goto_next_route_element.click()
-
-back_finder = finder.page_back()
-back_element = FlutterElement(driver, back_finder)
-back_element.click()
-
-tooltip_finder = finder.by_tooltip("Increment")
-driver.execute_script('flutter:waitFor', tooltip_finder, 100)
-
-floating_button_element = FlutterElement(driver, tooltip_finder)
-floating_button_element.click()
-
-counter_finder = finder.by_value_key("counter")
-counter_element = FlutterElement(driver, counter_finder)
-print(counter_element.text)
+    driver.execute_script('flutter:waitFor', finder.by_text('1'), 5000)
+finally:
+    driver.quit()

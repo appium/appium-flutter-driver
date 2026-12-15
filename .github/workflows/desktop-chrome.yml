@@ -10,6 +10,7 @@ on:
       - 'example/dart/**'
       - 'example/nodejs/package.json'
       - 'example/nodejs/src/desktop-chrome.test.mts'
+      - 'example/nodejs/src/scenarios.mts'
       - '.github/workflows/desktop-chrome.yml'
   pull_request:
     paths: *test_paths

@@ -28,22 +28,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: detect
+        uses: ./.github/actions/test-app-release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          version=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' example/flutter_test_app/pubspec.yaml)
-          [[ -n "$version" ]] || { echo "::error::Cannot read the version from pubspec.yaml"; exit 1; }
-          tag="flutter-test-app-v$version"
-          # Released only when both builds are attached; a half-created release is completed.
-          assets=$(gh release view "$tag" --json assets --jq '[.assets[].name] | sort | join(",")' 2>/dev/null || true)
-          if [[ "$assets" == "flutter_test_app-android.apk,flutter_test_app-iphonesimulator.zip" ]]; then
-            echo "::notice::Release $tag already exists; bump the pubspec version to release a new build"
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - if: steps.detect.outputs.exists == 'true'
+        run: echo "::notice::Release ${{ steps.detect.outputs.tag }} already exists; bump the pubspec version to release a new build"
 
   build:
     name: Build

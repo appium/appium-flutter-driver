@@ -1,0 +1,38 @@
+name: Fetch the Flutter test app
+description: >-
+  Downloads a build of the test app from its GitHub release, or from the workflow artifacts
+  when the version is not released yet (the pull request that changes the app).
+inputs:
+  asset:
+    description: flutter_test_app-android.apk or flutter_test_app-iphonesimulator.zip
+    required: true
+  exists:
+    description: Output `exists` of the test-app-release action
+    required: true
+  tag:
+    description: Output `tag` of the test-app-release action
+    required: true
+outputs:
+  path:
+    description: Path of the downloaded file
+    value: ${{ steps.path.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - if: inputs.exists == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: gh release download "${{ inputs.tag }}" --pattern "${{ inputs.asset }}" --dir "$RUNNER_TEMP/test-app"
+    - if: inputs.exists != 'true'
+      uses: actions/download-artifact@v8
+      with:
+        name: ${{ inputs.asset }}
+        path: ${{ runner.temp }}/test-app
+    - id: path
+      shell: bash
+      run: |
+        file="$RUNNER_TEMP/test-app/${{ inputs.asset }}"
+        [[ -f "$file" ]] || { echo "::error::$file was not downloaded"; exit 1; }
+        echo "path=$file" >> "$GITHUB_OUTPUT"
