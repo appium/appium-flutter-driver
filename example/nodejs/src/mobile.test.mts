@@ -36,7 +36,6 @@ const capabilities = {
       }),
   ...JSON.parse(process.env.FLUTTER_TEST_CAPS ?? '{}'),
 };
-const SCREENSHOT_ISSUE = 'FLUTTER-context screenshots fail with "Could not capture image screenshot"';
 const SCROLL_ISSUE = 'scrollUntilTapable gets no reply from the Dart VM';
 const appId = platform === 'android' ? {appId: 'io.appium.flutter_test_app'} : {bundleId: 'io.appium.flutterTestApp'};
 
@@ -69,10 +68,7 @@ test(`${platform} Flutter commands`, {timeout: 20 * 60_000}, async (t) => {
 
     await step('geometry, diagnostics, and semantics', () => scenarios.geometry(driver));
 
-    // TODO: known driver issue, fix in the driver and remove the todo
-    await step('screenshot in the FLUTTER context', {todo: SCREENSHOT_ISSUE}, () =>
-      scenarios.screenshot(driver),
-    );
+    await step('screenshot in the FLUTTER context', () => scenarios.screenshot(driver));
 
     await step('text entry, clearing, and submitting', () => scenarios.textEntry(driver));
 
