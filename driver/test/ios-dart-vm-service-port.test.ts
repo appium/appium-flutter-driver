@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
+import net from 'node:net';
 import {afterEach, beforeEach, it, mock} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
 
 import {XCUITestDriver} from 'appium-xcuitest-driver';
+import {Server} from 'rpc-websockets';
 
 import {FlutterDriver} from '../build/lib/driver.js';
-import {getObservatoryWsUri, startIOSSession} from '../build/lib/sessions/ios.js';
+import {connectIOSSession, getObservatoryWsUri, startIOSSession} from '../build/lib/sessions/ios.js';
 import {LogMonitor} from '../build/lib/sessions/log-monitor.js';
+import {noopLog, tcpPort} from './server.js';
 
-const noopLog = {info() {}, debug() {}, warn() {}, error() {}};
 type Capabilities = Record<string, unknown>;
 const w3cCaps = (alwaysMatch: Capabilities = {}, firstMatch: Capabilities[] = [{}]) => ({alwaysMatch, firstMatch});
 
@@ -82,21 +85,130 @@ it('gives XCUITest its own copy of the session capabilities', async () => {
   }
 });
 
-// A pinned port makes the log scan unnecessary, but the driver still waits out its whole retry budget
-// (30 x 2s by default) when the device log has no VM service line, e.g. on a CI simulator.
-it(
-  'does not wait for the device log when dartVmServicePort is pinned',
-  {todo: 'The log scan runs to the end of maxRetryCount x retryBackoffTime before the pinned port is used'},
-  async () => {
-    const logmon = new LogMonitor(new EventEmitter(), async () => false).start();
-    const driver = {log: noopLog, _logmon: logmon};
-    const caps = {dartVmServicePort: 8283, maxRetryCount: 5, retryBackoffTime: 400};
-    const started = Date.now();
+const simulator = {isRealDevice: () => false};
+const vmServiceLine = (url: string) => ({
+  timestamp: 0,
+  level: 'INFO',
+  message: `flutter: The Dart VM service is listening on ${url}`,
+});
 
-    const url = await getObservatoryWsUri.call(driver, {isRealDevice: () => false}, caps);
+it('does not wait for the device log when dartVmServicePort is pinned', async () => {
+  const logmon = new LogMonitor(new EventEmitter(), async () => false).start();
+  const waitForLastMatchExist = mock.method(logmon, 'waitForLastMatchExist');
+  const driver = {log: noopLog, _logmon: logmon};
 
-    assert.equal(url, 'ws://127.0.0.1:8283/ws');
-    // The unfixed scan takes about 1.6s here
-    assert.ok(Date.now() - started < 500, `took ${Date.now() - started} ms`);
-  },
-);
+  const url = await getObservatoryWsUri.call(driver, simulator, {dartVmServicePort: 8283});
+
+  assert.equal(url, 'ws://127.0.0.1:8283/ws');
+  assert.equal(waitForLastMatchExist.mock.callCount(), 0);
+});
+
+it('pins the port even when the device log has no VM service line and no log monitor runs', async () => {
+  const url = await getObservatoryWsUri.call({log: noopLog, _logmon: null}, simulator, {dartVmServicePort: 8283});
+
+  assert.equal(url, 'ws://127.0.0.1:8283/ws');
+});
+
+it('reads the VM service URL from the device log when the port is not pinned', async () => {
+  const logs = new EventEmitter();
+  const logmon = new LogMonitor(logs, async (entry) => entry.message.includes('VM service')).start();
+  logs.emit('output', vmServiceLine('http://127.0.0.1:50123/abc=/'));
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const url = await getObservatoryWsUri.call({log: noopLog, _logmon: logmon}, simulator, {
+    maxRetryCount: 1,
+    retryBackoffTime: 1,
+  });
+
+  assert.equal(url, 'ws://127.0.0.1:50123/abc=/ws');
+});
+
+it('fails when the port is not pinned and the device log has no VM service line', async () => {
+  const logmon = new LogMonitor(new EventEmitter(), async () => false).start();
+
+  await assert.rejects(
+    getObservatoryWsUri.call({log: noopLog, _logmon: logmon}, simulator, {maxRetryCount: 1, retryBackoffTime: 1}),
+    /No observatory URL matching/,
+  );
+});
+
+async function unusedPort(): Promise<number> {
+  const probe = net.createServer();
+  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const port = tcpPort(probe);
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+}
+
+it('waits for a pinned port the engine has not opened yet', async () => {
+  const port = await unusedPort();
+  const vmService = (async () => {
+    // The app is launched, but Flutter opens its VM service a moment later
+    await delay(400);
+    const server = new Server({host: '127.0.0.1', port});
+    await new Promise<void>((resolve) => server.on('listening', resolve));
+    server.register('getVM', () => ({isolates: [{id: 'isolates/ui', name: 'main'}]}), '/ws');
+    server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
+    return server;
+  })();
+  const caps = {dartVmServicePort: port, maxRetryCount: 20, retryBackoffTime: 100};
+  let server: Server | undefined;
+
+  try {
+    const socket = await connectIOSSession.call({log: noopLog}, {isRealDevice: () => false}, caps);
+    server = await vmService;
+    assert.equal(socket.isolateId, 'isolates/ui');
+    socket.dispose();
+  } finally {
+    server ??= await vmService;
+    for (const client of server.wss.clients) {
+      client.terminate();
+    }
+    await server.close();
+  }
+});
+
+it('gives up on a pinned port that never opens after the retry budget', async () => {
+  const caps = {dartVmServicePort: await unusedPort(), maxRetryCount: 2, retryBackoffTime: 100};
+
+  await assert.rejects(
+    connectIOSSession.call({log: noopLog}, {isRealDevice: () => false}, caps),
+    /Cannot connect to the Dart Observatory/,
+  );
+});
+
+it('bounds the whole pinned-port startup by the retry budget when the Flutter driver never shows up', async () => {
+  const server = new Server({host: '127.0.0.1', port: 0});
+  await new Promise<void>((resolve) => server.on('listening', resolve));
+  server.register('getVM', () => ({isolates: [{id: 'isolates/ui', name: 'main'}]}), '/ws');
+  // The VM service is up, but the app has no ext.flutter.driver: isolate discovery alone retries for 15 s
+  server.register('getIsolate', () => ({extensionRPCs: []}), '/ws');
+  const caps = {dartVmServicePort: tcpPort(server.wss), maxRetryCount: 4, retryBackoffTime: 150};
+  const started = Date.now();
+
+  try {
+    await assert.rejects(
+      connectIOSSession.call({log: noopLog}, {isRealDevice: () => false}, caps),
+      /Cannot connect to the Dart Observatory/,
+    );
+    assert.ok(Date.now() - started < 3000, `took ${Date.now() - started} ms`);
+  } finally {
+    for (const client of server.wss.clients) {
+      client.terminate();
+    }
+    await server.close();
+  }
+});
+
+it('does not retry the device-log capture when the port is pinned', async () => {
+  mock.method(XCUITestDriver.prototype, 'isRealDevice', () => false);
+  const startLogCapture = mock.method(XCUITestDriver.prototype, 'startLogCapture', async () => true);
+  const caps = {app: 'app.zip', dartVmServicePort: await unusedPort(), maxRetryCount: 1, retryBackoffTime: 100};
+  const started = Date.now();
+
+  await assert.rejects(startIOSSession.call({log: noopLog}, caps, w3cCaps()), /Cannot connect/);
+
+  assert.equal(startLogCapture.mock.callCount(), 0);
+  // The unfixed startup spends 5 x 2s retrying the log capture first
+  assert.ok(Date.now() - started < 5000, `took ${Date.now() - started} ms`);
+});
