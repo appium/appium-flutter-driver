@@ -89,7 +89,7 @@ function instrumentSocketCall(driver: FlutterDriver, socket: IsolateSocket) {
       if (!socket.isConnected) {
         throw new DartVmConnectionClosedError(`The Dart VM connection is closed${socket.disconnectDetails}`);
       }
-      driver.log.errorWithException(e instanceof Error ? e : new Error(JSON.stringify(e)));
+      throw driver.log.errorWithException(e instanceof Error ? e : new Error(JSON.stringify(e)));
     }
   };
 }

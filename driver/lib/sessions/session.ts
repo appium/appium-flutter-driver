@@ -18,7 +18,7 @@ export const reConnectFlutterDriver = async function (
 ) {
   // setup proxies - if platformName is not empty, make it less case sensitive
   if (!caps.platformName) {
-    this.log.errorWithException(new Error(`No platformName was given`));
+    throw this.log.errorWithException(new Error(`No platformName was given`));
   }
 
   if (this.nativeDesktop) {
@@ -42,7 +42,7 @@ export const reConnectFlutterDriver = async function (
       this.socket = await connectAndroidSession.bind(this)(this.proxydriver, caps, clearLog);
       break;
     default:
-      this.log.errorWithException(
+      throw this.log.errorWithException(
         new Error(
           `Unsupported platformName: ${caps.platformName}. ` +
             `Only the following platforms are supported: ${_.keys(PLATFORM)}`,
@@ -96,7 +96,7 @@ export const createSession: any = async function (
         (this.proxydriver as AndroidUiautomator2Driver).allowInsecure = this.allowInsecure;
         break;
       default:
-        this.log.errorWithException(
+        throw this.log.errorWithException(
           new Error(
             `Unsupported platformName: ${caps.platformName}. ` +
               `Only the following platforms are supported: ${_.keys(PLATFORM)}`,
