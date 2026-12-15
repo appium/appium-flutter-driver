@@ -10,7 +10,7 @@ import * as scenarios from './scenarios.mts';
 const platformName = {win32: 'Windows', darwin: 'Mac', linux: 'Linux'}[process.platform];
 const browserName = process.env.FLUTTER_TEST_BROWSER ?? 'chrome';
 
-test(`desktop ${browserName} Flutter commands`, async (t) => {
+test(`desktop ${browserName} Flutter commands`, {timeout: 10 * 60_000}, async (t) => {
   const driver = await remote({
     hostname: '127.0.0.1',
     port: 4723,
@@ -25,22 +25,23 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
       'appium:clipboardOrigin': 'http://127.0.0.1:8080',
     },
   });
+  const step = scenarios.steps(t);
   try {
     await driver.url('http://127.0.0.1:8080');
     const {button, count} = scenarios.keys;
     await driver.execute('flutter:waitFor', button, 30000);
 
-    await t.test('finder waits, assertions, and element gestures', () =>
+    await step('finder waits, assertions, and element gestures', () =>
       scenarios.finderAndGestures(driver, {verifyLongPress: false}),
     );
 
-    await t.test('session health, synchronization, and application data', async () => {
+    await step('session health, synchronization, and application data', async () => {
       assert.equal(await driver.execute('flutter:getVMServiceUrl'), null);
       await driver.execute('flutter:waitUntilNoTransientCallbacks', 5000);
       await scenarios.healthAndData(driver);
     });
 
-    await t.test('geometry, diagnostics, semantics, and screenshot', async () => {
+    await step('geometry, diagnostics, semantics, and screenshot', async () => {
       assert.match(await driver.getOrientation(), /^(PORTRAIT|LANDSCAPE)$/);
       assert.equal(await driver.execute('flutter:setSemantics', true, 5000), true);
       assert.equal(await driver.execute('flutter:setSemantics', true), false);
@@ -57,7 +58,7 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
       await scenarios.screenshot(driver);
     });
 
-    await t.test('text entry, clearing, and submitting', async () => {
+    await step('text entry, clearing, and submitting', async () => {
       await driver.execute('flutter:setTextEntryEmulation', false);
       await assert.rejects(driver.elementSendKeys(scenarios.keys.field, 'disabled'), /Text emulation is disabled/);
       assert.equal(await driver.execute('flutter:checkHealth'), 'ok');
@@ -65,11 +66,11 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
       await scenarios.textEntry(driver);
     });
 
-    await t.test('scrolls until lazy list items become visible and tappable', () =>
+    await step('scrolls until lazy list items become visible and tappable', () =>
       scenarios.scrolling(driver, {dyScroll: -200, durationMilliseconds: 200, waitTimeoutMilliseconds: 15000}),
     );
 
-    await t.test('returns a WebDriver timeout when a gesture exceeds the scroll budget', async () => {
+    await step('returns a WebDriver timeout when a gesture exceeds the scroll budget', async () => {
       const response = await fetch(`http://127.0.0.1:4723/session/${driver.sessionId}/execute/sync`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
@@ -84,7 +85,7 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
       assert.equal((await response.json()).value.error, 'timeout');
     });
 
-    await t.test('registered application command extensions', async () => {
+    await step('registered application command extensions', async () => {
       await scenarios.commandExtensions(driver);
       // The extension takes its own command name and ignores the one in args.
       const result = await driver.execute('flutter:customCommandExtension', {
@@ -98,7 +99,7 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
       );
     });
 
-    await t.test('returns a WebDriver unsupported operation for unrecognized execute commands', async () => {
+    await step('returns a WebDriver unsupported operation for unrecognized execute commands', async () => {
       for (const script of ['flutter:unknownCommand', 'unknownCommand']) {
         const response = await fetch(`http://127.0.0.1:4723/session/${driver.sessionId}/execute/sync`, {
           method: 'POST',
@@ -112,13 +113,13 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
       }
     });
 
-    await t.test('reports commands requiring a mobile device or a Dart VM', async () => {
+    await step('reports commands requiring a mobile device or a Dart VM', async () => {
       for (const command of ['getVMInfo', 'clearTimeline', 'getIsolate', 'setIsolateId', 'connectObservatoryWsUrl', 'launchApp']) {
         await assert.rejects(driver.execute('flutter:' + command), /requires a mobile app or a Dart VM Service connection/);
       }
     });
 
-    await t.test('round-trips clipboard text on the configured origin', async () => {
+    await step('round-trips clipboard text on the configured origin', async () => {
       const encoded = Buffer.from(`こんにちは${EOL}Flutter`).toString('base64');
       await driver.execute('flutter:setClipboard', encoded);
       await assert.rejects(driver.execute('flutter:setClipboard', '!!!'), /Invalid base64 clipboard content/);
@@ -127,7 +128,7 @@ test(`desktop ${browserName} Flutter commands`, async (t) => {
       assert.equal(await driver.execute('flutter:getClipboard'), '');
     });
 
-    await t.test('navigates back to the Flutter app', async () => {
+    await step('navigates back to the Flutter app', async () => {
       await driver.url('about:blank');
       await driver.back();
       assert.equal(await driver.execute('flutter:checkHealth'), 'ok');

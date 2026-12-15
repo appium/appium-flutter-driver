@@ -45,7 +45,7 @@ async function findServiceUrl() {
   throw new Error('Timed out waiting for the desktop app Dart VM Service');
 }
 
-test('attaches to the desktop counter and reconnects to the same app', async (t) => {
+test('attaches to the desktop counter and reconnects to the same app', {timeout: 10 * 60_000}, async (t) => {
   const endpoint = new URL(await findServiceUrl());
   const expectedEndpoint = new URL(endpoint);
   if (endpoint.hostname === '127.0.0.1') endpoint.hostname = 'localhost';
@@ -62,14 +62,15 @@ test('attaches to the desktop counter and reconnects to the same app', async (t)
       'wdio:enforceWebDriverClassic': true,
     },
   });
+  const step = scenarios.steps(t);
   const {button, count} = scenarios.keys;
   const driver = await attach();
   let beforeDetach;
   try {
     await driver.execute('flutter:waitFor', button, 30000);
-    await t.test('finder waits, assertions, and element gestures', () => scenarios.finderAndGestures(driver));
+    await step('finder waits, assertions, and element gestures', () => scenarios.finderAndGestures(driver));
 
-    await t.test('session health, synchronization, and application data', async () => {
+    await step('session health, synchronization, and application data', async () => {
       assert.equal(await driver.execute('flutter:getVMServiceUrl'), expectedEndpoint.href);
       const isolate = await driver.execute('flutter:getIsolate');
       const vm = await driver.execute('flutter:getVMInfo');
@@ -80,13 +81,13 @@ test('attaches to the desktop counter and reconnects to the same app', async (t)
       await scenarios.healthAndData(driver);
     });
 
-    await t.test('geometry, diagnostics, semantics, and screenshot', async () => {
+    await step('geometry, diagnostics, semantics, and screenshot', async () => {
       await scenarios.geometry(driver);
       await scenarios.screenshot(driver);
       await driver.execute('flutter:waitUntilNoTransientCallbacks');
     });
 
-    await t.test('text entry, clearing, and submitting', async () => {
+    await step('text entry, clearing, and submitting', async () => {
       for (const enabled of [false, true]) {
         const reply = await driver.execute('flutter:setTextEntryEmulation', enabled);
         assert.equal(reply.isError, false);
@@ -94,7 +95,7 @@ test('attaches to the desktop counter and reconnects to the same app', async (t)
       await scenarios.textEntry(driver);
     });
 
-    await t.test('scrolls until lazy list items become visible and tappable', () =>
+    await step('scrolls until lazy list items become visible and tappable', () =>
       scenarios.scrolling(driver, {
         dyScroll: -100,
         durationMilliseconds: 400,
@@ -103,7 +104,7 @@ test('attaches to the desktop counter and reconnects to the same app', async (t)
       }),
     );
 
-    await t.test('registered application command extensions', () => scenarios.commandExtensions(driver));
+    await step('registered application command extensions', () => scenarios.commandExtensions(driver));
 
     beforeDetach = await driver.getElementText(count);
   } finally {

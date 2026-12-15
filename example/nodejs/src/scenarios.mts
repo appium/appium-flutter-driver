@@ -1,9 +1,21 @@
 // Scenarios shared by every target of example/flutter_test_app (web, native desktop, Android, iOS).
 // Each function exercises one area through a webdriverio session in the FLUTTER context.
 import assert from 'node:assert/strict';
+import type {TestContext, TestOptions} from 'node:test';
 
 import {byText, byType, byValueKey} from 'appium-flutter-finder';
 import type {Browser} from 'webdriverio';
+
+const STEP_TIMEOUT_MS = 90_000;
+
+/** Subtests with a time limit, so a hung command fails its step instead of stalling the job. */
+export function steps(t: TestContext, timeout = STEP_TIMEOUT_MS) {
+  type Body = () => Promise<unknown>;
+  return (name: string, optionsOrBody: TestOptions | Body, body?: Body) =>
+    typeof optionsOrBody === 'function'
+      ? t.test(name, {timeout}, optionsOrBody)
+      : t.test(name, {timeout, ...optionsOrBody}, body as Body);
+}
 
 export const keys = {
   button: byValueKey('increment'),

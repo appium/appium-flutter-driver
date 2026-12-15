@@ -36,13 +36,12 @@ const capabilities = {
       }),
   ...JSON.parse(process.env.FLUTTER_TEST_CAPS ?? '{}'),
 };
-// Known driver failures run as todo (not fatal); the timeout keeps a hang from stalling the job.
-const TODO_TIMEOUT = 60000;
 const SCREENSHOT_ISSUE = 'FLUTTER-context screenshots fail with "Could not capture image screenshot"';
 const SCROLL_ISSUE = 'scrollUntilTapable gets no reply from the Dart VM';
 const appId = platform === 'android' ? {appId: 'io.appium.flutter_test_app'} : {bundleId: 'io.appium.flutterTestApp'};
 
-test(`${platform} Flutter commands`, async (t) => {
+// Session creation (app install, WebDriverAgent) is slow; the subtests have their own limits
+test(`${platform} Flutter commands`, {timeout: 20 * 60_000}, async (t) => {
   const driver = await remote({
     hostname: '127.0.0.1',
     port: 4723,
@@ -52,13 +51,14 @@ test(`${platform} Flutter commands`, async (t) => {
     connectionRetryTimeout: 600000,
     capabilities: JSON.parse(JSON.stringify(capabilities)),
   });
+  const step = scenarios.steps(t);
   try {
     const {button, count} = scenarios.keys;
     await driver.execute('flutter:waitFor', button, 30000);
 
-    await t.test('finder waits, assertions, and element gestures', () => scenarios.finderAndGestures(driver));
+    await step('finder waits, assertions, and element gestures', () => scenarios.finderAndGestures(driver));
 
-    await t.test('session health, VM service, and application data', async () => {
+    await step('session health, VM service, and application data', async () => {
       assert.match(await driver.execute('flutter:getVMServiceUrl'), /^ws:\/\/127\.0\.0\.1:\d+\//);
       const isolate = await driver.execute('flutter:getIsolate');
       const vm = await driver.execute('flutter:getVMInfo');
@@ -67,28 +67,28 @@ test(`${platform} Flutter commands`, async (t) => {
       await scenarios.healthAndData(driver);
     });
 
-    await t.test('geometry, diagnostics, and semantics', () => scenarios.geometry(driver));
+    await step('geometry, diagnostics, and semantics', () => scenarios.geometry(driver));
 
     // TODO: known driver issue, fix in the driver and remove the todo
-    await t.test('screenshot in the FLUTTER context', {todo: SCREENSHOT_ISSUE, timeout: TODO_TIMEOUT}, () =>
+    await step('screenshot in the FLUTTER context', {todo: SCREENSHOT_ISSUE}, () =>
       scenarios.screenshot(driver),
     );
 
-    await t.test('text entry, clearing, and submitting', () => scenarios.textEntry(driver));
+    await step('text entry, clearing, and submitting', () => scenarios.textEntry(driver));
 
     const scroll = {dyScroll: -200, durationMilliseconds: 200, waitTimeoutMilliseconds: 20000};
-    await t.test('scrolls the list', () => scenarios.scrollList(driver));
-    await t.test('scrolls until an item is visible', () =>
+    await step('scrolls the list', () => scenarios.scrollList(driver));
+    await step('scrolls until an item is visible', () =>
       scenarios.scrollUntil(driver, 'scrollUntilVisible', 'Item 15', scroll),
     );
     // TODO: known driver issue, fix in the driver and remove the todo
-    await t.test('scrolls until an item is tappable', {todo: SCROLL_ISSUE, timeout: TODO_TIMEOUT}, () =>
+    await step('scrolls until an item is tappable', {todo: SCROLL_ISSUE}, () =>
       scenarios.scrollUntil(driver, 'scrollUntilTapable', 'Item 35', scroll),
     );
 
-    await t.test('registered application command extensions', () => scenarios.commandExtensions(driver));
+    await step('registered application command extensions', () => scenarios.commandExtensions(driver));
 
-    await t.test('switches between the native and Flutter contexts', async () => {
+    await step('switches between the native and Flutter contexts', async () => {
       assert.deepEqual(await driver.getContexts(), ['NATIVE_APP', 'FLUTTER']);
       await driver.switchContext('NATIVE_APP');
       try {
@@ -100,7 +100,7 @@ test(`${platform} Flutter commands`, async (t) => {
       assert.equal(await driver.execute('flutter:checkHealth'), 'ok');
     });
 
-    await t.test('keeps the Flutter session across rotations', async () => {
+    await step('keeps the Flutter session across rotations', async () => {
       try {
         await driver.setOrientation('LANDSCAPE');
         assert.equal(await driver.getOrientation(), 'LANDSCAPE');
@@ -112,7 +112,7 @@ test(`${platform} Flutter commands`, async (t) => {
       await driver.execute('flutter:waitFor', button, 15000);
     });
 
-    await t.test('reconnects after the app is terminated and activated again', async () => {
+    await step('reconnects after the app is terminated and activated again', async () => {
       await driver.execute('mobile: terminateApp', appId);
       await driver.execute('mobile: activateApp', appId);
       await driver.execute('flutter:waitFor', button, 30000);
