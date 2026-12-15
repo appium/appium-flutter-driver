@@ -1,17 +1,20 @@
-# To run the automation locally
+# End-to-end tests
 
-1. Make sure node and npm are installed locally
-2. cd to ./driver
-3. `npm install -g typescript` for typescript compile to work globally
-4. `npm install` to install node modules
-5. run `npm link`
-6. install Appium globally by running `npm i -g appium`
-7. run appium server by running `appium` (in a seperate terminal)
+Node.js tests (`node --test`) that drive [`example/flutter_test_app`](../flutter_test_app) through
+the driver with `webdriverio`. `src/scenarios.mts` holds the checks shared by every target.
 
-8. create a dir called `apps`, and put example files as download from https://github.com/truongsinh/appium-flutter-driver/releases/tag/v0.0.4 into that dir:
-- (Android) https://github.com/truongsinh/appium-flutter-driver/releases/download/v0.0.4/android-real-debug.apk
-- (iOS) https://github.com/truongsinh/appium-flutter-driver/releases/download/v0.0.4/ios-sim-debug.zip
+| Test | Target | Environment |
+|---|---|---|
+| `src/mobile.test.mts` | Android emulator or iOS simulator | `FLUTTER_TEST_PLATFORM` (`android` or `ios`), `FLUTTER_TEST_APP` (the `.apk` or the simulator `.zip` from the `flutter-test-app-v*` release) |
+| `src/desktop-chrome.test.mts` | Flutter web in Chrome or Edge | see `.github/workflows/desktop-chrome.yml` |
+| `src/native-desktop.test.mts` | macOS and Windows desktop app | see `.github/workflows/native-desktop.yml` |
 
-9. Modify the path for apk/ipa appropriately at https://github.com/appium/appium-flutter-driver/blob/main/example/nodejs/src/index.js#L13
+To run the mobile tests locally:
 
-10. either run `APPIUM_OS=android npm start` or `APPIUM_OS=ios npm start`
+1. `npm install` in this directory and in `driver`.
+2. Start an emulator or boot a simulator, and install the driver in Appium 4:
+   `appium driver install --source=local /path/to/appium-flutter-driver/driver`.
+3. On iOS, pass a prebuilt WebDriverAgent (`node driver/scripts/download-wda-sim.mjs --platform=iOS --kind=sim --outdir=<dir>`)
+   with `FLUTTER_TEST_CAPS='{"appium:usePreinstalledWDA":true,"appium:prebuiltWDAPath":"<dir>/WebDriverAgentRunner-Runner.app"}'`.
+   `IOS_UDID`, `IOS_DEVICE_NAME`, `IOS_VERSION` and `ANDROID_UDID` select the device.
+4. Start `appium` and run `FLUTTER_TEST_PLATFORM=android FLUTTER_TEST_APP=<app> node --test src/mobile.test.mts`.

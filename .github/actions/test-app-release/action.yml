@@ -1,0 +1,31 @@
+name: Detect the Flutter test app release
+description: >-
+  Reads the app version from example/flutter_test_app/pubspec.yaml and reports whether
+  its GitHub release has both builds attached. Requires GH_TOKEN and GH_REPO in the environment.
+outputs:
+  tag:
+    description: Release tag of the app version
+    value: ${{ steps.detect.outputs.tag }}
+  exists:
+    description: 'true when the release has the Android and iOS builds'
+    value: ${{ steps.detect.outputs.exists }}
+runs:
+  using: composite
+  steps:
+    - id: detect
+      shell: bash
+      run: |
+        version=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' example/flutter_test_app/pubspec.yaml)
+        [[ -n "$version" ]] || { echo "::error::Cannot read the version from pubspec.yaml"; exit 1; }
+        tag="flutter-test-app-v$version"
+        if ! assets=$(gh release view "$tag" --json assets --jq '[.assets[].name] | sort | join(",")' 2>&1); then
+          # Only a missing release means "not released"; fail on API errors
+          [[ "$assets" == *"release not found"* ]] || { echo "::error::Cannot query release $tag: $assets"; exit 1; }
+          assets=""
+        fi
+        if [[ "$assets" == "flutter_test_app-android.apk,flutter_test_app-iphonesimulator.zip" ]]; then
+          echo "exists=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "exists=false" >> "$GITHUB_OUTPUT"
+        fi
+        echo "tag=$tag" >> "$GITHUB_OUTPUT"

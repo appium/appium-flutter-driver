@@ -1,0 +1,20 @@
+name: 'Start the iOS simulator'
+description: >
+  Boots the simulator and waits for it. Booting is CPU and IO heavy: run this after installing
+  dependencies and right before the tests. Neither slim-simulator (it unloads diagnosticd, so the
+  Flutter driver cannot find the VM service URL in the device log) nor the Simulator UI (Appium
+  kills it for headless sessions) is used here.
+
+inputs:
+  udid:
+    description: 'UDID of the simulator'
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Boot the simulator
+      run: bash "$GITHUB_ACTION_PATH/boot.sh" "$UDID"
+      shell: bash
+      env:
+        UDID: ${{ inputs.udid }}
