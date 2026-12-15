@@ -1,3 +1,9 @@
+## [5.0.3](https://github.com/appium/appium-flutter-driver/compare/v5.0.2...v5.0.3) (2026-12-15)
+
+### Bug Fixes
+
+* **driver:** take FLUTTER-context screenshots with the Flutter driver command ([#1001](https://github.com/appium/appium-flutter-driver/issues/1001)) ([5ff0c93](https://github.com/appium/appium-flutter-driver/commit/5ff0c9368785bd569a22db1e981184c6ad6b74c0))
+
 ## [5.0.2](https://github.com/appium/appium-flutter-driver/compare/v5.0.1...v5.0.2) (2026-12-15)
 
 ### Bug Fixes
