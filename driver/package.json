@@ -21,7 +21,6 @@
     "build",
     "!build/tsconfig.tsbuildinfo",
     "LICENSE",
-    "npm-shrinkwrap.json",
     "scripts"
   ],
   "type": "module",

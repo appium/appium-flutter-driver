@@ -10,7 +10,6 @@ const config = releaseConfig({
     {breaking: true, release: 'major'},
     {type: 'chore', release: 'patch'},
   ],
-  extraGitAssets: ['npm-shrinkwrap.json'],
 });
 
 // A finder-only commit can fall between two driver releases, even when the
@@ -38,6 +37,10 @@ export default {
     }
     if (name === '@semantic-release/release-notes-generator') {
       return [{generateNotes: forDriverCommits(generateNotes)}, options];
+    }
+    // Published by CI from a staged, bundled package; the npm plugin only bumps the version.
+    if (name === '@semantic-release/npm') {
+      return [name, {...options, npmPublish: false}];
     }
     return plugin;
   }),
