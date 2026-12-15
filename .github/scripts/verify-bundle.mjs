@@ -20,7 +20,7 @@ const exists = (file) =>
   );
 
 /** Names of all packages under a node_modules dir, including nested and scoped ones. */
-async function embeddedPackages(modules) {
+async function listEmbeddedPackages(modules) {
   const names = new Set();
   const walk = async (dir) => {
     for (const entry of await readdir(dir, {withFileTypes: true})) {
@@ -90,7 +90,7 @@ async function verifyExclusions({staged, modules}) {
   assert.equal(staged.scripts, undefined);
 
   const prod = await productionTree();
-  const extra = [...(await embeddedPackages(modules))].filter((name) => !prod.has(name));
+  const extra = [...(await listEmbeddedPackages(modules))].filter((name) => !prod.has(name));
   assert.deepEqual(extra, [], `Packages outside the production tree: ${extra}`);
 
   assert.ok(!(await exists(path.join(modules, 'appium'))), 'Appium must remain a peer dependency');
