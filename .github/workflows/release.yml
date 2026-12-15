@@ -67,3 +67,5 @@ jobs:
       if: env.PREV_VERSION != env.NEW_VERSION
       with:
         working-directory: driver
+        # sharp's native binaries are platform-specific; let consumers' install fetch them
+        unbundled-packages: sharp
