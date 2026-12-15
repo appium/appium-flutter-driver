@@ -155,11 +155,14 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     this.localServer = null;
   }
 
+  /**
+   * Start a Flutter session using Appium 4's single W3C capabilities object.
+   * @param w3cCaps Client capabilities. Native launch options are added to a separate copy.
+   * @returns The session ID and negotiated capabilities.
+   */
   public async createSession(w3cCaps: W3CDriverCaps): Promise<DefaultCreateSessionResult<FluttertDriverConstraints>> {
-    // BaseDriver works on its own copy of the capabilities, so w3cCaps stays as the client sent it.
     const [sessionId, caps] = await super.createSession(w3cCaps);
     this.internalCaps = caps;
-    // The proxy driver gets a separate copy because the dartVmServicePort launch options are added to it.
     return createSession.call(this, sessionId, caps, structuredClone(w3cCaps));
   }
 

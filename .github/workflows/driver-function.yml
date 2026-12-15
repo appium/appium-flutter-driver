@@ -52,7 +52,7 @@ jobs:
         driver
     - name: Download the simulator WDA used by the Flutter driver
       working-directory: driver
-      run: node scripts/download-wda-sim.mjs --platform=iOS --outdir="$RUNNER_TEMP/wda"
+      run: node scripts/download-wda-sim.mjs --platform=iOS --kind=sim --outdir="$RUNNER_TEMP/wda"
     - name: Start Appium with the downloaded WDA
       env:
         WDA_CAPABILITIES: >-
