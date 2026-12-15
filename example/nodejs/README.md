@@ -17,4 +17,4 @@ To run the mobile tests locally:
 3. On iOS, pass a prebuilt WebDriverAgent (`node driver/scripts/download-wda-sim.mjs --platform=iOS --kind=sim --outdir=<dir>`)
    with `FLUTTER_TEST_CAPS='{"appium:usePreinstalledWDA":true,"appium:prebuiltWDAPath":"<dir>/WebDriverAgentRunner-Runner.app"}'`.
    `IOS_UDID`, `IOS_DEVICE_NAME`, `IOS_VERSION` and `ANDROID_UDID` select the device.
-4. Start `appium` and run `FLUTTER_TEST_PLATFORM=android FLUTTER_TEST_APP=<app> node --test src/mobile.test.mts`.
+4. Start `appium` and run `FLUTTER_TEST_PLATFORM=android FLUTTER_TEST_APP=<app> node --test --test-force-exit src/mobile.test.mts`.

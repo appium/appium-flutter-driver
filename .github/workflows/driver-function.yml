@@ -118,7 +118,7 @@ jobs:
         IOS_UDID: ${{ steps.simulator.outputs.udid }}
         IOS_DEVICE_NAME: ${{ steps.simulator.outputs.name }}
         IOS_VERSION: ${{ steps.simulator.outputs.version }}
-      run: node --test example/nodejs/src/mobile.test.mts
+      run: node --test --test-force-exit example/nodejs/src/mobile.test.mts
 
     - name: Save server output
       if: ${{ always() }}
@@ -199,7 +199,7 @@ jobs:
       with:
         api-level: ${{ env.API_LEVEL }}
         arch: ${{ env.ARCH }}
-        script: node --test example/nodejs/src/mobile.test.mts
+        script: node --test --test-force-exit example/nodejs/src/mobile.test.mts
         target: google_apis
         profile: Nexus 5X
         disable-spellchecker: true

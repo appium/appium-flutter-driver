@@ -87,7 +87,7 @@ jobs:
           for url in http://127.0.0.1:8080 http://127.0.0.1:4723/status; do
             curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 "$url" --output /dev/null
           done
-          node --test example/nodejs/src/desktop-chrome.test.mts
+          node --test --test-force-exit example/nodejs/src/desktop-chrome.test.mts
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

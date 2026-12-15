@@ -9,13 +9,15 @@ import {checkPortStatus} from 'portscanner';
 
 import type {FlutterDriver} from '../driver.js';
 import type {IsolateSocket} from './isolate_socket.js';
-import {LogMonitor} from './log-monitor.js';
+import {DEFAULT_BACKOFF_TIME_MS, DEFAULT_MAX_RETRY_COUNT, LogMonitor} from './log-monitor.js';
 import type {LogEntry} from './log-monitor.js';
 import {connectSocket, extractObservatoryUrl, OBSERVATORY_URL_PATTERN} from './observatory.js';
 
 const LOCALHOST = `127.0.0.1`;
 const activeForwardingSockets = new WeakMap<net.Server, Set<net.Socket>>();
 
+// How often a pinned port is polled until the engine listens on it
+const PINNED_PORT_POLL_MS = 500;
 const VM_SERVICE_PORT_FLAG = `--vm-service-port`;
 const DISABLE_SERVICE_AUTH_CODES_FLAG = `--disable-service-auth-codes`;
 
@@ -67,11 +69,32 @@ export async function connectIOSSession(
   const preferredIsolateId = previousIsolateId ?? (this.connectedVmServiceUrl ? caps.isolateId : undefined);
   const observatoryWsUri = await getObservatoryWsUri.bind(this)(iosdriver, caps, clearLog);
   this.connectedVmServiceUrl = observatoryWsUri;
-  return await connectSocket.bind(this)(observatoryWsUri, caps, {preferredIsolateId});
+  if (!isPortPinned(caps)) {
+    return await connectSocket.bind(this)(observatoryWsUri, caps, {preferredIsolateId});
+  }
+  // The log announcement used to tell when the engine is listening; now the pinned port is polled instead.
+  // One deadline covers the connection attempts and the isolate discovery of each of them.
+  const deadline =
+    Date.now() + (caps.maxRetryCount ?? DEFAULT_MAX_RETRY_COUNT) * (caps.retryBackoffTime ?? DEFAULT_BACKOFF_TIME_MS);
+  for (;;) {
+    try {
+      const setupTimeoutMs = Math.max(1, deadline - Date.now());
+      return await connectSocket.bind(this)(observatoryWsUri, caps, {preferredIsolateId, setupTimeoutMs});
+    } catch (e) {
+      if (deadline - Date.now() <= PINNED_PORT_POLL_MS) {
+        throw e;
+      }
+      await delay(PINNED_PORT_POLL_MS);
+    }
+  }
 }
 
+const isPortPinned = (caps: Record<string, any>) =>
+  !caps.observatoryWsUri && typeof caps.dartVmServicePort === 'number';
+
 /**
- * Reads iOS device logs until the Flutter observatory WebSocket URL is found.
+ * Resolves the Flutter VM service WebSocket URL: the pinned `dartVmServicePort`, or the one
+ * announced in the iOS device log.
  */
 export async function getObservatoryWsUri(
   this: FlutterDriver,
@@ -92,6 +115,11 @@ export async function getObservatoryWsUri(
     if (caps.skipPortForward === undefined || caps.skipPortForward) {
       return urlObject.toJSON();
     }
+  } else if (isPortPinned(caps)) {
+    // The engine binds to this exact port without auth codes (see `injectDartVmServicePortFlags`), so the
+    // URL is known. Scanning the device log is not needed; it can come up empty (e.g. diagnosticd is off).
+    this.log.info(`Using the pinned dartVmServicePort=${caps.dartVmServicePort}`);
+    urlObject = new URL(`ws://${LOCALHOST}:${caps.dartVmServicePort}/ws`);
   } else {
     if (!this._logmon) {
       throw new Error(
@@ -107,28 +135,13 @@ export async function getObservatoryWsUri(
       this.log.error(e);
     }
     if (!lastMatch) {
-      // If `dartVmServicePort` is set, the engine was instructed to bind to
-      // that exact port at launch via the flags injected by
-      // `injectDartVmServicePortFlags`. The syslog line normally confirms this,
-      // but iOS unified-logging privacy filters can silently drop the Flutter
-      // framework's "Dart VM service is listening on …" line on some launches.
-      // Fall back to the requested port — the engine is reachable there.
-      if (typeof caps.dartVmServicePort === 'number') {
-        this.log.info(
-          `LogMonitor scan exhausted; falling back to ` +
-            `dartVmServicePort=${caps.dartVmServicePort} from capabilities`,
-        );
-        urlObject = new URL(`ws://${LOCALHOST}:${caps.dartVmServicePort}/ws`);
-      } else {
-        throw new Error(
-          `No observatory URL matching to '${OBSERVATORY_URL_PATTERN}' was found in the device log. ` +
-            `Please make sure the application under test is configured properly according to ` +
-            `https://github.com/appium/appium-flutter-driver#usage and that it does not crash on startup.`,
-        );
-      }
-    } else {
-      urlObject = extractObservatoryUrl(lastMatch) as URL;
+      throw new Error(
+        `No observatory URL matching to '${OBSERVATORY_URL_PATTERN}' was found in the device log. ` +
+          `Please make sure the application under test is configured properly according to ` +
+          `https://github.com/appium/appium-flutter-driver#usage and that it does not crash on startup.`,
+      );
     }
+    urlObject = extractObservatoryUrl(lastMatch) as URL;
   }
   if (!proxydriver.isRealDevice()) {
     this.log.info(`Running on iOS simulator`);
@@ -199,7 +212,8 @@ async function ensureDeviceLogCaptureStarted(
   iosdriver: XCUITestDriver,
   caps: Record<string, any>,
 ): Promise<void> {
-  if (caps.observatoryWsUri || this._logmon) {
+  // A pinned port needs no log; polling the port replaces the announcement
+  if (caps.observatoryWsUri || isPortPinned(caps) || this._logmon) {
     return;
   }
 

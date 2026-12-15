@@ -9,6 +9,8 @@ import {promisify} from 'node:util';
 const execFileAsync = promisify(execFile);
 
 const PUBLISHED_FILES = ['build', 'lib', 'scripts', 'LICENSE', 'README.md'];
+// A single exact version (optional prerelease/build), not a range
+const EXACT_VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 
 const readJson = async (file) => JSON.parse(await readFile(file, 'utf8'));
 const exists = (file) =>
@@ -16,6 +18,36 @@ const exists = (file) =>
     () => true,
     () => false,
   );
+
+/** Names of all packages under a node_modules dir, including nested and scoped ones. */
+async function listEmbeddedPackages(modules) {
+  const names = new Set();
+  const walk = async (dir) => {
+    for (const entry of await readdir(dir, {withFileTypes: true})) {
+      if (!entry.isDirectory() || entry.name === '.bin') {
+        continue;
+      }
+      const full = path.join(dir, entry.name);
+      if (entry.name.startsWith('@')) {
+        for (const scoped of await readdir(full)) {
+          await visit(path.join(full, scoped), `${entry.name}/${scoped}`);
+        }
+      } else {
+        await visit(full, entry.name);
+      }
+    }
+  };
+  const visit = async (full, name) => {
+    if (await exists(path.join(full, 'package.json'))) {
+      names.add(name);
+    }
+    if (await exists(path.join(full, 'node_modules'))) {
+      await walk(path.join(full, 'node_modules'));
+    }
+  };
+  await walk(modules);
+  return names;
+}
 
 /** Names of everything in the production dependency tree (excluding dev and peer). */
 async function productionTree() {
@@ -42,21 +74,24 @@ async function verifyDependencies({own, staged, modules, unbundled}) {
   }
   for (const field of ['dependencies', 'optionalDependencies']) {
     for (const [name, range] of Object.entries(staged[field] ?? {})) {
-      assert.match(range, /^\d+\.\d+\.\d+/, `${name} is not pinned: ${range}`);
+      assert.match(range, EXACT_VERSION, `${name} is not pinned: ${range}`);
     }
+  }
+  // Unbundled packages must stay declared so the consumer's install fetches them
+  for (const name of unbundled) {
+    assert.ok(staged.dependencies?.[name] ?? staged.optionalDependencies?.[name], `${name} must stay declared`);
   }
   return runtime.length;
 }
 
 /** Dev dependencies, scripts and Appium itself are not part of the package. */
-async function verifyExclusions({own, staged, modules}) {
+async function verifyExclusions({staged, modules}) {
   assert.equal(staged.devDependencies, undefined);
   assert.equal(staged.scripts, undefined);
 
   const prod = await productionTree();
-  for (const name of Object.keys(own.devDependencies ?? {})) {
-    assert.ok(prod.has(name) || !(await exists(path.join(modules, name))), `Dev dependency embedded: ${name}`);
-  }
+  const extra = [...(await listEmbeddedPackages(modules))].filter((name) => !prod.has(name));
+  assert.deepEqual(extra, [], `Packages outside the production tree: ${extra}`);
 
   assert.ok(!(await exists(path.join(modules, 'appium'))), 'Appium must remain a peer dependency');
   assert.ok(staged.peerDependencies?.appium, 'Missing appium peer dependency');
