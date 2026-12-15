@@ -80,7 +80,7 @@ jobs:
           }
           trap cleanup EXIT
           curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:4723/status -o /dev/null
-          node --test example/nodejs/src/native-desktop.test.mts
+          node --test --test-force-exit example/nodejs/src/native-desktop.test.mts
       - name: Prepare diagnostic logs
         if: failure()
         shell: python
