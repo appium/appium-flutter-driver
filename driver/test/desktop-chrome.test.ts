@@ -94,8 +94,8 @@ it('clamps an offscreen drag and continues the pending wait after a rejected ges
       }
     },
   };
-  let now = Date.now();
-  t.mock.method(Date, 'now', () => now);
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
   let attempts = 0;
   let releases = 0;
   t.mock.method(Chromedriver.prototype, 'sendCommand', async (url, method, body) => {
@@ -208,8 +208,8 @@ it('checkCondition propagates missing-extension timeout and returns false on con
 });
 
 it('anchors reply grace to command start and omits grace when only defaultTimeout is set', async (t) => {
-  let now = Date.now();
-  t.mock.method(Date, 'now', () => now);
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
   let startPolls = 0;
   let resultPolls = 0;
   let page: Record<string, unknown> = {};
@@ -239,7 +239,9 @@ it('anchors reply grace to command start and omits grace when only defaultTimeou
   });
 
   const browser = new DesktopChromium();
-  await assert.rejects(browser.execute({command: 'waitFor', timeout: 50}), FlutterCommandTimeoutError);
+  const whilePending = t.mock.fn(async () => {});
+  await assert.rejects(browser.execute({command: 'waitFor', timeout: 50}, whilePending), FlutterCommandTimeoutError);
+  assert.equal(whilePending.mock.callCount(), 0);
   assert.equal(startPolls, 2);
   assert.equal(resultPolls, 2);
 
