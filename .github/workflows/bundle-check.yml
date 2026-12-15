@@ -1,0 +1,97 @@
+name: Bundle check
+
+# Stages the npm bundle exactly like release.yml does, without publishing,
+# so packaging mistakes surface in the PR rather than in an approved release.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'driver/**'
+      - 'README.md'
+      - 'LICENSE'
+      - '.github/workflows/bundle-check.yml'
+      - '.github/workflows/release.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: driver
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7
+      with:
+        repository: appium/appium-workflows
+        path: .appium-workflows
+    - uses: actions/setup-node@v7
+      with:
+        node-version: lts/*
+        check-latest: true
+    - run: npm install --no-package-lock
+      name: Install dependencies
+    - run: cp ../README.md ../LICENSE ./
+      name: Copy README and LICENSE
+    # Keep UNBUNDLED_PACKAGES in sync with release.yml
+    - name: Stage the bundle
+      env:
+        UNBUNDLED_PACKAGES: sharp
+        BUNDLE_FILENAME: package.tgz
+      run: node ../.appium-workflows/.github/actions/publish-npm-bundle/prepare-npm-bundle.mjs
+    - name: Verify the bundle
+      run: |
+        mkdir "$RUNNER_TEMP/bundle"
+        tar -xzf .release-pkg/package.tgz -C "$RUNNER_TEMP/bundle"
+        BUNDLE="$RUNNER_TEMP/bundle/package" UNBUNDLED=sharp node --input-type=commonjs <<'NODE'
+        const assert = require('node:assert/strict');
+        const fs = require('node:fs');
+        const {execFileSync} = require('node:child_process');
+        const bundle = process.env.BUNDLE;
+        const unbundled = new Set(process.env.UNBUNDLED.split(/\s+/));
+        const own = require('./package.json');
+        const staged = require(`${bundle}/package.json`);
+        const modules = `${bundle}/node_modules`;
+
+        // runtime dependencies are bundled and present
+        const runtime = Object.keys(own.dependencies ?? {}).filter((n) => !unbundled.has(n));
+        assert.deepEqual([...staged.bundleDependencies].sort(), [...runtime].sort());
+        for (const name of runtime) {
+          assert.ok(fs.existsSync(`${modules}/${name}/package.json`), `Missing ${name}`);
+        }
+        // every dependency is exact-pinned
+        for (const field of ['dependencies', 'optionalDependencies']) {
+          for (const [name, range] of Object.entries(staged[field] ?? {})) {
+            assert.match(range, /^\d+\.\d+\.\d+/, `${name} is not pinned: ${range}`);
+          }
+        }
+        // dev dependencies and scripts are dropped
+        assert.equal(staged.devDependencies, undefined);
+        assert.equal(staged.scripts, undefined);
+        // anything outside the production tree must not be embedded
+        const prod = new Set();
+        const walk = (node) => {
+          for (const [name, child] of Object.entries(node.dependencies ?? {})) {
+            prod.add(name);
+            walk(child);
+          }
+        };
+        walk(JSON.parse(execFileSync('npm', ['ls', '--omit=dev', '--omit=peer', '--all', '--json'], {maxBuffer: 1 << 28})));
+        for (const name of Object.keys(own.devDependencies ?? {})) {
+          assert.ok(prod.has(name) || !fs.existsSync(`${modules}/${name}`), `Dev dependency embedded: ${name}`);
+        }
+        // appium stays a peer
+        assert.ok(!fs.existsSync(`${modules}/appium`), 'Appium must remain a peer dependency');
+        assert.ok(staged.peerDependencies?.appium, 'Missing appium peer dependency');
+        // unbundled packages ship no runner-specific native binaries
+        const natives = fs.existsSync(`${modules}/@img`) ? fs.readdirSync(`${modules}/@img`).filter((n) => n.startsWith('sharp-')) : [];
+        assert.deepEqual(natives, [], `Embedded sharp binaries: ${natives}`);
+        // published files
+        for (const file of ['build', 'lib', 'scripts', 'LICENSE', 'README.md']) {
+          assert.ok(fs.existsSync(`${bundle}/${file}`), `Missing ${file}`);
+        }
+        console.log(`OK: ${runtime.length} bundled dependencies verified`);
+        NODE
