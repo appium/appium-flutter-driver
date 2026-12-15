@@ -1,3 +1,9 @@
+## [4.7.0](https://github.com/appium/appium-flutter-driver/compare/v4.6.0...v4.7.0) (2026-12-15)
+
+### Features
+
+* add flutter:checkCondition command ([#942](https://github.com/appium/appium-flutter-driver/issues/942)) ([5147840](https://github.com/appium/appium-flutter-driver/commit/514784050632d2d0267c00c84ef323c96fbdc320)), closes [#703](https://github.com/appium/appium-flutter-driver/issues/703)
+
 ## [4.6.0](https://github.com/appium/appium-flutter-driver/compare/v4.5.1...v4.6.0) (2026-12-13)
 
 ### Features

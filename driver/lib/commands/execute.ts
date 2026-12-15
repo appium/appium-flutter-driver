@@ -9,7 +9,7 @@ import {reConnectFlutterDriver} from '../sessions/session.js';
 import {launchApp} from './../ios/app.js';
 import {assertVisible, assertNotVisible, assertTappable, type FinderInput} from './assertions.js';
 import {longTap, scroll, scrollIntoView, scrollUntilVisible, scrollUntilTapable} from './execute/scroll.js';
-import {waitFor, waitForAbsent, waitForTappable} from './execute/wait.js';
+import {checkCondition, waitFor, waitForAbsent, waitForTappable, type WaitCondition} from './execute/wait.js';
 
 const flutterCommandRegex = /^[\s]*flutter[\s]*:(.+)/;
 
@@ -169,6 +169,8 @@ const commandHandlers: CommandMap = {
   waitForAbsent: async (driver, finder: string, timeout?: number) => await waitForAbsent(driver, finder, timeout),
   waitFor: async (driver, finder: string, timeout?: number) => await waitFor(driver, finder, timeout),
   waitForTappable: async (driver, finder: string, timeout?: number) => await waitForTappable(driver, finder, timeout),
+  checkCondition: async (driver, condition: WaitCondition, finder: string, timeout?: number) =>
+    await checkCondition(driver, condition, finder, timeout),
   scroll: async (driver, finder: string, opts: any) => await scroll(driver, finder, opts),
   scrollUntilVisible: async (driver, finder: string, opts: any) => await scrollUntilVisible(driver, finder, opts),
   scrollUntilTapable: async (driver, finder: string, opts: any) => await scrollUntilTapable(driver, finder, opts),

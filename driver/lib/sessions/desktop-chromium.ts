@@ -2,10 +2,13 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
+import {waitForCondition} from 'asyncbox';
 
 import {prepareClipboardContent} from '../commands/clipboard.js';
+import {FlutterCommandTimeoutError} from './errors.js';
 
 const DEFAULT_BROWSER_TIMEOUT_MS = 10000;
+const BROWSER_REPLY_GRACE_MS = 500;
 
 // Flutter publishes all replies to one slot. If a command times out, only start
 // another once the late reply arrives or navigation creates a new document.
@@ -138,6 +141,16 @@ export class DesktopChromium {
     return this.driver.sendCommand('/actions', 'DELETE');
   }
 
+  private async startFlutterCommand(payload: string, timeout: number) {
+    await waitForCondition(() => this.runScript(START_COMMAND, [payload]), {
+      waitMs: timeout,
+      intervalMs: 100,
+      error: new errors.TimeoutError(
+        'Flutter web driver extension unavailable. Call enableFlutterDriverExtension() before runApp().',
+      ),
+    });
+  }
+
   async execute(
     command: Record<string, any>,
     whilePending?: (remainingMs: number) => Promise<void>,
@@ -154,44 +167,43 @@ export class DesktopChromium {
       ([, value]) => value !== undefined,
     );
     const payload = JSON.stringify(Object.fromEntries(params.map(([key, value]) => [key, String(value)])));
-    const startTime = Date.now();
-    const deadline = timeout === null ? Infinity : startTime + timeout;
-    const extensionDeadline = startTime + (timeout ?? DEFAULT_BROWSER_TIMEOUT_MS);
-    let started = false;
-    while (true) {
-      if (!started) {
-        started = Boolean(await this.runScript(START_COMMAND, [payload]));
-      }
-      if (started) {
-        const result = await this.runScript('return window.$flutterDriverResult');
-        if (typeof result === 'string') {
-          const reply = JSON.parse(result) as {isError: boolean; response: any};
-          if (
-            reply.isError &&
-            typeof reply.response === 'string' &&
-            reply.response.startsWith(`Timeout while executing ${command.command}:`)
-          ) {
-            throw new errors.TimeoutError(reply.response);
-          }
-          return reply;
-        }
-      }
-      const remainingMs = deadline - Date.now();
-      if (remainingMs <= 0) {
-        break;
-      }
-      if (started) {
-        await whilePending?.(remainingMs);
-      }
-      await delay(Math.min(100, Math.max(0, deadline - Date.now())));
-      if (!started && Date.now() >= extensionDeadline) {
-        break;
-      }
+
+    await this.startFlutterCommand(payload, timeout ?? DEFAULT_BROWSER_TIMEOUT_MS);
+    const replyGraceMs = command.timeout != null ? BROWSER_REPLY_GRACE_MS : 0;
+    const result = await this.waitForReply(command.command, timeout, replyGraceMs, whilePending);
+    const reply = JSON.parse(result) as {isError: boolean; response: any};
+    if (
+      reply.isError &&
+      typeof reply.response === 'string' &&
+      reply.response.startsWith(`Timeout while executing ${command.command}:`)
+    ) {
+      throw new FlutterCommandTimeoutError(reply.response);
     }
-    throw new errors.TimeoutError(
-      started
-        ? `Flutter ${command.command} timed out after ${timeout} ms`
-        : 'Flutter web driver extension unavailable. Call enableFlutterDriverExtension() before runApp().',
-    );
+    return reply;
+  }
+
+  private async waitForReply(
+    command: string,
+    timeout: number | null,
+    replyGraceMs: number,
+    whilePending?: (remainingMs: number) => Promise<void>,
+  ): Promise<string> {
+    const commandDeadline = performance.now() + (timeout ?? Infinity);
+    // Allow Flutter to report its timeout, but stop gestures when the command expires.
+    const replyDeadline = commandDeadline + replyGraceMs;
+    while (true) {
+      const result = await this.runScript('return window.$flutterDriverResult');
+      if (typeof result === 'string') {
+        return result;
+      }
+      const now = performance.now();
+      if (now >= replyDeadline) {
+        throw new errors.TimeoutError(`Flutter ${command} timed out after ${timeout} ms`);
+      }
+      if (now < commandDeadline) {
+        await whilePending?.(commandDeadline - now);
+      }
+      await delay(Math.min(100, Math.max(0, replyDeadline - performance.now())));
+    }
   }
 }

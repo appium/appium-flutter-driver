@@ -5,9 +5,12 @@ import {compileFunction} from 'node:vm';
 import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
 
+import {execute} from '../build/lib/commands/execute.js';
 import {scrollUntilTapable} from '../build/lib/commands/execute/scroll.js';
 import {FlutterDriver} from '../build/lib/driver.js';
 import {DesktopChromium} from '../build/lib/sessions/desktop-chromium.js';
+import {FlutterCommandTimeoutError} from '../build/lib/sessions/errors.js';
+import {executeElementCommand} from '../build/lib/sessions/observatory.js';
 
 it('applies the server checksum policy to the desktop browser driver', async (t) => {
   const allowUnverified: boolean[] = [];
@@ -117,8 +120,8 @@ it('clamps an offscreen drag and continues the pending wait after a rejected ges
       }
     },
   };
-  let now = Date.now();
-  t.mock.method(Date, 'now', () => now);
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
   let attempts = 0;
   let releases = 0;
   t.mock.method(Chromedriver.prototype, 'sendCommand', async (url, method, body) => {
@@ -180,4 +183,102 @@ it('skips gestures longer than the remaining finder wait', async (t) => {
     /target missing/,
   );
   assert.equal(perform.mock.callCount(), 0);
+});
+
+it('checkCondition propagates missing-extension timeout and returns false on condition timeout', async (t) => {
+  let page: Record<string, unknown> = {};
+  t.mock.method(Chromedriver.prototype, 'sendCommand', async (_url, _method, {script, args}) =>
+    compileFunction(script, [], {contextExtensions: [{window: page}]})(...args),
+  );
+  const driver = {
+    desktopChromium: new DesktopChromium(),
+    executeElementCommand,
+    log: {debug() {}},
+  } as unknown as FlutterDriver;
+  const finder = Buffer.from(JSON.stringify({finderType: 'ByValueKey', keyValueString: 'btn'})).toString('base64');
+
+  for (const condition of ['waitFor', 'waitForAbsent', 'waitForTappable']) {
+    await assert.rejects(
+      execute.call(driver, 'flutter:checkCondition', [condition, finder, 0]),
+      (err: unknown) => err instanceof errors.TimeoutError && /extension unavailable/.test(err.message),
+    );
+  }
+
+  for (const condition of ['waitFor', 'waitForAbsent', 'waitForTappable']) {
+    page = {
+      $flutterDriverResult: null as string | null,
+      $flutterDriver() {},
+    };
+    await assert.rejects(
+      execute.call(driver, 'flutter:checkCondition', [condition, finder, 0]),
+      (err: unknown) =>
+        err instanceof errors.TimeoutError &&
+        !(err instanceof FlutterCommandTimeoutError) &&
+        /timed out/.test(err.message),
+    );
+  }
+
+  for (const condition of ['waitFor', 'waitForAbsent', 'waitForTappable']) {
+    page = {
+      $flutterDriverResult: null as string | null,
+      $flutterDriver(payload: string) {
+        const cmd = JSON.parse(payload);
+        this.$flutterDriverResult = JSON.stringify({
+          isError: true,
+          response: `Timeout while executing ${cmd.command}: timed out`,
+        });
+      },
+    };
+    assert.equal(await execute.call(driver, 'flutter:checkCondition', [condition, finder, 0]), false);
+  }
+});
+
+it('anchors reply grace to command start and omits grace when only defaultTimeout is set', async (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  let startPolls = 0;
+  let resultPolls = 0;
+  let page: Record<string, unknown> = {};
+  t.mock.method(Chromedriver.prototype, 'sendCommand', async (_url, _method, {script, args}) => {
+    if (script === 'return window.$flutterDriverResult') {
+      resultPolls++;
+      if (resultPolls === 1) {
+        now += 520;
+      } else if (resultPolls === 2) {
+        page.$flutterDriverResult = JSON.stringify({
+          isError: true,
+          response: 'Timeout while executing waitFor: timed out',
+        });
+      }
+    } else {
+      startPolls++;
+      if (startPolls === 1) {
+        now += 40;
+      } else if (startPolls === 2) {
+        page = {
+          $flutterDriverResult: null as string | null,
+          $flutterDriver() {},
+        };
+      }
+    }
+    return compileFunction(script, [], {contextExtensions: [{window: page}]})(...args);
+  });
+
+  const browser = new DesktopChromium();
+  const whilePending = t.mock.fn(async () => {});
+  await assert.rejects(browser.execute({command: 'waitFor', timeout: 50}, whilePending), FlutterCommandTimeoutError);
+  assert.equal(whilePending.mock.callCount(), 0);
+  assert.equal(startPolls, 2);
+  assert.equal(resultPolls, 2);
+
+  resultPolls = 0;
+  page = {
+    $flutterDriverResult: null as string | null,
+    $flutterDriver() {},
+  };
+  await assert.rejects(
+    browser.execute({command: 'waitFor'}, undefined, 50),
+    (err: unknown) => err instanceof errors.TimeoutError && !(err instanceof FlutterCommandTimeoutError),
+  );
+  assert.equal(resultPolls, 1);
 });
