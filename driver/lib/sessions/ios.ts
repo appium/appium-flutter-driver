@@ -5,7 +5,6 @@ import {setTimeout as delay} from 'node:timers/promises';
 import type {W3CDriverCaps} from '@appium/types';
 import {utilities} from 'appium-ios-device';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
-import {retryInterval} from 'asyncbox';
 import {checkPortStatus} from 'portscanner';
 
 import type {FlutterDriver} from '../driver.js';
@@ -70,13 +69,24 @@ export async function connectIOSSession(
   const preferredIsolateId = previousIsolateId ?? (this.connectedVmServiceUrl ? caps.isolateId : undefined);
   const observatoryWsUri = await getObservatoryWsUri.bind(this)(iosdriver, caps, clearLog);
   this.connectedVmServiceUrl = observatoryWsUri;
-  const connect = async () => await connectSocket.bind(this)(observatoryWsUri, caps, {preferredIsolateId});
   if (!isPortPinned(caps)) {
-    return await connect();
+    return await connectSocket.bind(this)(observatoryWsUri, caps, {preferredIsolateId});
   }
-  // The log announcement used to tell when the engine is listening; now the pinned port is polled instead
-  const budgetMs = (caps.maxRetryCount ?? DEFAULT_MAX_RETRY_COUNT) * (caps.retryBackoffTime ?? DEFAULT_BACKOFF_TIME_MS);
-  return await retryInterval(Math.max(1, Math.ceil(budgetMs / PINNED_PORT_POLL_MS)), PINNED_PORT_POLL_MS, connect);
+  // The log announcement used to tell when the engine is listening; now the pinned port is polled instead.
+  // One deadline covers the connection attempts and the isolate discovery of each of them.
+  const deadline =
+    Date.now() + (caps.maxRetryCount ?? DEFAULT_MAX_RETRY_COUNT) * (caps.retryBackoffTime ?? DEFAULT_BACKOFF_TIME_MS);
+  for (;;) {
+    try {
+      const setupTimeoutMs = Math.max(1, deadline - Date.now());
+      return await connectSocket.bind(this)(observatoryWsUri, caps, {preferredIsolateId, setupTimeoutMs});
+    } catch (e) {
+      if (deadline - Date.now() <= PINNED_PORT_POLL_MS) {
+        throw e;
+      }
+      await delay(PINNED_PORT_POLL_MS);
+    }
+  }
 }
 
 const isPortPinned = (caps: Record<string, any>) =>

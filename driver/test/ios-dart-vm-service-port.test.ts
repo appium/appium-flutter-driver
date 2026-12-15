@@ -177,6 +177,29 @@ it('gives up on a pinned port that never opens after the retry budget', async ()
   );
 });
 
+it('bounds the whole pinned-port startup by the retry budget when the Flutter driver never shows up', async () => {
+  const server = new Server({host: '127.0.0.1', port: 0});
+  await new Promise<void>((resolve) => server.on('listening', resolve));
+  server.register('getVM', () => ({isolates: [{id: 'isolates/ui', name: 'main'}]}), '/ws');
+  // The VM service is up, but the app has no ext.flutter.driver: isolate discovery alone retries for 15 s
+  server.register('getIsolate', () => ({extensionRPCs: []}), '/ws');
+  const caps = {dartVmServicePort: tcpPort(server.wss), maxRetryCount: 4, retryBackoffTime: 150};
+  const started = Date.now();
+
+  try {
+    await assert.rejects(
+      connectIOSSession.call({log: noopLog}, {isRealDevice: () => false}, caps),
+      /Cannot connect to the Dart Observatory/,
+    );
+    assert.ok(Date.now() - started < 3000, `took ${Date.now() - started} ms`);
+  } finally {
+    for (const client of server.wss.clients) {
+      client.terminate();
+    }
+    await server.close();
+  }
+});
+
 it('does not retry the device-log capture when the port is pinned', async () => {
   mock.method(XCUITestDriver.prototype, 'isRealDevice', () => false);
   const startLogCapture = mock.method(XCUITestDriver.prototype, 'startLogCapture', async () => true);
