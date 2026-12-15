@@ -2,6 +2,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
+import {waitForCondition} from 'asyncbox';
 
 import {prepareClipboardContent} from '../commands/clipboard.js';
 import {FlutterCommandTimeoutError} from './errors.js';
@@ -133,16 +134,13 @@ export class DesktopChromium {
   }
 
   private async startFlutterCommand(payload: string, timeout: number) {
-    const deadline = performance.now() + timeout;
-    while (!(await this.runScript(START_COMMAND, [payload]))) {
-      const remainingMs = deadline - performance.now();
-      if (remainingMs <= 0) {
-        throw new errors.TimeoutError(
-          'Flutter web driver extension unavailable. Call enableFlutterDriverExtension() before runApp().',
-        );
-      }
-      await delay(Math.min(100, remainingMs));
-    }
+    await waitForCondition(() => this.runScript(START_COMMAND, [payload]), {
+      waitMs: timeout,
+      intervalMs: 100,
+      error: new errors.TimeoutError(
+        'Flutter web driver extension unavailable. Call enableFlutterDriverExtension() before runApp().',
+      ),
+    });
   }
 
   async execute(
