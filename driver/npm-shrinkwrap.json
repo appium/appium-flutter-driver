@@ -1,12 +1,12 @@
 {
   "name": "appium-flutter-driver",
-  "version": "4.7.0",
+  "version": "5.0.0",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "appium-flutter-driver",
-      "version": "4.7.0",
+      "version": "5.0.0",
       "license": "MIT",
       "dependencies": {
         "appium-android-driver": "^16.1.4",
@@ -192,17 +192,39 @@
         "node": ">=18"
       }
     },
-    "node_modules/@img/sharp-darwin-arm64": {
-      "version": "0.35.6",
-      "resolved": "https://registry.npmjs.org/@img/sharp-darwin-arm64/-/sharp-darwin-arm64-0.35.6.tgz",
-      "integrity": "sha512-KYADSb7k/uEBsH4qROTt7d3Kyw/6EhJ7U3cfAnS3lNLahelMWpLkCNkkYQEcC0fvo2B5v4zbRS+iNvcARKS57A==",
+    "node_modules/@img/sharp-libvips-linux-x64": {
+      "version": "1.3.5",
+      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-linux-x64/-/sharp-libvips-linux-x64-1.3.5.tgz",
+      "integrity": "sha512-3VGDsRGFGVidz6AIeLWYxNlo6yZizVkEr0O3dgex6rsNHtCm6jgIj6bseSfOamn8Nq/Hcw6JZ9TxTT5ASjy+Sg==",
       "cpu": [
-        "arm64"
+        "x64"
+      ],
+      "libc": [
+        "glibc"
+      ],
+      "license": "LGPL-3.0-or-later",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "funding": {
+        "url": "https://opencollective.com/libvips"
+      }
+    },
+    "node_modules/@img/sharp-linux-x64": {
+      "version": "0.35.6",
+      "resolved": "https://registry.npmjs.org/@img/sharp-linux-x64/-/sharp-linux-x64-0.35.6.tgz",
+      "integrity": "sha512-z3/TzV7HWy04uyYKJwZPoUIbiKeFhDZCfDbnSs8QidcXNT+EIWm5TqveYCRqcpN3prdZsG4rp58ImdPZXmeKQQ==",
+      "cpu": [
+        "x64"
+      ],
+      "libc": [
+        "glibc"
       ],
       "license": "Apache-2.0",
       "optional": true,
       "os": [
-        "darwin"
+        "linux"
       ],
       "engines": {
         "node": ">=20.9.0"
@@ -211,23 +233,7 @@
         "url": "https://opencollective.com/libvips"
       },
       "optionalDependencies": {
-        "@img/sharp-libvips-darwin-arm64": "1.3.5"
-      }
-    },
-    "node_modules/@img/sharp-libvips-darwin-arm64": {
-      "version": "1.3.5",
-      "resolved": "https://registry.npmjs.org/@img/sharp-libvips-darwin-arm64/-/sharp-libvips-darwin-arm64-1.3.5.tgz",
-      "integrity": "sha512-MJiGpG6czDeMzK6UdnrrCLYJEouGtLtsqiZZK8MOk0i+GPuKQ+lcpt7Hdi28h5Q0PLGpgTSm1AdWtAxSn6CD+A==",
-      "cpu": [
-        "arm64"
-      ],
-      "license": "LGPL-3.0-or-later",
-      "optional": true,
-      "os": [
-        "darwin"
-      ],
-      "funding": {
-        "url": "https://opencollective.com/libvips"
+        "@img/sharp-libvips-linux-x64": "1.3.5"
       }
     },
     "node_modules/@so-ric/colorspace": {
@@ -446,9 +452,9 @@
       }
     },
     "node_modules/appium-android-driver": {
-      "version": "16.5.5",
-      "resolved": "https://registry.npmjs.org/appium-android-driver/-/appium-android-driver-16.5.5.tgz",
-      "integrity": "sha512-DLZMk5we5R4J65M3quhTOFQKOi+Y3i7ogVuGkrIheuMBU/5pQFMlpKHtDdJYWuk14OBnTSgnpSWlcTTwHXqGSg==",
+      "version": "16.5.6",
+      "resolved": "https://registry.npmjs.org/appium-android-driver/-/appium-android-driver-16.5.6.tgz",
+      "integrity": "sha512-fELmaFCSoAhkAEwbMXhZ4bCulZHrgHBGyMQQpfyjtSlECBsefBC2hyalpPpIMnoVZMVC9WCtnC9QuzQUH3FkSg==",
       "license": "Apache-2.0",
       "dependencies": {
         "@appium/support": "^8.0.0-beta.7",
@@ -457,7 +463,7 @@
         "asyncbox": "^7.1.0",
         "axios": "^1.18.0",
         "dayjs": "^1.11.21",
-        "io.appium.settings": "^9.2.22",
+        "io.appium.settings": "^9.2.23",
         "lru-cache": "^11.1.0",
         "semver": "^7.0.0",
         "teen_process": "^5.0.0",
@@ -849,9 +855,9 @@
       }
     },
     "node_modules/appium-uiautomator2-driver": {
-      "version": "10.8.5",
-      "resolved": "https://registry.npmjs.org/appium-uiautomator2-driver/-/appium-uiautomator2-driver-10.8.5.tgz",
-      "integrity": "sha512-tW6ngkc/MVq6SzXT25JahtjLDjBuotZo0DcTNIKEmWIK+SUCWdcy0n3Z8qu2jvlsYCnLpv//OP5KfuK+zraTDg==",
+      "version": "10.8.6",
+      "resolved": "https://registry.npmjs.org/appium-uiautomator2-driver/-/appium-uiautomator2-driver-10.8.6.tgz",
+      "integrity": "sha512-BT3H0Ms7PMhb/KyElGf3vYcsh6UW0NefGypzALD+CER09aeJ3UpKFiNzgHcKKs/5j1CVD1UqIu8wnvgD0mjHNA==",
       "bundleDependencies": [
         "@appium/css-locator-to-native",
         "appium-adb",
@@ -866,12 +872,12 @@
       "license": "Apache-2.0",
       "dependencies": {
         "@appium/css-locator-to-native": "2.0.1",
-        "appium-adb": "17.3.1",
-        "appium-android-driver": "16.5.2",
-        "appium-uiautomator2-server": "11.7.8",
+        "appium-adb": "17.3.3",
+        "appium-android-driver": "16.5.6",
+        "appium-uiautomator2-server": "11.7.12",
         "asyncbox": "7.1.0",
         "axios": "1.22.0",
-        "io.appium.settings": "9.2.19",
+        "io.appium.settings": "9.2.23",
         "picomatch": "4.0.7",
         "teen_process": "5.0.2"
       },
@@ -1112,7 +1118,7 @@
       }
     },
     "node_modules/appium-uiautomator2-driver/node_modules/appium-adb": {
-      "version": "17.3.1",
+      "version": "17.3.3",
       "inBundle": true,
       "license": "Apache-2.0",
       "dependencies": {
@@ -1130,17 +1136,17 @@
       }
     },
     "node_modules/appium-uiautomator2-driver/node_modules/appium-android-driver": {
-      "version": "16.5.2",
+      "version": "16.5.6",
       "inBundle": true,
       "license": "Apache-2.0",
       "dependencies": {
         "@appium/support": "^8.0.0-beta.7",
-        "appium-adb": "^17.3.1",
+        "appium-adb": "^17.3.3",
         "appium-chromedriver": "^11.2.9",
         "asyncbox": "^7.1.0",
         "axios": "^1.18.0",
         "dayjs": "^1.11.21",
-        "io.appium.settings": "^9.2.19",
+        "io.appium.settings": "^9.2.23",
         "lru-cache": "^11.1.0",
         "semver": "^7.0.0",
         "teen_process": "^5.0.0",
@@ -1175,7 +1181,7 @@
       }
     },
     "node_modules/appium-uiautomator2-driver/node_modules/appium-uiautomator2-server": {
-      "version": "11.7.8",
+      "version": "11.7.12",
       "inBundle": true,
       "license": "Apache-2.0",
       "engines": {
@@ -1514,7 +1520,7 @@
       }
     },
     "node_modules/appium-uiautomator2-driver/node_modules/io.appium.settings": {
-      "version": "9.2.19",
+      "version": "9.2.23",
       "inBundle": true,
       "license": "Apache-2.0",
       "dependencies": {
@@ -1633,7 +1639,7 @@
       }
     },
     "node_modules/appium-uiautomator2-driver/node_modules/plist": {
-      "version": "5.1.3",
+      "version": "5.2.0",
       "inBundle": true,
       "license": "MIT",
       "dependencies": {
@@ -1782,9 +1788,9 @@
       }
     },
     "node_modules/appium-xcuitest-driver": {
-      "version": "13.9.8",
-      "resolved": "https://registry.npmjs.org/appium-xcuitest-driver/-/appium-xcuitest-driver-13.9.8.tgz",
-      "integrity": "sha512-kXYohf090DEUWxnbdIZbitJ/VwOj7EtM0JOHRNfV0bVkwwD2hI54kjKpVmmLv0spYk7yM7vUWnYBcRUGt5o9Vg==",
+      "version": "13.10.1",
+      "resolved": "https://registry.npmjs.org/appium-xcuitest-driver/-/appium-xcuitest-driver-13.10.1.tgz",
+      "integrity": "sha512-pSdy8h07fW3ncWbl/gA6PTQIU5lgo34ZuWK59Hr8WU6fqANo6L1DB7gEUX2+LNjloMlCYvaVivHrgihcJrHvfg==",
       "bundleDependencies": [
         "@appium/css-locator-to-native",
         "@appium/strongbox",
@@ -1809,10 +1815,10 @@
       "dependencies": {
         "@appium/css-locator-to-native": "2.0.1",
         "@appium/strongbox": "3.0.0",
-        "appium-ios-remotexpc": "6.2.4",
+        "appium-ios-remotexpc": "6.2.5",
         "appium-ios-simulator": "11.4.0",
-        "appium-remote-debugger": "19.1.45",
-        "appium-webdriveragent": "17.2.4",
+        "appium-remote-debugger": "19.1.46",
+        "appium-webdriveragent": "17.3.1",
         "appium-xcode": "8.0.6",
         "asyncbox": "7.1.0",
         "axios": "1.22.0",
@@ -2120,7 +2126,7 @@
       }
     },
     "node_modules/appium-xcuitest-driver/node_modules/appium-ios-remotexpc": {
-      "version": "6.2.4",
+      "version": "6.2.5",
       "inBundle": true,
       "license": "Apache-2.0",
       "dependencies": {
@@ -2173,13 +2179,13 @@
       }
     },
     "node_modules/appium-xcuitest-driver/node_modules/appium-remote-debugger": {
-      "version": "19.1.45",
+      "version": "19.1.46",
       "inBundle": true,
       "license": "Apache-2.0",
       "dependencies": {
         "@appium/base-driver": "^11.0.0-beta.7",
         "@appium/support": "^8.0.0-beta.7",
-        "appium-ios-remotexpc": "^6.2.4",
+        "appium-ios-remotexpc": "^6.2.5",
         "asyncbox": "^7.0.0",
         "teen_process": "^5.0.0"
       },
@@ -2189,7 +2195,7 @@
       }
     },
     "node_modules/appium-xcuitest-driver/node_modules/appium-webdriveragent": {
-      "version": "17.2.4",
+      "version": "17.3.1",
       "inBundle": true,
       "license": "Apache-2.0",
       "dependencies": {
@@ -2734,7 +2740,7 @@
       }
     },
     "node_modules/appium-xcuitest-driver/node_modules/minimatch": {
-      "version": "11.0.12",
+      "version": "11.0.13",
       "inBundle": true,
       "license": "BlueOak-1.0.0",
       "dependencies": {
@@ -2818,7 +2824,7 @@
       }
     },
     "node_modules/appium-xcuitest-driver/node_modules/plist": {
-      "version": "5.1.3",
+      "version": "5.2.1",
       "inBundle": true,
       "license": "MIT",
       "dependencies": {
@@ -4143,9 +4149,9 @@
       }
     },
     "node_modules/io.appium.settings": {
-      "version": "9.2.22",
-      "resolved": "https://registry.npmjs.org/io.appium.settings/-/io.appium.settings-9.2.22.tgz",
-      "integrity": "sha512-bBzNVGXqGFJDTt3NifMNQkYWi7jFt2gRRfaykcZVVwqFm+h1Zlr4jFNiW5u7ojEy4ejM/r11iQbG5uYsbHGiqg==",
+      "version": "9.2.23",
+      "resolved": "https://registry.npmjs.org/io.appium.settings/-/io.appium.settings-9.2.23.tgz",
+      "integrity": "sha512-q5RhUfSxCi/D+yMSI7H16V+si6les1a6HC+NDWC0QyHDLXRJ27mnD+f+jwLdbbxnIWtFUAFsSmJL6c5NsAFBIg==",
       "license": "Apache-2.0",
       "dependencies": {
         "@appium/logger": "^3.0.0-beta.2",
@@ -4499,9 +4505,9 @@
       }
     },
     "node_modules/plist": {
-      "version": "5.1.3",
-      "resolved": "https://registry.npmjs.org/plist/-/plist-5.1.3.tgz",
-      "integrity": "sha512-MEgwxko0aHB/YSdtfYBbQAmffQffAVOWcNTc0t9Rc4GyO5/0R6kzOkNDmSq2pflY5cdTCSzhc4xTEhmlpq+0sA==",
+      "version": "5.2.2",
+      "resolved": "https://registry.npmjs.org/plist/-/plist-5.2.2.tgz",
+      "integrity": "sha512-RbXXDtOw7DlOUi2yDP0b9TBF67AV1LHDp6uR6hCLxJ08WI4TKCt7PqcFNKtOWNG9t3la1CEZ6cn0GMcnYXFBaA==",
       "license": "MIT",
       "dependencies": {
         "@xmldom/xmldom": "^0.9.10",

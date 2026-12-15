@@ -1,3 +1,17 @@
+## [5.0.0](https://github.com/appium/appium-flutter-driver/compare/v4.7.0...v5.0.0) (2026-12-15)
+
+### ⚠ BREAKING CHANGES
+
+* Requires Appium 4, Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, and npm 10 or newer. Appium 3 users should install `appium-flutter-driver@4.6.0`. Desktop sessions now reject ChromeDriver and Edge WebDriver binaries with unrecognized SHA-256 checksums. If a trusted binary specified by `CHROMEDRIVER_EXECUTABLE` or `MSEDGEDRIVER_EXECUTABLE` is rejected, start Appium with `--allow-insecure=flutter:chromedriver_allow_any_executable`.
+
+### Features
+
+* use appium 4 base ([#965](https://github.com/appium/appium-flutter-driver/issues/965)) ([12c3a37](https://github.com/appium/appium-flutter-driver/commit/12c3a37146d809684b71e9b9a807923d3f331a60))
+
+### Code Refactoring
+
+* **driver:** separate Chromium command startup from reply polling ([#990](https://github.com/appium/appium-flutter-driver/issues/990)) ([800a30a](https://github.com/appium/appium-flutter-driver/commit/800a30aac438fd07b93358d579fa3eae73001dd3))
+
 ## [4.7.0](https://github.com/appium/appium-flutter-driver/compare/v4.6.0...v4.7.0) (2026-12-15)
 
 ### Features
