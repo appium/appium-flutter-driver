@@ -5,17 +5,20 @@ import {setTimeout as delay} from 'node:timers/promises';
 import type {W3CDriverCaps} from '@appium/types';
 import {utilities} from 'appium-ios-device';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
+import {retryInterval} from 'asyncbox';
 import {checkPortStatus} from 'portscanner';
 
 import type {FlutterDriver} from '../driver.js';
 import type {IsolateSocket} from './isolate_socket.js';
-import {LogMonitor} from './log-monitor.js';
+import {DEFAULT_BACKOFF_TIME_MS, DEFAULT_MAX_RETRY_COUNT, LogMonitor} from './log-monitor.js';
 import type {LogEntry} from './log-monitor.js';
 import {connectSocket, extractObservatoryUrl, OBSERVATORY_URL_PATTERN} from './observatory.js';
 
 const LOCALHOST = `127.0.0.1`;
 const activeForwardingSockets = new WeakMap<net.Server, Set<net.Socket>>();
 
+// How often a pinned port is polled until the engine listens on it
+const PINNED_PORT_POLL_MS = 500;
 const VM_SERVICE_PORT_FLAG = `--vm-service-port`;
 const DISABLE_SERVICE_AUTH_CODES_FLAG = `--disable-service-auth-codes`;
 
@@ -67,8 +70,17 @@ export async function connectIOSSession(
   const preferredIsolateId = previousIsolateId ?? (this.connectedVmServiceUrl ? caps.isolateId : undefined);
   const observatoryWsUri = await getObservatoryWsUri.bind(this)(iosdriver, caps, clearLog);
   this.connectedVmServiceUrl = observatoryWsUri;
-  return await connectSocket.bind(this)(observatoryWsUri, caps, {preferredIsolateId});
+  const connect = async () => await connectSocket.bind(this)(observatoryWsUri, caps, {preferredIsolateId});
+  if (!isPortPinned(caps)) {
+    return await connect();
+  }
+  // The log announcement used to tell when the engine is listening; now the pinned port is polled instead
+  const budgetMs = (caps.maxRetryCount ?? DEFAULT_MAX_RETRY_COUNT) * (caps.retryBackoffTime ?? DEFAULT_BACKOFF_TIME_MS);
+  return await retryInterval(Math.max(1, Math.ceil(budgetMs / PINNED_PORT_POLL_MS)), PINNED_PORT_POLL_MS, connect);
 }
+
+const isPortPinned = (caps: Record<string, any>) =>
+  !caps.observatoryWsUri && typeof caps.dartVmServicePort === 'number';
 
 /**
  * Resolves the Flutter VM service WebSocket URL: the pinned `dartVmServicePort`, or the one
@@ -93,7 +105,7 @@ export async function getObservatoryWsUri(
     if (caps.skipPortForward === undefined || caps.skipPortForward) {
       return urlObject.toJSON();
     }
-  } else if (typeof caps.dartVmServicePort === 'number') {
+  } else if (isPortPinned(caps)) {
     // The engine binds to this exact port without auth codes (see `injectDartVmServicePortFlags`), so the
     // URL is known. Scanning the device log is not needed; it can come up empty (e.g. diagnosticd is off).
     this.log.info(`Using the pinned dartVmServicePort=${caps.dartVmServicePort}`);
@@ -190,7 +202,8 @@ async function ensureDeviceLogCaptureStarted(
   iosdriver: XCUITestDriver,
   caps: Record<string, any>,
 ): Promise<void> {
-  if (caps.observatoryWsUri || this._logmon) {
+  // A pinned port needs no log; polling the port replaces the announcement
+  if (caps.observatoryWsUri || isPortPinned(caps) || this._logmon) {
     return;
   }
 
