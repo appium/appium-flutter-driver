@@ -4,6 +4,8 @@ import {VmConnectError, VmConnectionClosedError, VmRequestTimeoutError, VmRpcErr
 
 const DEFAULT_CONNECT_TIMEOUT_MS = 10_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
+/** The longest delay setTimeout accepts; larger values fire at once. */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 /** Parameters of a VM service request. */
 export type VmParams = Record<string, unknown>;
@@ -61,7 +63,7 @@ export class VmClient {
     const host = URL.canParse(url) ? new URL(url).host : '(invalid URL)';
     let socket: WebSocket;
     try {
-      socket = new WebSocket(url, {handshakeTimeout: connectTimeout});
+      socket = new WebSocket(url);
     } catch {
       throw new VmConnectError(host, 'invalid URL');
     }
@@ -98,13 +100,18 @@ export class VmClient {
       throw this.closed ?? new VmConnectionClosedError();
     }
     const id = ++this.nextId;
+    // Serialize before registering the request: a failure must not leave a pending entry and a timer behind
+    const payload = JSON.stringify({jsonrpc: '2.0', id, method, params});
     return await new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new VmRequestTimeoutError(method, timeoutMs));
-      }, timeoutMs);
+      const timer = setTimeout(
+        () => {
+          this.pending.delete(id);
+          reject(new VmRequestTimeoutError(method, timeoutMs));
+        },
+        Math.min(timeoutMs, MAX_TIMEOUT_MS),
+      );
       this.pending.set(id, {method, timeoutMs, timer, resolve, reject});
-      this.socket.send(JSON.stringify({jsonrpc: '2.0', id, method, params}), (err) => {
+      this.socket.send(payload, (err) => {
         if (err) {
           this.settle(id, (p) => p.reject(new VmConnectionClosedError(this.details())));
         }
@@ -120,6 +127,11 @@ export class VmClient {
 
   /** Listens for the connection ending (also when this side closes it); returns a function that stops listening. */
   onClose(listener: (error: VmConnectionClosedError) => void): () => void {
+    if (this.closed) {
+      const error = this.closed;
+      queueMicrotask(() => safely(() => listener(error)));
+      return () => false;
+    }
     this.closeListeners.add(listener);
     return () => this.closeListeners.delete(listener);
   }
@@ -135,19 +147,24 @@ export class VmClient {
   }
 
   private onMessage(raw: string): void {
-    let message: {id?: number; method?: string; params?: VmParams; result?: unknown; error?: any};
+    let message: {id?: number; method?: string; params?: VmParams; result?: unknown; error?: any} | null;
     try {
       message = JSON.parse(raw);
     } catch {
       return;
     }
-    if (typeof message.id !== 'number') {
-      if (message.method) {
-        const event = {method: message.method, params: message.params};
-        for (const listener of this.eventListeners) {
-          listener(event);
-        }
+    if (typeof message !== 'object' || message === null) {
+      return;
+    }
+    // A message with a method is a notification (or a request from the VM), never a reply to one of ours
+    if (typeof message.method === 'string') {
+      const event = {method: message.method, params: message.params};
+      for (const listener of this.eventListeners) {
+        safely(() => listener(event));
       }
+      return;
+    }
+    if (typeof message.id !== 'number') {
       return;
     }
     this.settle(message.id, (p) => {
@@ -166,7 +183,7 @@ export class VmClient {
       this.settle(id, (p) => p.reject(error));
     }
     for (const listener of this.closeListeners) {
-      listener(error);
+      safely(() => listener(error));
     }
   }
 
@@ -183,5 +200,14 @@ export class VmClient {
     const parts = [this.transportError, code === undefined ? undefined : `WebSocket close ${code}`];
     const text = parts.filter(Boolean).join(', ');
     return text ? ` (${text})` : '';
+  }
+}
+
+/** Runs a listener so that one that throws cannot break the socket handlers or the other listeners. */
+function safely(run: () => void): void {
+  try {
+    run();
+  } catch {
+    // A listener's failure is its own business
   }
 }

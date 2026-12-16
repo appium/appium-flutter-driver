@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {afterEach, beforeEach, describe, it} from 'node:test';
 
-import {DriverExtensionNotFoundError} from '../../lib/errors.js';
+import {DriverExtensionNotFoundError, VmConnectionClosedError} from '../../lib/errors.js';
 import {VmClient} from '../../lib/vm/client.js';
 import {getVm, normalizeIsolateId, selectDriverIsolate} from '../../lib/vm/isolates.js';
-import {FakeVm} from './fake-vm.js';
+import {FakeVm, RpcError} from './fake-vm.js';
 
 describe('isolates', () => {
   let vm: FakeVm;
@@ -59,6 +59,26 @@ describe('isolates', () => {
         (err: Error) => err instanceof DriverExtensionNotFoundError && /isolates\/1/.test(err.message),
       );
     });
+  });
+
+  it('skips an isolate that answers with an error', async () => {
+    await start({isolates: ['isolates/1', 'isolates/2']});
+    vm.on('getIsolate', (params) => {
+      if (params.isolateId === 'isolates/1') {
+        throw new RpcError(-32000, 'Isolate is not runnable');
+      }
+      return {type: 'Isolate', id: params.isolateId, extensionRPCs: ['ext.flutter.driver']};
+    });
+    assert.equal(await selectDriverIsolate(client), 'isolates/2');
+  });
+
+  it('does not hide a lost connection while searching', async () => {
+    await start({isolates: ['isolates/1', 'isolates/2']});
+    vm.on('getIsolate', () => {
+      vm.drop();
+      return new Promise(() => {});
+    });
+    await assert.rejects(selectDriverIsolate(client), VmConnectionClosedError);
   });
 
   it('fails when no isolate has the extension', async () => {

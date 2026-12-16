@@ -94,6 +94,61 @@ describe('VmClient', () => {
     assert.deepEqual(events, [{method: 'streamNotify', params: {streamId: 'Extension'}}]);
   });
 
+  it('survives listeners that throw and still tells the others', async () => {
+    const c = await connect();
+    const seen: string[] = [];
+    c.onEvent(() => {
+      throw new Error('bad listener');
+    });
+    c.onEvent((event) => seen.push(event.method));
+    c.onClose(() => {
+      throw new Error('bad listener');
+    });
+    c.onClose(() => seen.push('closed'));
+    vm.notify('streamNotify', {});
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await c.close();
+    assert.deepEqual(seen, ['streamNotify', 'closed']);
+  });
+
+  it('ignores frames that are not JSON-RPC objects', async () => {
+    const c = await connect();
+    for (const frame of ['null', '7', '"text"', '[]', '{}', 'not json']) {
+      vm.sendRaw(frame);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal((await c.call('getVM')).pid, 11);
+  });
+
+  it('does not take a request from the VM for a reply', async () => {
+    vm.delay = 100;
+    const c = await connect();
+    const reply = c.call('getVM');
+    vm.sendRaw(JSON.stringify({jsonrpc: '2.0', id: 1, method: 'registeredService', params: {}}));
+    assert.equal((await reply).pid, 11);
+  });
+
+  it('tells a close listener that registers late', async () => {
+    const c = await connect();
+    await c.close();
+    const error = await new Promise((resolve) => c.onClose(resolve));
+    assert.ok(error instanceof VmConnectionClosedError);
+  });
+
+  it('leaves nothing behind when the parameters cannot be serialized', async () => {
+    const c = await connect({requestTimeout: 60_000});
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    await assert.rejects(c.call('getVM', circular), TypeError);
+    assert.equal((c as any).pending.size, 0);
+    assert.equal((await c.call('getVM')).pid, 11, 'the connection stays usable');
+  });
+
+  it('accepts a deadline beyond the timer limit', async () => {
+    const c = await connect();
+    assert.equal((await c.call('getVM', {}, Infinity)).pid, 11);
+  });
+
   describe('connect', () => {
     it('reports a refused connection by host only', async () => {
       const port = vm.listeningPort;
@@ -120,7 +175,7 @@ describe('VmClient', () => {
       await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
       try {
         const {port} = silent.address() as {port: number};
-        await assert.rejects(VmClient.connect(`ws://127.0.0.1:${port}/ws`, {connectTimeout: 100}), /timed out/);
+        await assert.rejects(VmClient.connect(`ws://127.0.0.1:${port}/ws`, {connectTimeout: 100}), /timed out$/);
       } finally {
         sockets.forEach((socket) => socket.destroy());
         silent.close();

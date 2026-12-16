@@ -95,6 +95,13 @@ export class FakeVm {
     }
   }
 
+  /** Sends a raw frame to every client. */
+  sendRaw(frame: string): void {
+    for (const socket of this.server?.clients ?? []) {
+      socket.send(frame);
+    }
+  }
+
   /** Closes every connection, as when the app dies; the server keeps listening. */
   drop(): void {
     for (const socket of this.server?.clients ?? []) {

@@ -1,4 +1,4 @@
-import {DriverExtensionNotFoundError} from '../errors.js';
+import {DriverExtensionNotFoundError, VmRpcError} from '../errors.js';
 import type {VmClient} from './client.js';
 
 /** The driver extension's service name. */
@@ -60,8 +60,15 @@ export async function selectDriverIsolate(client: VmClient, options: SelectIsola
           ...isolates.filter((i) => normalizeIsolateId(i.id) !== normalizeIsolateId(preferred)),
         ];
   for (const isolate of ordered) {
-    if (await hasDriverExtension(client, isolate.id)) {
-      return isolate.id;
+    try {
+      if (await hasDriverExtension(client, isolate.id)) {
+        return isolate.id;
+      }
+    } catch (err) {
+      // An isolate that is starting or exiting answers with an error; connection failures still propagate
+      if (!(err instanceof VmRpcError)) {
+        throw err;
+      }
     }
   }
   throw new DriverExtensionNotFoundError();
