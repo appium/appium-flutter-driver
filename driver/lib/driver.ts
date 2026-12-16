@@ -67,7 +67,7 @@ const vmOnlyUnsupportedCommands = new Set(['back', 'getOrientation', 'getClipboa
 
 // Merged with an interface that types the commands (see the end of the file)
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
-class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements FlutterDriverHost {
+export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements FlutterDriverHost {
   /** @internal VM-only desktop attach without a proxy driver. Exclusive with `_desktopChromium`; reset on deletion. */
   public _nativeDesktop = false;
   /** @internal The connection to the Dart VM Service. */
@@ -272,7 +272,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements Flu
 
 // Merged with the class: the signatures of the commands that are assigned to its prototype below
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
-interface FlutterDriver extends Commands {
+export interface FlutterDriver extends Commands {
   /** @internal Sends a Flutter driver command for an element. */
   _executeElementCommand: FlutterDriverHost['_executeElementCommand'];
   /** @internal Fetches the VM metadata. */
@@ -281,5 +281,3 @@ interface FlutterDriver extends Commands {
   _executeGetIsolateCommand: FlutterDriverHost['_executeGetIsolateCommand'];
 }
 Object.assign(FlutterDriver.prototype, commands, internalCommands);
-
-export {FlutterDriver};
