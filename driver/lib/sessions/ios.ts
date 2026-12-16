@@ -128,8 +128,9 @@ export async function getObservatoryWsUri(
   }
 
   const remotePort = urlObject.port;
-  const localPort = caps.forwardingPort ?? remotePort;
-  urlObject.port = localPort;
+  // The port of a URL is a string, and the forwarding port a capability: checks need a number
+  const localPort = Number(caps.forwardingPort ?? remotePort);
+  urlObject.port = `${localPort}`;
 
   this.log.info(`Running on iOS real device`);
   const udid = proxydriver.opts.udid!;
