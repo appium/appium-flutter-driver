@@ -28,8 +28,8 @@ const DISABLE_SERVICE_AUTH_CODES_FLAG = '--disable-service-auth-codes';
 export interface IosPlatformOptions {
   /** A free port on this host. */
   allocatePort: () => Promise<number>;
-  /** Whether the UDID is a simulator's; by default the shape of the UDID decides. */
-  isSimulator?: (udid: string) => boolean;
+  /** Whether the UDID is a simulator's, when the host driver does not say; by default the shape of the UDID decides. */
+  isSimulatorUdid?: (udid: string) => boolean;
   /** Creates the device bridge; the simulator or the real device one by default. */
   createBridge?: (spec: {udid: string; simulator: boolean}) => DeviceBridge;
 }
@@ -55,12 +55,14 @@ export class IosPlatform implements Platform {
     assertKnownPlatformOptions(options.platformOptions, []);
     return {
       pinVmServicePort: pinIosVmServicePort,
-      attach: async ({resultCaps}: PlatformAttachment): Promise<PlatformDevice> => {
+      attach: async ({resultCaps, hostDriver}: PlatformAttachment): Promise<PlatformDevice> => {
         const udid = getResultCap(resultCaps, 'udid');
         if (!udid) {
           throw new Error('The XCUITest driver did not report the UDID of the device');
         }
-        const simulator = (this.options.isSimulator ?? isSimulatorUdid)(udid);
+        // The host driver knows which one it chose; the UDID's shape is the answer when it does not say
+        const real = (hostDriver as {isRealDevice?: () => unknown} | undefined)?.isRealDevice?.();
+        const simulator = typeof real === 'boolean' ? !real : (this.options.isSimulatorUdid ?? isSimulatorUdid)(udid);
         const bridge =
           this.options.createBridge?.({udid, simulator}) ??
           (simulator

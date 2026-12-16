@@ -59,7 +59,7 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
     const [sessionId, resultCaps] = result.value as [string, unknown];
     let device: PlatformDevice;
     try {
-      device = await plan.attach({resultCaps, requestCaps: caps});
+      device = await plan.attach({resultCaps, requestCaps: caps, hostDriver: hostDriverOf(driver, sessionId)});
     } catch (err) {
       await this.abandon(driver, sessionId);
       throw err instanceof Error ? new errors.SessionNotCreatedError(err.message) : err;

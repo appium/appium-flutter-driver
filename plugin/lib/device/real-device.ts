@@ -21,6 +21,8 @@ export interface RealDeviceTools {
   hasTunnel(udid: string): Promise<boolean>;
   /** The running processes and the installed apps of the device, from one look. */
   listProcesses(udid: string): Promise<DeviceProcesses>;
+  /** Ends what the tools keep open between calls. */
+  close(): Promise<void>;
 }
 
 /** What a {@link RealDeviceBridge} needs. */
@@ -89,7 +91,9 @@ export class RealDeviceBridge implements DeviceBridge {
     this.released = true;
     const forwards = [...this.forwards.values()];
     this.forwards.clear();
-    await Promise.allSettled(forwards.map(({forward}) => forward.stop()));
+    const tools = this.tools;
+    this.tools = undefined;
+    await Promise.allSettled([...forwards.map(({forward}) => forward.stop()), tools?.close()]);
   }
 
   private async forwardNow(devicePort: number): Promise<number> {
@@ -139,6 +143,14 @@ async function loadRealDeviceTools(): Promise<RealDeviceTools> {
     });
   }
   const {DevicePortForwarder, Services, connectViaUsbmux} = remotexpc;
+  // The DVT connection takes from 1 to 40 s to open: it is opened once, and the attempts that give up before it is
+  // ready wait for the same one
+  let dvt: ReturnType<typeof Services.startDVTService> | undefined;
+  const dispose = async (): Promise<void> => {
+    const current = dvt;
+    dvt = undefined;
+    await (await current?.catch(() => undefined))?.dvtService.close().catch(() => {});
+  };
   return {
     async forwardPort(udid, localPort, devicePort) {
       const forwarder = new DevicePortForwarder(localPort, devicePort, {
@@ -151,16 +163,22 @@ async function loadRealDeviceTools(): Promise<RealDeviceTools> {
       return (await Services.getAvailableTransports(udid)).tunnel;
     },
     async listProcesses(udid) {
-      const dvt = await Services.startDVTService(udid);
+      const opening = (dvt ??= Services.startDVTService(udid));
       try {
-        const [processes, apps] = await Promise.all([dvt.deviceInfo.proclist(), dvt.appListing.list()]);
+        const service = await opening;
+        const [processes, apps] = await Promise.all([service.deviceInfo.proclist(), service.appListing.list()]);
         return {
           processes: processes.map((p) => ({pid: p.pid, bundleIdentifier: p.bundleIdentifier, path: p.realAppName})),
           apps: apps.map((a) => ({bundleId: a.CFBundleIdentifier, path: a.BundlePath})),
         };
-      } finally {
-        await dvt.dvtService.close().catch(() => {});
+      } catch (err) {
+        // A dead connection must not be reused
+        if (dvt === opening) {
+          await dispose();
+        }
+        throw err;
       }
     },
+    close: dispose,
   };
 }

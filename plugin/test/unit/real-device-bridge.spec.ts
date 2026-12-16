@@ -42,6 +42,11 @@ class FakeTools implements RealDeviceTools {
   async listProcesses() {
     return {processes: this.processes, apps: this.apps};
   }
+
+  closed = 0;
+  async close() {
+    this.closed++;
+  }
 }
 
 describe('RealDeviceBridge', () => {
@@ -92,6 +97,7 @@ describe('RealDeviceBridge', () => {
     await bridge.release();
     await bridge.release();
     assert.deepEqual(tools.stopped, [50000, 50001]);
+    assert.equal(tools.closed, 1, 'what the tools keep open is closed once');
     await assert.rejects(bridge.forward(48200), /released/);
   });
 

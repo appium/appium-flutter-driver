@@ -168,6 +168,29 @@ describe('FlutterPlugin', () => {
       });
     });
 
+    it('takes the answer of the host driver over the shape of the UDID', async () => {
+      const host = (real: unknown) => ({
+        ...driver,
+        driverForSession: () => ({isRealDevice: () => real, opts: {bundleId: 'io.example.App'}}),
+      });
+      const attach = async (real: unknown) => {
+        plugin.bridgeSpecs.length = 0;
+        await plugin.createSession(
+          async () => ({protocol: 'W3C', value: ['sid', {udid: 'SIM-1'}, 'W3C']}),
+          host(real) as any,
+          ios() as any,
+        );
+        await plugin.deleteSession(async () => null);
+        return plugin.bridgeSpecs[0].simulator;
+      };
+      plugin.simulator = true; // what the shape of the UDID says
+      assert.equal(await attach(true), false, 'a real device, whatever the UDID looks like');
+      plugin.simulator = false;
+      assert.equal(await attach(false), true, 'a simulator, whatever the UDID looks like');
+      assert.equal(await attach(undefined), false, 'no answer: the shape decides');
+      assert.equal(await attach('yes'), false, 'not a boolean: the shape decides');
+    });
+
     it('ends the host session when the driver does not report the device', async () => {
       await assert.rejects(
         create(ios(), () => result({bundleId: 'io.example.App'})),
