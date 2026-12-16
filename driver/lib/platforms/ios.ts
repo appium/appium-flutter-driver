@@ -145,9 +145,10 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
     }
   }
 
-  /** Closes the local forwarding server and stops the device log monitor. */
+  /** Closes the local forwarding server, and stops the device log monitor and the VM connection. */
   public async stop(): Promise<void> {
     this.stopLogMonitor();
+    this.transport.dispose();
     this.localServer?.close();
     this.localServer = null;
   }

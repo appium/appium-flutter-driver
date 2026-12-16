@@ -71,9 +71,10 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     return urlObject.toJSON();
   }
 
-  /** Removes the port forward, which may be gone already, and stops the log monitor. */
+  /** Removes the port forward, which may be gone already, and stops the log monitor and the VM connection. */
   public async stop(): Promise<void> {
     this.stopLogMonitor();
+    this.transport.dispose();
     if (!this.forwardedPort) {
       return;
     }
