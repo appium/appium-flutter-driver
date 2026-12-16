@@ -16,9 +16,8 @@ import {
   NATIVE_CONTEXT_NAME,
   setContext,
 } from './commands/context.js';
-import {clear, getText, setValue} from './commands/element.js';
+import {clear, click, getText, setValue} from './commands/element.js';
 import {execute} from './commands/execute.js';
-import {click, longTap, performTouch, tap, tapEl} from './commands/gesture.js';
 import {getScreenshot} from './commands/screen.js';
 import {desiredCapConstraints} from './desired-caps.js';
 import {log as logger} from './logger.js';
@@ -43,8 +42,6 @@ const WEBVIEW_NO_PROXY = [
   [`POST`, new RegExp(`^/session/[^/]+/context`)],
   [`POST`, new RegExp(`^/session/[^/]+/log$`)],
   [`POST`, new RegExp(`^/session/[^/]+/orientation`)],
-  [`POST`, new RegExp(`^/session/[^/]+/touch/multi/perform`)],
-  [`POST`, new RegExp(`^/session/[^/]+/touch/perform`)],
 ] as RouteMatcher[];
 
 function getMobileMethodName(command: string, script: unknown): string | undefined {
@@ -115,17 +112,11 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   public executeAsync = execute;
 
   // element
+  public click = click;
   public getText = getText;
   public setValue = setValue;
   public clear = clear;
   public getScreenshot = getScreenshot;
-
-  // gesture
-  public click = click;
-  public longTap = longTap;
-  public tapEl = tapEl;
-  public tap = tap;
-  public performTouch = performTouch;
 
   // context
 
