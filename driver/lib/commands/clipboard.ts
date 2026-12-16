@@ -6,7 +6,6 @@ export const setClipboard = async function (this: FlutterDriverHost, content: st
     return this._desktopChromium.clipboard(contentType, content);
   }
   const encoded = prepareClipboardContent(content, contentType);
-  // @ts-expect-error The two native drivers declare different content types.
   await this._proxydriver?.setClipboard(encoded, contentType);
 };
 

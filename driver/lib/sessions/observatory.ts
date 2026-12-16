@@ -5,6 +5,9 @@ import {util} from 'appium/support.js';
 import {retryInterval} from 'asyncbox';
 
 import type {FlutterDriverHost} from '../driver-host.js';
+
+/** What the connection to the Dart VM Service needs from its owner. */
+type LogHost = Pick<FlutterDriverHost, 'log'>;
 import {decode} from './base64url.js';
 import {FlutterCommandTimeoutError} from './errors.js';
 import {DartVmConnectionClosedError, IsolateSocket, normalizeIsolateId} from './isolate_socket.js';
@@ -18,7 +21,7 @@ const moduleCheckIntervalCount = 30;
 const moduleCheckIntervalMs = 500;
 
 async function selectFlutterDriverIsolate(
-  this: FlutterDriverHost,
+  this: LogHost,
   socket: IsolateSocket,
   configuredIsolateId?: string | number,
   preferredIsolateId?: string | number,
@@ -70,7 +73,7 @@ interface ConnectionOptions {
   preferredIsolateId?: string | number;
 }
 
-function instrumentSocketCall(driver: FlutterDriverHost, socket: IsolateSocket) {
+function instrumentSocketCall(driver: LogHost, socket: IsolateSocket) {
   const originalCall = socket.call.bind(socket);
   socket.call = async (...args: any[]) => {
     try {
@@ -88,7 +91,7 @@ function instrumentSocketCall(driver: FlutterDriverHost, socket: IsolateSocket) 
 }
 
 async function waitForDriverIsolate(
-  driver: FlutterDriverHost,
+  driver: LogHost,
   socket: IsolateSocket,
   isolateId: string | number | undefined,
   options: ConnectionOptions,
@@ -115,7 +118,7 @@ class ConnectionAttempt {
   private settled = false;
 
   constructor(
-    private readonly driver: FlutterDriverHost,
+    private readonly driver: LogHost,
     private readonly socket: IsolateSocket,
     private readonly host: string,
     private readonly isolateId: string | number | undefined,
@@ -179,7 +182,7 @@ class ConnectionAttempt {
  * @param options Controls the overall setup deadline and the isolate to prefer when reconnecting.
  */
 export async function connectSocket(
-  this: FlutterDriverHost,
+  this: LogHost,
   vmServiceUrl: string,
   caps: Record<string, any>,
   options: ConnectionOptions = {},

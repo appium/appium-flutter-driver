@@ -3,7 +3,7 @@ import {afterEach, beforeEach, it, mock} from 'node:test';
 
 import {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 
-import {startAndroidSession} from '../lib/sessions/android.js';
+import {AndroidPlatform} from '../lib/platforms/android.js';
 
 const noopLog = {info() {}, debug() {}, warn() {}, error() {}};
 type Capabilities = Record<string, unknown>;
@@ -24,7 +24,7 @@ afterEach(() => mock.restoreAll());
 // Without `app`/`appPackage`, startAndroidSession returns right after creating the UiAutomator2
 // session, so these tests only exercise what gets forwarded to UiAutomator2.
 const start = (caps: Capabilities, forwarded: ReturnType<typeof w3cCaps>) =>
-  startAndroidSession.call({log: noopLog}, caps, forwarded);
+  new AndroidPlatform().start({log: noopLog} as never, caps, forwarded as never);
 
 it('forwards the injected VM service intent extras to UiAutomator2', async () => {
   const forwarded = w3cCaps({'appium:dartVmServicePort': 9123});

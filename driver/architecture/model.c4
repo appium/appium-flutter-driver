@@ -15,9 +15,9 @@ model {
       description 'The driver members that the session and command helpers use, so that they do not import the driver class.'
       metadata { paths 'lib/driver-host.ts' }
     }
-    ios = component 'ios' {
-      description 'Real iOS device access through appium-ios-remotexpc: port forwarding and app launch.'
-      metadata { paths 'lib/ios/**' }
+    platforms = component 'platforms' {
+      description 'What differs between Android and iOS: the native driver, pinning and finding the Dart VM Service port, port forwarding, app launch. The driver knows only the `Platform` and `PlatformSession` interfaces and the registry.'
+      metadata { paths 'lib/platforms/**' }
     }
     sessions = component 'sessions' {
       description 'Session setup per platform, the Dart VM Service connection and the desktop Chromium transport.'
@@ -41,12 +41,15 @@ model {
   appium-flutter-driver.driver -> appium-flutter-driver.desired-caps
   appium-flutter-driver.driver -> appium-flutter-driver.platform
   appium-flutter-driver.driver -> appium-flutter-driver.sessions
+  appium-flutter-driver.driver -> appium-flutter-driver.platforms
   appium-flutter-driver.driver -> appium-flutter-driver.driver-host
   appium-flutter-driver.commands -> appium-flutter-driver.driver-host
-  appium-flutter-driver.commands -> appium-flutter-driver.ios
   appium-flutter-driver.commands -> appium-flutter-driver.sessions
   appium-flutter-driver.sessions -> appium-flutter-driver.driver-host
-  appium-flutter-driver.sessions -> appium-flutter-driver.ios
+  appium-flutter-driver.sessions -> appium-flutter-driver.platforms
+  appium-flutter-driver.platforms -> appium-flutter-driver.platform
+  appium-flutter-driver.platforms -> appium-flutter-driver.sessions
+  appium-flutter-driver.driver-host -> appium-flutter-driver.platforms
   appium-flutter-driver.sessions -> appium-flutter-driver.platform
   appium-flutter-driver.driver-host -> appium-flutter-driver.desired-caps
   appium-flutter-driver.driver-host -> appium-flutter-driver.sessions

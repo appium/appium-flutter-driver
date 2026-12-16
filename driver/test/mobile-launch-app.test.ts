@@ -6,7 +6,9 @@ import {it, mock} from 'node:test';
 import {errors} from 'appium/driver.js';
 
 import {FlutterDriver} from '../lib/driver.js';
-import {deviceTools} from '../lib/ios/device.js';
+import {deviceTools} from '../lib/platforms/ios-device.js';
+import {IosSession} from '../lib/platforms/ios.js';
+import type {PlatformSession} from '../lib/platforms/platform.js';
 import type {LogMonitor} from '../lib/sessions/log-monitor.js';
 import {startVmServiceLogMonitor} from '../lib/sessions/observatory.js';
 import {FakeVmService, noopLog, tcpPort} from './server.js';
@@ -15,30 +17,52 @@ import {FakeVmService, noopLog, tcpPort} from './server.js';
 function fakeDriver() {
   const events: string[] = [];
   const internalCaps: Partial<FlutterDriver['_internalCaps']> = {platformName: 'iOS'};
+  const native = {
+    opts: {} as {udid?: string},
+    executeCommand: mock.fn(async () => {
+      events.push('proxy');
+    }),
+    activateApp: mock.fn(async () => events.push('activateApp')),
+    isRealDevice: () => false,
+  };
+  const driver = new FlutterDriver({}, false);
+  const session = new IosSession(native as never, internalCaps, driver.log);
   const state = {
     events,
     sessionId: 'test-session',
     _currentContext: 'FLUTTER',
-    _internalCaps: internalCaps,
-    _logmon: null as LogMonitor | null,
     _socket: null as FlutterDriver['_socket'],
-    _localServer: null as FlutterDriver['_localServer'],
     _connectedVmServiceUrl: null as string | null,
-    _proxydriver: {
-      opts: {} as {udid?: string},
-      executeCommand: mock.fn(async () => {
-        events.push('proxy');
-      }),
-      activateApp: mock.fn(async () => events.push('activateApp')),
-      isRealDevice: () => false,
-    },
+    _platformSession: session as PlatformSession,
+    _proxydriver: native,
     clearNewCommandTimeout: async () => events.push('clearTimeout'),
     startNewCommandTimeout: async () => events.push('startTimeout'),
   };
   // BaseDriver.executeCommand relies on the state its constructor sets up (commands queue,
   // event emitter, pending command controllers), so the fake is a real driver with the
   // session state, the native driver and the newCommandTimeout hooks replaced.
-  return Object.assign(new FlutterDriver({}, false) as unknown as typeof state, state);
+  const fake = Object.assign(driver as unknown as typeof state, state);
+  // The platform session keeps the capabilities and the log monitor, which the tests swap
+  Object.defineProperties(fake, {
+    _internalCaps: {
+      get: () => (session as unknown as {caps: unknown}).caps,
+      set: (caps) => {
+        (session as unknown as {caps: unknown}).caps = caps;
+      },
+    },
+    _logmon: {
+      get: () => session.logMonitor,
+      set: (monitor) => {
+        session.logMonitor = monitor;
+      },
+    },
+    _localServer: {get: () => (session as unknown as {localServer: net.Server | null}).localServer},
+  });
+  return fake as typeof state & {
+    _internalCaps: Record<string, any>;
+    _logmon: LogMonitor | null;
+    _localServer: net.Server | null;
+  };
 }
 
 function createLogMonitor(emitter = new EventEmitter()) {

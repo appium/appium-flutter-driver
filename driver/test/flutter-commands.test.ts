@@ -26,7 +26,10 @@ import {
 } from '../lib/commands/execute/scroll.js';
 import {getScreenshot} from '../lib/commands/screen.js';
 import {FlutterDriver} from '../lib/driver.js';
-import {deviceTools} from '../lib/ios/device.js';
+import {AndroidSession} from '../lib/platforms/android.js';
+import {deviceTools} from '../lib/platforms/ios-device.js';
+import {IosSession} from '../lib/platforms/ios.js';
+import type {PlatformSession} from '../lib/platforms/platform.js';
 import {FlutterCommandTimeoutError} from '../lib/sessions/errors.js';
 import type {IsolateSocket} from '../lib/sessions/isolate_socket.js';
 import type {LogEntry} from '../lib/sessions/log-monitor.js';
@@ -781,11 +784,15 @@ describe('Flutter commands', () => {
         },
         forwardPort: async (_local: string, _remote: string) => {},
       };
+      const caps = {platformName: 'Android', appPackage: 'com.example.test', maxRetryCount: 1};
+      const log = {info() {}, debug() {}, error() {}};
+      const session = new AndroidSession({adb} as never, caps, log as never);
+      session.logMonitor = monitor;
       const driver = {
-        _internalCaps: {platformName: 'Android', appPackage: 'com.example.test', maxRetryCount: 1},
-        log: {info() {}, debug() {}, error() {}},
-        _proxydriver: {adb},
-        _logmon: monitor,
+        _internalCaps: caps,
+        log,
+        _proxydriver: session.native,
+        _platformSession: session as PlatformSession,
         _socket: null as IsolateSocket | null,
         _connectedVmServiceUrl: null as string | null,
       };
@@ -841,11 +848,15 @@ describe('Flutter commands', () => {
             level: 'I',
             message: `flutter: The Dart VM service is listening on ${url}`,
           });
+        const log = {info() {}, debug() {}, warn() {}, error() {}};
+        const caps = {platformName: 'iOS', udid: 'test-udid', maxRetryCount: 1, retryBackoffTime: 1};
+        const session = new IosSession({isRealDevice: () => false} as never, caps, log as never);
+        session.logMonitor = logmon;
         const driver = {
-          log: {info() {}, debug() {}, warn() {}, error() {}},
-          _internalCaps: {platformName: 'iOS', udid: 'test-udid', maxRetryCount: 1, retryBackoffTime: 1},
-          _proxydriver: {isRealDevice: () => false},
-          _logmon: logmon,
+          log,
+          _internalCaps: caps,
+          _proxydriver: session.native,
+          _platformSession: session as PlatformSession,
           _socket: null as IsolateSocket | null,
           _connectedVmServiceUrl: null as string | null,
         };

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
-import {launchApp} from '../lib/ios/app.js';
-import {deviceTools} from '../lib/ios/device.js';
+import {deviceTools} from '../lib/platforms/ios-device.js';
+import {IosSession} from '../lib/platforms/ios.js';
 import {noopLog} from './server.js';
 
 type StartDvt = NonNullable<Parameters<typeof deviceTools.launchApp>[4]>;
@@ -42,11 +42,12 @@ describe('deviceTools.launchApp', () => {
   });
 });
 
-describe('launchApp', () => {
+describe('IosSession.launchApp', () => {
   it('fails with a hint about the RemoteXPC tunnel', async (t) => {
     t.mock.method(deviceTools, 'launchApp', async () => {
       throw new Error('no tunnel');
     });
-    await assert.rejects(launchApp(noopLog as never, 'udid', 'com.example.app'), /RemoteXPC tunnel.*no tunnel/s);
+    const session = new IosSession({} as never, {udid: 'udid'}, noopLog as never);
+    await assert.rejects(session.launchApp('com.example.app'), /RemoteXPC tunnel.*no tunnel/s);
   });
 });

@@ -13,5 +13,8 @@
 - The baseline is empty and there are no import cycles, not even type-only ones. A helper that the
   driver imports must not import the driver: type `this` or a parameter as `FlutterDriverHost`
   (`lib/driver-host.ts`), which `FlutterDriver` implements. Add the members the helper needs to it.
+- Platform specifics (native driver, VM service port pinning, port forwarding, app launch) live in
+  `lib/platforms/`. The driver and the commands use `PlatformSession`; to add a platform, implement `Platform`
+  and register it in `lib/platforms/index.ts`.
 - Keep component descriptions and the paths they own in sync with the code.
 - Preview the diagrams with `npx likec4 start architecture`.
