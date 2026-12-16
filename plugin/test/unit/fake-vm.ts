@@ -104,11 +104,12 @@ export class FakeVm {
 
   async stop(): Promise<void> {
     const server = this.server;
-    this.server = undefined;
     if (!server) {
       return;
     }
+    // Drop the clients while the server is still set, or close() waits for them
     this.drop();
+    this.server = undefined;
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 

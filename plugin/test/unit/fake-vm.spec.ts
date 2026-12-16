@@ -65,6 +65,12 @@ describe('FakeVm', () => {
     assert.deepEqual((await call('getVM')).error, {code: -32001, message: 'boom'});
   });
 
+  it('stops while a client is connected', async () => {
+    const closed = once(socket, 'close');
+    await vm.stop();
+    await closed;
+  });
+
   it('answers a malformed frame with a parse error', async () => {
     const reply = once(socket, 'message');
     socket.send('not json');
