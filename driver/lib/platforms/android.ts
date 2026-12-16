@@ -2,9 +2,9 @@ import type {StringRecord, W3CDriverCaps} from '@appium/types';
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 
 import {normalizePlatformName} from '../platform.js';
-import type {IsolateSocket} from '../sessions/isolate_socket.js';
-import type {LogMonitor} from '../sessions/log-monitor.js';
-import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from '../sessions/observatory.js';
+import type {IsolateSocket} from '../vm/isolate_socket.js';
+import type {LogMonitor} from '../vm/log-monitor.js';
+import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from '../vm/observatory.js';
 import {MobileSession} from './mobile-session.js';
 import type {
   ConnectOptions,
@@ -26,20 +26,16 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
   private forwardedPort: string | null = null;
 
   /** Connects an Android session to the Dart VM Service. */
-  public async connect({clearLog = false}: ConnectOptions = {}): Promise<IsolateSocket> {
+  public async connect({clearLog = false}: ConnectOptions = {}): Promise<void> {
+    this.transport.detach();
     const connect = async () => {
       const url = await this.resolveVmServiceUrl();
       this.vmServiceUrl = url;
       return await connectSocket.call({log: this.log}, url, this.caps);
     };
 
-    if (clearLog && this.logMonitor) {
-      const socket = await this.tryPreviousVmAnnouncement(this.logMonitor, connect);
-      if (socket) {
-        return socket;
-      }
-    }
-    return await connect();
+    const reused = clearLog && this.logMonitor ? await this.tryPreviousVmAnnouncement(this.logMonitor, connect) : null;
+    this.transport.attach(reused ?? (await connect()));
   }
 
   /** Resolves the Dart VM Service WebSocket URL and configures ADB port forwarding. */
@@ -75,9 +71,10 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     return urlObject.toJSON();
   }
 
-  /** Removes the port forward, which may be gone already, and stops the log monitor. */
+  /** Removes the port forward, which may be gone already, and stops the log monitor and the VM connection. */
   public async stop(): Promise<void> {
     this.stopLogMonitor();
+    this.transport.dispose();
     if (!this.forwardedPort) {
       return;
     }
@@ -151,9 +148,10 @@ export class AndroidPlatform implements Platform {
 
       // the session starts without any apps
       if (caps.app === undefined && caps.appPackage === undefined) {
-        return {session, socket: null};
+        return {session};
       }
-      return {session, socket: await session.connect()};
+      await session.connect();
+      return {session};
     } catch (e) {
       await session.stop();
       throw e;

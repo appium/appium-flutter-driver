@@ -3,8 +3,8 @@ import {createServer} from 'node:http';
 import {afterEach, beforeEach, it} from 'node:test';
 
 import {IosSession} from '../lib/platforms/ios.js';
-import type {IsolateSocket} from '../lib/sessions/isolate_socket.js';
-import {connectSocket} from '../lib/sessions/observatory.js';
+import type {IsolateSocket} from '../lib/vm/isolate_socket.js';
+import {connectSocket} from '../lib/vm/observatory.js';
 import {FakeVmService, noopLog, tcpPort} from './server.js';
 
 let server: FakeVmService;
@@ -75,11 +75,13 @@ it('checks only the explicitly configured isolate', async () => {
 });
 
 it('passes the configured isolate through the iOS session connection', async () => {
-  socket = await new IosSession(
+  const session = new IosSession(
     {} as never,
     {observatoryWsUri: url, isolateId: 'isolates/explicit'},
     noopLog as never,
-  ).connect();
+  );
+  await session.connect();
+  socket = session.transport.socket!;
   assert.equal(socket?.isolateId, 'isolates/explicit');
   assert.equal(vmRequests, 0);
   assert.deepEqual(isolateRequests, ['isolates/explicit']);
@@ -90,7 +92,8 @@ it('discovers the new UI isolate when an iOS relaunch replaces the pinned isolat
   const log = {...noopLog, info: (message: string) => messages.push(message)};
   const session = new IosSession({} as never, {observatoryWsUri: url, isolateId: 'isolates/old'}, log as never);
   session.vmServiceUrl = url;
-  socket = await session.connect();
+  await session.connect();
+  socket = session.transport.socket!;
   assert.equal(socket?.isolateId, 'isolates/ui');
   assert.deepEqual(isolateRequests, ['isolates/background', 'isolates/ui']);
   assert.ok(messages.some((message) => message.includes('isolates/old is unavailable')));

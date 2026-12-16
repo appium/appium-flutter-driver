@@ -19,21 +19,13 @@ export const reConnectFlutterDriver = async function (
     throw this.log.errorWithException(new Error(`The ${caps.platformName} session was not started`));
   }
 
-  const previous = this._socket;
-  // A VM-only session keeps the old connection until the new one is up
-  if (previous && !session.vmOnly) {
-    try {
-      previous.close();
-    } catch {}
-    this._socket = null;
-  }
   try {
-    this._socket = await session.connect({clearLog, preferredIsolateId: previous?.isolateId});
-    if (session.vmOnly) {
-      previous?.dispose();
-    }
+    await session.connect({clearLog});
   } finally {
-    this._connectedVmServiceUrl = session.vmServiceUrl;
+    // A stop() during the connect has deleted the session; do not publish its URL
+    if (this._platformSession === session) {
+      this._connectedVmServiceUrl = session.vmServiceUrl;
+    }
   }
 };
 
@@ -55,9 +47,8 @@ export const createSession: any = async function (
     if (!platform) {
       throw this.log.errorWithException(new Error(unsupportedPlatformMessage(caps.platformName)));
     }
-    const {session, socket, resultCaps} = await platform.start(this, caps, w3cCaps);
+    const {session, resultCaps} = await platform.start(this, caps, w3cCaps);
     this._platformSession = session;
-    this._socket = socket;
     this._connectedVmServiceUrl = session.vmServiceUrl;
     const proxy = session.native;
     if (proxy) {

@@ -3,6 +3,7 @@ import {it} from 'node:test';
 
 import {getScreenshot} from '../lib/commands/screen.js';
 import type {FlutterDriver} from '../lib/driver.js';
+import {vmTransport} from './server.js';
 
 const log = {debug() {}};
 const engineError = {code: -32000, message: 'Could not capture image screenshot.'};
@@ -12,7 +13,7 @@ function driverWith(socket: {
   executeSocketCommand: (args: any) => Promise<unknown>;
   call?: (method: string) => Promise<unknown>;
 }) {
-  return asDriver({log, _socket: socket});
+  return asDriver({log, _transport: vmTransport(socket)});
 }
 
 it('takes the screenshot with the Flutter driver command, which also works with Impeller', async (t) => {

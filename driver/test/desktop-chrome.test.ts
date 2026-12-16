@@ -7,10 +7,11 @@ import {errors} from 'appium/driver.js';
 
 import {execute} from '../lib/commands/execute.js';
 import {scrollUntilTapable} from '../lib/commands/execute/scroll.js';
+import {executeElementCommand} from '../lib/commands/flutter-driver.js';
 import {FlutterDriver} from '../lib/driver.js';
 import {DesktopChromium} from '../lib/platforms/chromium-browser.js';
-import {FlutterCommandTimeoutError} from '../lib/sessions/errors.js';
-import {executeElementCommand} from '../lib/sessions/observatory.js';
+import {ChromiumTransport} from '../lib/platforms/chromium-transport.js';
+import {FlutterCommandTimeoutError} from '../lib/util/errors.js';
 
 it('applies the server checksum policy to the desktop browser driver', async (t) => {
   const allowUnverified: boolean[] = [];
@@ -144,9 +145,9 @@ it('clamps an offscreen drag and continues the pending wait after a rejected ges
   });
   const browser = new DesktopChromium();
   const self = {
-    _desktopChromium: browser,
+    _transport: new ChromiumTransport(browser),
     _executeElementCommand: async (cmd: string) => (cmd === 'get_offset' ? {dx: -10, dy: 100} : {}),
-  } as FlutterDriver;
+  } as unknown as FlutterDriver;
   const item = Buffer.from(JSON.stringify({finderType: 'ByText', text: 'Item 35'})).toString('base64');
   const opts = {item, alignment: 0, dxScroll: 150, dyScroll: -150, durationMilliseconds: 100};
   await scrollUntilTapable(self, item, opts);
@@ -167,7 +168,7 @@ it('skips gestures longer than the remaining finder wait', async (t) => {
     return {isError: true, response: 'target missing'};
   });
   const self = {
-    _desktopChromium: browser,
+    _transport: new ChromiumTransport(browser),
     _executeElementCommand: async () => ({dx: 100, dy: 100}),
   } as unknown as FlutterDriver;
   const item = Buffer.from(JSON.stringify({finderType: 'ByText', text: 'absent'})).toString('base64');
@@ -191,7 +192,7 @@ it('checkCondition propagates missing-extension timeout and returns false on con
     compileFunction(script, [], {contextExtensions: [{window: page}]})(...args),
   );
   const driver = {
-    _desktopChromium: new DesktopChromium(),
+    _transport: new ChromiumTransport(new DesktopChromium()),
     _executeElementCommand: executeElementCommand,
     log: {debug() {}},
   } as unknown as FlutterDriver;

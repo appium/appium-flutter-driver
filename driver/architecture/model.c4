@@ -19,8 +19,20 @@ model {
       description 'What differs between Android, iOS, native desktop and desktop Chromium: the native driver or browser, pinning and finding the Dart VM Service port, port forwarding, app launch. The driver knows only the `Platform` and `PlatformSession` interfaces and the registry.'
       metadata { paths 'lib/platforms/**' }
     }
+    transport = component 'transport' {
+      description 'How Flutter driver commands reach the app: the `FlutterTransport` interface that the Dart VM Service and the browser implement; imports nothing.'
+      metadata { paths 'lib/transport.ts' }
+    }
+    util = component 'util' {
+      description 'Neutral helpers that no transport owns: finder decoding and the command timeout error; imports nothing.'
+      metadata { paths 'lib/util/**' }
+    }
+    vm = component 'vm' {
+      description 'Dart VM Service specifics: the JSON-RPC socket, isolate selection, the device log monitor and the abstract VM transport. Knows nothing about platforms or the driver.'
+      metadata { paths 'lib/vm/**' }
+    }
     sessions = component 'sessions' {
-      description 'The Dart VM Service connection and its isolates, the device log monitor, and the session creation and reconnect that go through the platforms.'
+      description 'The session creation and reconnect that go through the platforms, and the app launch reconnect.'
       metadata { paths 'lib/sessions/**' }
     }
     commands = component 'commands' {
@@ -41,6 +53,7 @@ model {
   appium-flutter-driver.driver -> appium-flutter-driver.desired-caps
   appium-flutter-driver.driver -> appium-flutter-driver.sessions
   appium-flutter-driver.driver -> appium-flutter-driver.platforms
+  appium-flutter-driver.driver -> appium-flutter-driver.transport
   appium-flutter-driver.driver -> appium-flutter-driver.driver-host
   appium-flutter-driver.commands -> appium-flutter-driver.driver-host
   appium-flutter-driver.commands -> appium-flutter-driver.sessions
@@ -50,5 +63,12 @@ model {
   appium-flutter-driver.platforms -> appium-flutter-driver.sessions
   appium-flutter-driver.driver-host -> appium-flutter-driver.platforms
   appium-flutter-driver.driver-host -> appium-flutter-driver.desired-caps
-  appium-flutter-driver.driver-host -> appium-flutter-driver.sessions
+  appium-flutter-driver.driver-host -> appium-flutter-driver.transport
+  appium-flutter-driver.vm -> appium-flutter-driver.transport
+  appium-flutter-driver.platforms -> appium-flutter-driver.vm
+  appium-flutter-driver.platforms -> appium-flutter-driver.transport
+  appium-flutter-driver.commands -> appium-flutter-driver.vm
+  appium-flutter-driver.commands -> appium-flutter-driver.transport
+  appium-flutter-driver.platforms -> appium-flutter-driver.util
+  appium-flutter-driver.commands -> appium-flutter-driver.util
 }

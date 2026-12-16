@@ -2,6 +2,7 @@ import {errors} from 'appium/driver.js';
 
 import {normalizePlatformName} from '../platform.js';
 import {DesktopChromium} from './chromium-browser.js';
+import {ChromiumTransport} from './chromium-transport.js';
 import {
   COMMANDS_WITHOUT_NATIVE_DRIVER,
   type Platform,
@@ -15,13 +16,31 @@ import {
 export class DesktopChromiumSession implements PlatformSession {
   public readonly label = 'desktop Chromium';
   public readonly native = null;
-  public readonly vmOnly = false;
   public readonly servesWebViewItself = false;
   public readonly vmServiceUrl = null;
   public readonly unsupportedCommands: ReadonlySet<string> = new Set(COMMANDS_WITHOUT_NATIVE_DRIVER);
   public logMonitor = null;
 
-  constructor(public readonly browser: DesktopChromium) {}
+  public readonly transport: ChromiumTransport;
+
+  constructor(private readonly browser: DesktopChromium) {
+    this.transport = new ChromiumTransport(browser);
+  }
+
+  /** Opens a URL in the browser. */
+  public navigate(url: string): Promise<unknown> {
+    return this.browser.navigate(url);
+  }
+
+  /** Navigates back in the browser. */
+  public back(): Promise<unknown> {
+    return this.browser.back();
+  }
+
+  /** The orientation of the browser window. */
+  public getOrientation(): Promise<string> {
+    return this.browser.getOrientation();
+  }
 
   /** Not supported: the browser has no Dart VM Service to connect to. */
   public async connect(): Promise<never> {
@@ -58,7 +77,7 @@ export class DesktopChromiumPlatform implements Platform {
     const session = new DesktopChromiumSession(browser);
     try {
       const browserCaps = await browser.start(caps.headless, caps.clipboardOrigin);
-      return {session, socket: null, resultCaps: {browserVersion: browserCaps.browserVersion}};
+      return {session, resultCaps: {browserVersion: browserCaps.browserVersion}};
     } catch (e) {
       await session.stop().catch((stopError) => host.log.warn(`Could not stop the browser: ${stopError.message}`));
       throw e;

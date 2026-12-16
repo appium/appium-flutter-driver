@@ -2,11 +2,10 @@ import type {AppiumLogger} from '@appium/types';
 import {errors} from 'appium/driver.js';
 
 import {normalizePlatformName} from '../platform.js';
-import type {IsolateSocket} from '../sessions/isolate_socket.js';
-import {connectSocket} from '../sessions/observatory.js';
+import {connectSocket} from '../vm/observatory.js';
+import {DesktopVmTransport} from './desktop-vm-transport.js';
 import {
   COMMANDS_WITHOUT_NATIVE_DRIVER,
-  type ConnectOptions,
   type Platform,
   type PlatformCaps,
   type PlatformHost,
@@ -41,7 +40,6 @@ export function nativeDesktopEndpoint(value: string, host: Pick<PlatformHost, 'i
 export class NativeDesktopSession implements PlatformSession {
   public readonly label = 'VM-only native desktop';
   public readonly native = null;
-  public readonly vmOnly = true;
   public readonly servesWebViewItself = false;
   public readonly unsupportedCommands: ReadonlySet<string> = new Set([
     ...COMMANDS_WITHOUT_NATIVE_DRIVER,
@@ -51,28 +49,29 @@ export class NativeDesktopSession implements PlatformSession {
     'setClipboard',
   ]);
   public logMonitor = null;
-  private socket: IsolateSocket | null = null;
+  public readonly transport: DesktopVmTransport;
 
   constructor(
     public readonly vmServiceUrl: string,
     private readonly caps: Record<string, any>,
     private readonly log: AppiumLogger,
-  ) {}
+  ) {
+    this.transport = new DesktopVmTransport(log);
+  }
 
   /** Opens the VM connection, preserving the selected isolate while its driver extension is available. */
-  public async connect({preferredIsolateId}: ConnectOptions = {}): Promise<IsolateSocket> {
+  public async connect(): Promise<void> {
     const socket = await connectSocket.call({log: this.log}, this.vmServiceUrl, this.caps, {
       setupTimeoutMs,
-      preferredIsolateId,
+      preferredIsolateId: this.transport.socket?.isolateId,
     });
-    this.socket = socket;
-    return socket;
+    // The old connection stays until the new one is up
+    this.transport.attach(socket);
   }
 
   /** Disposes the session socket and leaves the application running. */
   public async stop(): Promise<void> {
-    this.socket?.dispose();
-    this.socket = null;
+    this.transport.dispose();
   }
 }
 
@@ -88,7 +87,8 @@ export class NativeDesktopPlatform implements Platform {
   public async start(host: PlatformHost, caps: Record<string, any>): Promise<StartedPlatform> {
     const session = new NativeDesktopSession(nativeDesktopEndpoint(caps.observatoryWsUri, host), caps, host.log);
     try {
-      return {session, socket: await session.connect()};
+      await session.connect();
+      return {session};
     } catch (err) {
       throw new errors.SessionNotCreatedError(err.message);
     }

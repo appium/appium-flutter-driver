@@ -9,9 +9,11 @@ import {FlutterDriver} from '../lib/driver.js';
 import {AndroidSession} from '../lib/platforms/android.js';
 import {deviceTools} from '../lib/platforms/ios-device.js';
 import {IosSession} from '../lib/platforms/ios.js';
+import type {MobileVmTransport} from '../lib/platforms/mobile-vm-transport.js';
 import type {PlatformSession} from '../lib/platforms/platform.js';
-import type {LogMonitor} from '../lib/sessions/log-monitor.js';
-import {startVmServiceLogMonitor} from '../lib/sessions/observatory.js';
+import {reConnectFlutterDriver} from '../lib/sessions/session.js';
+import type {LogMonitor} from '../lib/vm/log-monitor.js';
+import {startVmServiceLogMonitor} from '../lib/vm/observatory.js';
 import {FakeVmService, noopLog, tcpPort} from './server.js';
 
 // Records the order of proxy calls and newCommandTimeout changes.
@@ -32,7 +34,6 @@ function fakeDriver(platform: 'iOS' | 'Android' = 'iOS') {
     events,
     sessionId: 'test-session',
     _currentContext: 'FLUTTER',
-    _socket: null as FlutterDriver['_socket'],
     _connectedVmServiceUrl: null as string | null,
     _platformSession: session as PlatformSession,
     _proxydriver: native,
@@ -60,6 +61,7 @@ function fakeDriver(platform: 'iOS' | 'Android' = 'iOS') {
     _localServer: {get: () => (session as unknown as {localServer: net.Server | null}).localServer},
   });
   return fake as typeof state & {
+    _transport: MobileVmTransport;
     _internalCaps: Record<string, any>;
     _logmon: LogMonitor | null;
     _localServer: net.Server | null;
@@ -155,9 +157,9 @@ it('reuses the URL of the running Android app after mobile: startActivity announ
     ]);
     assert.deepEqual(forwarded, [[`${port}`, `${port}`]]);
     assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
-    assert.equal(driver._socket?.isolateId, 'isolates/1');
+    assert.equal(driver._transport.socket?.isolateId, 'isolates/1');
   } finally {
-    driver._socket?.close();
+    driver._transport.socket?.close();
     await server.close();
   }
 });
@@ -177,9 +179,9 @@ it('connects to the new URL when mobile: startActivity restarts the Android app'
     ]);
     assert.deepEqual(forwarded, [[`${port}`, `${port}`]]);
     assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
-    assert.equal(driver._socket?.isolateId, 'isolates/1');
+    assert.equal(driver._transport.socket?.isolateId, 'isolates/1');
   } finally {
-    driver._socket?.close();
+    driver._transport.socket?.close();
     await server.close();
   }
 });
@@ -218,11 +220,11 @@ it('pauses newCommandTimeout during activateApp and reuses the active Dart VM Se
   try {
     await FlutterDriver.prototype.executeCommand.call(driver, 'activateApp', 'com.example.app');
     assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
-    assert.equal(driver._socket?.isolateId, 'isolates/1');
+    assert.equal(driver._transport.socket?.isolateId, 'isolates/1');
     assert.equal(driver.events[0], 'clearTimeout');
     assert.deepEqual(driver.events.slice(driver.events.indexOf('activateApp')), ['activateApp', 'startTimeout']);
   } finally {
-    driver._socket?.close();
+    driver._transport.socket?.close();
     await server.close();
   }
 });
@@ -322,7 +324,7 @@ it('closes existing socket and forwarding connections before restarting localSer
     // Initial connection sets up driver._localServer and a live WebSocket through it
     await FlutterDriver.prototype.activateApp.call(driver, 'com.example.app');
     const firstServer = driver._localServer;
-    const firstSocket = driver._socket;
+    const firstSocket = driver._transport.socket;
     assert.ok(firstServer);
     assert.ok(firstSocket);
     assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${forwardingPort}/ws`);
@@ -331,13 +333,13 @@ it('closes existing socket and forwarding connections before restarting localSer
     await FlutterDriver.prototype.activateApp.call(driver, 'com.example.app');
     assert.ok(driver._localServer);
     assert.notEqual(driver._localServer, firstServer);
-    assert.ok(driver._socket);
-    assert.notEqual(driver._socket, firstSocket);
+    assert.ok(driver._transport.socket);
+    assert.notEqual(driver._transport.socket, firstSocket);
     assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${forwardingPort}/ws`);
     assert.ok(connectPortMock.mock.callCount() >= 2);
   } finally {
     connectPortMock.mock.restore();
-    driver._socket?.close();
+    driver._transport.socket?.close();
     driver._localServer?.close();
     await server.close();
   }
@@ -380,11 +382,11 @@ it('forwards the announced port to the same local port when forwardingPort is no
   try {
     await FlutterDriver.prototype.activateApp.call(driver, 'com.example.app');
     assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${announcedPort}/ws`);
-    assert.ok(driver._socket);
+    assert.ok(driver._transport.socket);
     assert.equal(connectPortMock.mock.calls[0].arguments[1], announcedPort);
   } finally {
     connectPortMock.mock.restore();
-    driver._socket?.close();
+    driver._transport.socket?.close();
     driver._localServer?.close();
     await server.close();
   }
@@ -499,3 +501,45 @@ it('normalizes base64 for the proxied native clipboard endpoint', async () => {
     'label',
   ]);
 });
+
+for (const platform of ['Android', 'iOS'] as const) {
+  it(`${platform}: a reconnect that finishes after the session was stopped leaves no connection`, async () => {
+    const server = await startVmService();
+    const port = tcpPort(server.wss);
+    const release = Promise.withResolvers<void>();
+    const requested = Promise.withResolvers<void>();
+    server.register('getVM', async () => {
+      requested.resolve();
+      await release.promise;
+      return {isolates: [{name: 'main', id: 'isolates/1'}]};
+    });
+    const driver = fakeDriver(platform);
+    const session = driver._platformSession;
+    driver._internalCaps = {
+      platformName: platform,
+      observatoryWsUri: `ws://127.0.0.1:${port}/ws`,
+      skipPortForward: true,
+    };
+
+    try {
+      const reconnect = reConnectFlutterDriver.call(driver, driver._internalCaps, false);
+      const outcome = reconnect.then(
+        () => null,
+        (e: Error) => e,
+      );
+      await requested.promise;
+      // What deleteSession does
+      await session.stop();
+      driver._platformSession = null as never;
+      driver._connectedVmServiceUrl = null;
+      release.resolve();
+
+      assert.match(String(await outcome), /stopped while connecting/);
+      assert.equal((session as unknown as {transport: MobileVmTransport}).transport.socket, null);
+      assert.equal(driver._connectedVmServiceUrl, null);
+    } finally {
+      release.resolve();
+      await server.close();
+    }
+  });
+}

@@ -7,9 +7,8 @@ import {XCUITestDriver} from 'appium-xcuitest-driver';
 import {net as appiumNet} from 'appium/support.js';
 
 import {normalizePlatformName} from '../platform.js';
-import type {IsolateSocket} from '../sessions/isolate_socket.js';
-import {DEFAULT_BACKOFF_TIME_MS, DEFAULT_MAX_RETRY_COUNT} from '../sessions/log-monitor.js';
-import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from '../sessions/observatory.js';
+import {DEFAULT_BACKOFF_TIME_MS, DEFAULT_MAX_RETRY_COUNT} from '../vm/log-monitor.js';
+import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from '../vm/observatory.js';
 import {deviceTools} from './ios-device.js';
 import {MobileSession} from './mobile-session.js';
 import type {
@@ -40,25 +39,29 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
   private localServer: net.Server | null = null;
 
   /** Connects an iOS session to the Dart VM Service. */
-  public async connect({
-    clearLog = false,
-    preferredIsolateId: previousIsolateId,
-  }: ConnectOptions = {}): Promise<IsolateSocket> {
+  public async connect({clearLog = false}: ConnectOptions = {}): Promise<void> {
     const caps = this.caps;
+    const previousIsolateId = this.transport.detach()?.isolateId;
     const preferredIsolateId = previousIsolateId ?? (this.vmServiceUrl ? caps.isolateId : undefined);
     const observatoryWsUri = await this.resolveVmServiceUrl(clearLog);
     this.vmServiceUrl = observatoryWsUri;
     if (!isPortPinned(caps)) {
-      return await connectSocket.call({log: this.log}, observatoryWsUri, caps, {preferredIsolateId});
+      this.transport.attach(await connectSocket.call({log: this.log}, observatoryWsUri, caps, {preferredIsolateId}));
+      return;
     }
     // The log announcement used to tell when the engine is listening; now the pinned port is polled instead.
     // One deadline covers the connection attempts and the isolate discovery of each of them.
     const deadline =
       Date.now() + (caps.maxRetryCount ?? DEFAULT_MAX_RETRY_COUNT) * (caps.retryBackoffTime ?? DEFAULT_BACKOFF_TIME_MS);
+    let socket: Awaited<ReturnType<typeof connectSocket>>;
     for (;;) {
       try {
         const setupTimeoutMs = Math.max(1, deadline - Date.now());
-        return await connectSocket.call({log: this.log}, observatoryWsUri, caps, {preferredIsolateId, setupTimeoutMs});
+        socket = await connectSocket.call({log: this.log}, observatoryWsUri, caps, {
+          preferredIsolateId,
+          setupTimeoutMs,
+        });
+        break;
       } catch (e) {
         if (deadline - Date.now() <= PINNED_PORT_POLL_MS) {
           throw e;
@@ -66,6 +69,8 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
         await delay(PINNED_PORT_POLL_MS);
       }
     }
+    // Outside the retry loop: a transport stopped meanwhile must fail, not poll again
+    this.transport.attach(socket);
   }
 
   /**
@@ -142,9 +147,10 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
     }
   }
 
-  /** Closes the local forwarding server and stops the device log monitor. */
+  /** Closes the local forwarding server, and stops the device log monitor and the VM connection. */
   public async stop(): Promise<void> {
     this.stopLogMonitor();
+    this.transport.dispose();
     this.localServer?.close();
     this.localServer = null;
   }
@@ -282,11 +288,12 @@ export class IosPlatform implements Platform {
 
       // the session starts without any apps
       if (caps.app === undefined && caps.bundleId === undefined) {
-        return {session, socket: null};
+        return {session};
       }
 
       await session.ensureDeviceLogCaptureStarted();
-      return {session, socket: await session.connect()};
+      await session.connect();
+      return {session};
     } catch (e) {
       await session.stop();
       throw e;

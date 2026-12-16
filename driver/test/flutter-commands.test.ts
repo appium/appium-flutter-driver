@@ -24,6 +24,7 @@ import {
   scrollUntilTapable,
   scrollUntilVisible,
 } from '../lib/commands/execute/scroll.js';
+import {executeElementCommand} from '../lib/commands/flutter-driver.js';
 import {getScreenshot} from '../lib/commands/screen.js';
 import {FlutterDriver} from '../lib/driver.js';
 import {AndroidSession} from '../lib/platforms/android.js';
@@ -31,11 +32,10 @@ import {deviceTools} from '../lib/platforms/ios-device.js';
 import {IosSession} from '../lib/platforms/ios.js';
 import {nativeDesktopEndpoint} from '../lib/platforms/native-desktop.js';
 import type {PlatformSession} from '../lib/platforms/platform.js';
-import {FlutterCommandTimeoutError} from '../lib/sessions/errors.js';
-import type {IsolateSocket} from '../lib/sessions/isolate_socket.js';
-import type {LogEntry} from '../lib/sessions/log-monitor.js';
-import {connectSocket, executeElementCommand, startVmServiceLogMonitor} from '../lib/sessions/observatory.js';
-import {FakeVmService, noopLog, tcpPort} from './server.js';
+import {FlutterCommandTimeoutError} from '../lib/util/errors.js';
+import type {LogEntry} from '../lib/vm/log-monitor.js';
+import {connectSocket, startVmServiceLogMonitor} from '../lib/vm/observatory.js';
+import {FakeVmService, browserTransport, noopLog, socketOf, tcpPort, vmTransport} from './server.js';
 
 function recordElementCommands(response: unknown) {
   const calls: unknown[][] = [];
@@ -215,7 +215,9 @@ describe('Flutter commands', () => {
           const result = {response: 'received'};
           const send = t.mock.fn(async (_payload: unknown) => result);
           const driver =
-            transport === 'Chromium' ? {_desktopChromium: {execute: send}} : {_socket: {executeSocketCommand: send}};
+            transport === 'Chromium'
+              ? {_transport: browserTransport({execute: send})}
+              : {_transport: vmTransport({executeSocketCommand: send})};
           assert.equal(await execute.call(driver, `flutter:${command}`, args), result);
           assert.deepEqual(
             send.mock.calls.map(({arguments: [request]}) => request),
@@ -238,22 +240,26 @@ describe('Flutter commands', () => {
 
     it('getVMInfo returns the VM response', async () => {
       const vm = {type: 'VM', isolates: []};
-      assert.equal(await execute.call({_executeGetVMCommand: async () => vm}, 'flutter:getVMInfo', []), vm);
+      assert.equal(
+        await execute.call({_transport: vmTransport(), _executeGetVMCommand: async () => vm}, 'flutter:getVMInfo', []),
+        vm,
+      );
     });
 
     it('getIsolate uses the requested or current isolate and setIsolateId updates the current isolate', async (t) => {
       const getIsolate = t.mock.fn(async (id: string) => ({id}));
-      const driver = {_socket: {isolateId: 'first', getIsolate}, _executeGetIsolateCommand: getIsolate};
+      const socket = {isolateId: 'first', getIsolate};
+      const driver = {_transport: vmTransport(socket), _executeGetIsolateCommand: getIsolate};
       assert.deepEqual(await execute.call(driver, 'flutter:getIsolate', ['other']), {id: 'other'});
       assert.deepEqual(await execute.call(driver, 'flutter:getIsolate', []), {id: 'first'});
       assert.deepEqual(await execute.call(driver, 'flutter:setIsolateId', ['second']), {id: 'second'});
-      assert.equal(driver._socket.isolateId, 'second');
+      assert.equal(socket.isolateId, 'second');
     });
 
     it('forceGC collects the active isolate and rejects an unsuccessful response', async (t) => {
       let type = 'Success';
       const call = t.mock.fn(async (..._args: unknown[]) => ({type}));
-      const driver = {_socket: {isolateId: 'current', call}};
+      const driver = {_transport: vmTransport({isolateId: 'current', call})};
       await execute.call(driver, 'flutter:forceGC', []);
       assert.deepEqual(call.mock.calls[0].arguments, ['_collectAllGarbage', {isolateId: 'current'}]);
       type = 'Error';
@@ -262,7 +268,7 @@ describe('Flutter commands', () => {
 
     it('clears the timeline with a single public Dart VM Service call', async (t) => {
       const call = t.mock.fn(async (_method: string) => ({type: 'Success'}));
-      await execute.call({_socket: {call}}, 'flutter:clearTimeline', []);
+      await execute.call({_transport: vmTransport({call})}, 'flutter:clearTimeline', []);
       assert.deepEqual(
         call.mock.calls.map((entry) => entry.arguments),
         [['clearVMTimeline']],
@@ -271,7 +277,7 @@ describe('Flutter commands', () => {
 
     it('clearTimeline rejects an unsuccessful VM response', async () => {
       await assert.rejects(
-        execute.call({_socket: {call: async () => ({type: 'Error'})}}, 'flutter:clearTimeline', []),
+        execute.call({_transport: vmTransport({call: async () => ({type: 'Error'})})}, 'flutter:clearTimeline', []),
         /Could not clear timeline/,
       );
     });
@@ -290,7 +296,10 @@ describe('Flutter commands', () => {
   describe('desktop Chromium dispatch', () => {
     it('uses the shared render tree handler', async () => {
       const {driver, calls} = recordElementCommands({tree: 'render tree'});
-      assert.equal(await execute.call({...driver, _desktopChromium: {}}, 'flutter:getRenderTree', []), 'render tree');
+      assert.equal(
+        await execute.call({...driver, _transport: browserTransport({})}, 'flutter:getRenderTree', []),
+        'render tree',
+      );
       assert.deepEqual(calls, [['get_render_tree']]);
     });
 
@@ -304,7 +313,7 @@ describe('Flutter commands', () => {
     ]) {
       it(`rejects ${command} on Chromium`, async () => {
         await assert.rejects(
-          execute.call({_desktopChromium: {}}, `flutter:${command}`, []),
+          execute.call({_transport: browserTransport({})}, `flutter:${command}`, []),
           errors.UnsupportedOperationError,
         );
       });
@@ -329,17 +338,17 @@ describe('Flutter commands', () => {
           firstMatch: [{}],
         });
         assert.equal(await driver.execute('flutter:getVMServiceUrl', []), uri);
-        const socket = driver._socket!;
+        const socket = socketOf(driver)!;
         assert.equal(socket.isolateId, 'isolates/1');
         await driver.execute('flutter:setIsolateId', ['2']);
         const dispose = t.mock.method(socket, 'dispose');
         await driver.execute('flutter:connectObservatoryWsUrl', []);
         assert.equal(dispose.mock.callCount(), 1);
-        assert.notEqual(driver._socket, socket);
-        assert.equal(driver._socket?.isolateId, 'isolates/2');
+        assert.notEqual(socketOf(driver), socket);
+        assert.equal(socketOf(driver)?.isolateId, 'isolates/2');
         isolateIds.pop();
         await driver.execute('flutter:connectObservatoryWsUrl', []);
-        assert.equal(driver._socket?.isolateId, 'isolates/1');
+        assert.equal(socketOf(driver)?.isolateId, 'isolates/1');
         assert.deepEqual(await driver.getContexts(), ['FLUTTER']);
         await assert.rejects(driver.setContext('NATIVE_APP'), errors.UnsupportedOperationError);
         await assert.rejects(driver.executeCommand('execute', 'mobile:   setClipboard', []), {
@@ -347,7 +356,7 @@ describe('Flutter commands', () => {
           message: /mobile:setClipboard.*VM-only native desktop/,
         });
         await assert.rejects(driver.execute('flutter:launchApp', []), errors.UnsupportedOperationError);
-        const detach = t.mock.method(driver._socket!, 'dispose');
+        const detach = t.mock.method(socketOf(driver)!, 'dispose');
         await driver.deleteSession();
         assert.equal(detach.mock.callCount(), 1);
         assert.equal(driver._connectedVmServiceUrl, null);
@@ -409,7 +418,7 @@ describe('Flutter commands', () => {
       const call = t.mock.fn(async (method: string, _args?: object) => ({
         type: method === 'getAllocationProfile' ? 'AllocationProfile' : 'Success',
       }));
-      const driver = {_nativeDesktop: true, _socket: {isolateId: 'isolates/1', call}};
+      const driver = {_transport: vmTransport({isolateId: 'isolates/1', call}, 'desktop')};
       await execute.call(driver, 'flutter:forceGC', []);
       await execute.call(driver, 'flutter:clearTimeline', []);
       assert.deepEqual(
@@ -425,12 +434,12 @@ describe('Flutter commands', () => {
       const driver = {
         log: {debug() {}},
         _executeElementCommand: executeElementCommand,
-        _socket: {
+        _transport: vmTransport({
           async executeSocketCommand(payload: unknown) {
             sent.push(payload);
             return {isError: false, response: {value: 'ready'}};
           },
-        },
+        }),
       };
       const command = 'readStatus';
       const result = await execute.call(driver, 'flutter:customCommandExtension', [
@@ -445,7 +454,9 @@ describe('Flutter commands', () => {
       const driver = {
         log: {debug() {}},
         _executeElementCommand: executeElementCommand,
-        _socket: {executeSocketCommand: async () => ({isError: true, response: 'Unknown command readStatus'})},
+        _transport: vmTransport({
+          executeSocketCommand: async () => ({isError: true, response: 'Unknown command readStatus'}),
+        }),
       };
       await assert.rejects(
         execute.call(driver, 'flutter:customCommandExtension', [{command: 'readStatus'}]),
@@ -474,6 +485,7 @@ describe('Flutter commands', () => {
     it(`${scrollUntil} rejects invalid gesture options before waiting for the target`, async () => {
       const calls: string[] = [];
       const driver = {
+        _transport: vmTransport(),
         _executeElementCommand: async (cmd: string) => calls.push(cmd),
       };
       for (const invalid of [
@@ -493,7 +505,7 @@ describe('Flutter commands', () => {
     it(`${scrollUntil} gives the native desktop finder time to settle before dragging`, async () => {
       const calls: string[] = [];
       const driver = {
-        _nativeDesktop: true,
+        _transport: vmTransport(null, 'desktop'),
         _executeElementCommand: async (cmd: string) => {
           calls.push(cmd);
           if (cmd === wait) {
@@ -508,7 +520,7 @@ describe('Flutter commands', () => {
     it(`${scrollUntil} rechecks a native desktop finder after a drag`, async () => {
       const calls: string[] = [];
       const driver = {
-        _nativeDesktop: true,
+        _transport: vmTransport(null, 'desktop'),
         _executeElementCommand: async (cmd: string) => {
           calls.push(cmd);
           if (calls.length === 1) {
@@ -523,6 +535,7 @@ describe('Flutter commands', () => {
     it(`${scrollUntil} skips a gesture longer than the remaining timeout`, async () => {
       const calls: string[] = [];
       const driver = {
+        _transport: vmTransport(),
         _executeElementCommand: async (cmd: string) => {
           calls.push(cmd);
           await delay(cmd === 'scroll' ? 140 : 70);
@@ -538,6 +551,7 @@ describe('Flutter commands', () => {
     it(`${scrollUntil} applies the remaining budget to alignment even if the VM stops replying`, async () => {
       const calls: {cmd: string; timeout?: number}[] = [];
       const driver = {
+        _transport: vmTransport(),
         _executeElementCommand: async (cmd: string, _finder: string, args: {timeout?: number}) => {
           calls.push({cmd, timeout: args.timeout});
           await delay(cmd === 'scrollIntoView' ? 180 : 10);
@@ -556,6 +570,7 @@ describe('Flutter commands', () => {
 
     it(`${scrollUntil} leaves the Flutter calls unbounded when the timeout is omitted`, async () => {
       const driver = {
+        _transport: vmTransport(),
         _executeElementCommand: async (_cmd: string, _finder: string, args: object) => {
           assert.ok(!Object.hasOwn(args, 'timeout'));
           await delay(1);
@@ -595,18 +610,18 @@ describe('Flutter commands', () => {
       const driver = {
         log: noopLog,
         _executeElementCommand: executeElementCommand,
-        _socket: null as IsolateSocket | null,
+        _transport: vmTransport(),
       };
       t.after(async () => {
-        driver._socket?.dispose();
+        driver._transport.dispose();
         for (const client of server.wss.clients) {
           client.terminate();
         }
         await server.close();
       });
       const url = `ws://127.0.0.1:${tcpPort(server.wss)}/ws`;
-      driver._socket = await connectSocket.call(driver, url, {isolateId: 'isolates/1'});
-      assert.ok(driver._socket);
+      driver._transport.socket = await connectSocket.call(driver, url, {isolateId: 'isolates/1'});
+      assert.ok(driver._transport.socket);
       return {driver, receivedCommands};
     }
 
@@ -687,9 +702,7 @@ describe('Flutter commands', () => {
       const driver = {
         log: noopLog,
         _executeElementCommand: executeElementCommand,
-        _socket: {
-          executeSocketCommand: async () => undefined,
-        },
+        _transport: vmTransport({executeSocketCommand: async () => undefined}),
       };
 
       await assert.rejects(
@@ -721,10 +734,10 @@ describe('Flutter commands', () => {
     it('reports an RPC reply timeout as a TimeoutError', {timeout: 5000}, async (t) => {
       const {driver} = await createConnectedDriver(t, () => new Promise(() => {}));
       await assert.rejects(
-        driver._socket!.executeSocketCommand({command: 'waitFor'}, 50),
+        socketOf(driver)!.executeSocketCommand({command: 'waitFor'}, 50),
         (err) => err instanceof errors.TimeoutError && /No Dart VM reply to waitFor within 50 ms/.test(err.message),
       );
-      assert.ok(driver._socket!.isConnected);
+      assert.ok(socketOf(driver)!.isConnected);
     });
 
     it('rejects when the Dart VM answers with an RPC error on a live connection', {timeout: 5000}, async (t) => {
@@ -732,7 +745,7 @@ describe('Flutter commands', () => {
         throw new Error('VM exploded');
       });
       await assert.rejects(execute.call(driver, 'flutter:checkHealth', []), /VM exploded/);
-      assert.ok(driver._socket!.isConnected);
+      assert.ok(socketOf(driver)!.isConnected);
     });
 
     it('expires both unanswered scroll RPCs while the VM socket stays open', {timeout: 5000}, async (t) => {
@@ -755,7 +768,7 @@ describe('Flutter commands', () => {
         ['waitFor', 'scroll'],
       );
       // The caller's deadline and the transport timers can expire on successive event-loop turns.
-      const socket = driver._socket!;
+      const socket = socketOf(driver)!;
       const pending = (socket as unknown as {pending: Map<number, unknown>}).pending;
       const deadline = performance.now() + 1000;
       while (pending.size && performance.now() < deadline) {
@@ -793,11 +806,11 @@ describe('Flutter commands', () => {
         log,
         _proxydriver: session.native,
         _platformSession: session as PlatformSession,
-        _socket: null as IsolateSocket | null,
+        _transport: session.transport,
         _connectedVmServiceUrl: null as string | null,
       };
       t.after(async () => {
-        driver._socket?.dispose();
+        socketOf(driver)?.dispose();
         await server.close();
       });
       return {driver, monitor, adb, entry, port};
@@ -807,7 +820,7 @@ describe('Flutter commands', () => {
       const {driver, monitor, entry, port} = await fixture(t);
       monitor.restoreLastMatch(entry(1234, port));
       await execute.call(driver, 'flutter:connectObservatoryWsUrl', []);
-      assert.equal(driver._socket?.isolateId, 'isolates/1');
+      assert.equal(socketOf(driver)?.isolateId, 'isolates/1');
     });
 
     it('ignores a buffered announcement from a different Android process', async (t) => {
@@ -857,7 +870,7 @@ describe('Flutter commands', () => {
           _internalCaps: caps,
           _proxydriver: session.native,
           _platformSession: session as PlatformSession,
-          _socket: null as IsolateSocket | null,
+          _transport: session.transport,
           _connectedVmServiceUrl: null as string | null,
         };
         const args = ['--verbose-logging'];
@@ -874,10 +887,10 @@ describe('Flutter commands', () => {
 
           assert.deepEqual(launch.mock.calls[0].arguments, ['test-udid', 'com.example.app', args, env]);
           assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
-          assert.equal(driver._socket?.isolateId, 'isolates/1');
+          assert.equal(socketOf(driver)?.isolateId, 'isolates/1');
         } finally {
           logmon.stop();
-          driver._socket?.close();
+          socketOf(driver)?.close();
           await server.close();
         }
       },
@@ -955,7 +968,7 @@ describe('Flutter commands', () => {
     it('dispatches forceGC and clipboard execute commands on desktop Chromium', async (t) => {
       const collectGarbage = t.mock.fn(async () => {});
       const clipboard = t.mock.fn(async (..._args: unknown[]) => 'Y2xpcA==');
-      const driver = {_desktopChromium: {collectGarbage, clipboard}};
+      const driver = {_transport: browserTransport({collectGarbage, clipboard})};
 
       await execute.call(driver, 'flutter:forceGC', []);
       assert.equal(collectGarbage.mock.callCount(), 1);
@@ -1052,6 +1065,7 @@ describe('Flutter commands', () => {
       let scrollAttempts = 0;
       const cmds: string[] = [];
       const driver = {
+        _transport: vmTransport(),
         async _executeElementCommand(cmd: string) {
           cmds.push(cmd);
           if (cmd === 'waitFor') {
@@ -1095,7 +1109,7 @@ describe('Flutter commands', () => {
         }),
       };
       const driver = {
-        _desktopChromium: desktopChromium,
+        _transport: browserTransport(desktopChromium),
         async _executeElementCommand(cmd: string, el: string, args: unknown) {
           elementCalls.push([cmd, el, args]);
           if (cmd === 'get_offset') {
@@ -1168,7 +1182,9 @@ describe('Flutter commands', () => {
         const driver = {
           log: noopLog,
           _executeElementCommand: executeElementCommand,
-          ...(transport === 'Chromium' ? {_desktopChromium: {execute: send}} : {_socket: {executeSocketCommand: send}}),
+          ...(transport === 'Chromium'
+            ? {_transport: browserTransport({execute: send})}
+            : {_transport: vmTransport({executeSocketCommand: send})}),
         };
         const finder = {finderType: 'ByText', text: 'Next'};
         const encoded = Buffer.from(JSON.stringify(finder)).toString('base64url');
@@ -1245,7 +1261,7 @@ describe('Flutter commands', () => {
         log: noopLog,
         _currentContext: FLUTTER_CONTEXT_NAME,
         _proxyWebViewActive: false,
-        _desktopChromium: {},
+        _platformSession: {native: null},
         _proxydriver: null,
       } as unknown as FlutterDriver;
       await setContext.call(desktopDriver, FLUTTER_CONTEXT_NAME);
@@ -1313,7 +1329,7 @@ describe('Flutter commands', () => {
 
     it('getScreenshot routes to desktop Chromium or the Flutter driver screenshot command', async (t) => {
       const screenshot = t.mock.fn(async () => 'chrome-png-b64');
-      const desktopDriver = {_desktopChromium: {screenshot}} as unknown as FlutterDriver;
+      const desktopDriver = {_transport: browserTransport({screenshot})} as unknown as FlutterDriver;
       assert.equal(await getScreenshot.call(desktopDriver), 'chrome-png-b64');
       assert.equal(screenshot.mock.callCount(), 1);
 
@@ -1321,7 +1337,7 @@ describe('Flutter commands', () => {
         assert.equal(args.command, 'screenshot');
         return {isError: false, response: {data: 'vm-png-b64'}};
       });
-      const vmDriver = {_socket: {executeSocketCommand}} as unknown as FlutterDriver;
+      const vmDriver = {log: noopLog, _transport: vmTransport({executeSocketCommand})} as unknown as FlutterDriver;
       assert.equal(await getScreenshot.call(vmDriver), 'vm-png-b64');
       assert.equal(executeSocketCommand.mock.callCount(), 1);
     });

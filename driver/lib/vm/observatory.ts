@@ -1,19 +1,15 @@
 import type {EventEmitter} from 'node:events';
 import {URL} from 'node:url';
 
-import {util} from 'appium/support.js';
+import type {AppiumLogger} from '@appium/types';
 import {retryInterval} from 'asyncbox';
 
-import type {FlutterDriverHost} from '../driver-host.js';
-import {decode} from './base64url.js';
-import {FlutterCommandTimeoutError} from './errors.js';
 import {DartVmConnectionClosedError, IsolateSocket, normalizeIsolateId} from './isolate_socket.js';
 import {LogMonitor, type LogEntry} from './log-monitor.js';
 
 /** What the connection to the Dart VM Service needs from its owner. */
-type LogHost = Pick<FlutterDriverHost, 'log'>;
+type LogHost = {log: AppiumLogger};
 
-const truncateLength = 500;
 // Dart 3 VM service announcement in Android logcat and iOS syslog.
 const VM_SERVICE_URL_PATTERN = /The Dart VM service is listening on (http:\/\/[\w:/=.[\]-]+)/;
 
@@ -202,67 +198,6 @@ export async function connectSocket(
     throw new Error(failure);
   }
   return connected;
-}
-
-/**
- * Fetches isolate metadata from the connected Flutter VM service.
- */
-export async function executeGetIsolateCommand(this: FlutterDriverHost, isolateId: string | number) {
-  this.log.debug(`>>> getIsolate`);
-  const isolate = await (this._socket as IsolateSocket).getIsolate(isolateId);
-  this.log.debug(`<<< ${util.truncateString(JSON.stringify(isolate), {length: truncateLength, omission: '...'})}`);
-  return isolate;
-}
-
-/**
- * Fetches VM metadata from the connected Flutter VM service.
- */
-export async function executeGetVMCommand(this: FlutterDriverHost) {
-  this.log.debug(`>>> getVM`);
-  const vm = await (this._socket as IsolateSocket).getVM();
-  this.log.debug(`<<< ${util.truncateString(JSON.stringify(vm), {length: truncateLength, omission: '...'})}`);
-  return vm;
-}
-
-/**
- * Send a command through the active Flutter transport, preserving the extension response envelope.
- */
-export function sendFlutterCommand(
-  driver: FlutterDriverHost,
-  args: {command: string; [key: string]: unknown},
-  replyTimeout?: number | null,
-) {
-  return driver._desktopChromium
-    ? driver._desktopChromium.execute(args, undefined, replyTimeout)
-    : driver._socket!.executeSocketCommand(args, replyTimeout ?? undefined);
-}
-
-export async function executeElementCommand(
-  this: FlutterDriverHost,
-  command: string,
-  elementBase64?: string,
-  extraArgs = {},
-  replyTimeout?: number | null,
-) {
-  const elementObject = elementBase64 ? JSON.parse(decode(elementBase64)) : {};
-  const serializedCommand = {...elementObject, ...extraArgs, command};
-  this.log.debug(`>>> ${JSON.stringify(serializedCommand)}`);
-  const data = await sendFlutterCommand(this, serializedCommand, replyTimeout);
-  this.log.debug(`<<< ${JSON.stringify(data)} | previous command ${command}`);
-  if (!data) {
-    throw new Error(
-      `Cannot execute command ${command}, no response from the Dart VM. Check the server log for the connection error`,
-    );
-  }
-  if (data.isError) {
-    // Flutter Driver returns TimeoutException as a message without an error code.
-    // Match its command-specific prefix so exception details and stack traces can vary.
-    if (typeof data.response === 'string' && data.response.startsWith(`Timeout while executing ${command}:`)) {
-      throw new FlutterCommandTimeoutError(data.response);
-    }
-    throw new Error(`Cannot execute command ${command}, server response ${JSON.stringify(data, null, 2)}`);
-  }
-  return data.response;
 }
 
 export function startVmServiceLogMonitor(logs: EventEmitter): LogMonitor {
