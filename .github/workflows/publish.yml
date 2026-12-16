@@ -3,11 +3,6 @@ name: Release
 
 on:
   workflow_dispatch:
-    inputs:
-      recover:
-        type: boolean
-        description: Publish missing driver tags through v6.1.0
-        default: false
   push:
     branches: [main]
     paths:
@@ -32,7 +27,7 @@ permissions:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' && !inputs.recover
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: Release
     defaults:
@@ -94,72 +89,3 @@ jobs:
       if: steps.unpublished.outputs.value == 'true'
       name: Publish the package
       working-directory: driver/.release-pkg
-
-  bundle:
-    if: github.ref == 'refs/heads/main' && inputs.recover
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        version: [5.0.1, 5.0.2, 5.0.3, 6.0.0, 6.0.1, 6.0.2, 6.0.3, 6.0.4, 6.0.5, 6.0.6, 6.0.7, 6.1.0]
-    defaults:
-      run:
-        working-directory: driver
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: refs/tags/v${{ matrix.version }}
-          persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          repository: appium/appium-workflows
-          path: .appium-workflows
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: lts/*
-      - run: npm install --no-package-lock
-      - run: npm test
-      - run: |
-          cp ../README.md ../LICENSE ./
-          node ../.appium-workflows/.github/actions/publish-npm-bundle/prepare-npm-bundle.mjs
-          tar -xOf .release-pkg/package.tgz package/package.json | jq -e '.name == "appium-flutter-driver" and .version == "${{ matrix.version }}"'
-        env:
-          BUNDLE_FILENAME: package.tgz
-          UNBUNDLED_PACKAGES: sharp
-      - uses: actions/upload-artifact@v7
-        with:
-          name: driver-${{ matrix.version }}
-          path: driver/.release-pkg/package.tgz
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
-
-  recover:
-    needs: bundle
-    runs-on: ubuntu-latest
-    environment: Release
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/setup-node@v7
-        with:
-          node-version: lts/*
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: driver-*
-      - name: Publish in version order
-        run: |
-          for version in 5.0.{1..3} 6.0.{0..7} 6.1.0; do
-            file="driver-$version/package.tgz"
-            test -s "$file"
-            versions=$(npm view appium-flutter-driver versions --json --prefer-online)
-            if jq -e --arg v "$version" 'index($v) != null' <<< "$versions"; then
-              continue
-            fi
-            echo "Publishing $version"
-            npm publish --ignore-scripts --loglevel=warn "./$file"
-          done
