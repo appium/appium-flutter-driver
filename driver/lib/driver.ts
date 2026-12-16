@@ -1,4 +1,11 @@
-import type {DefaultCreateSessionResult, DriverCaps, W3CDriverCaps, RouteMatcher, Orientation} from '@appium/types';
+import type {
+  DefaultCreateSessionResult,
+  DriverCaps,
+  InitialOpts,
+  W3CDriverCaps,
+  RouteMatcher,
+  Orientation,
+} from '@appium/types';
 import {BaseDriver, errors, runWithCommandTimeout} from 'appium/driver.js';
 
 import {driverShouldDoProxyCmd, FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME} from './commands/context.js';
@@ -10,6 +17,7 @@ import {reconnectAfterAppLaunch} from './sessions/app-launch.js';
 import {prepareClipboardContent} from './sessions/clipboard-content.js';
 import {createSession} from './sessions/session.js';
 import type {FlutterTransport} from './transport.js';
+import {errorMessage} from './util/index.js';
 
 type FluttertDriverConstraints = typeof desiredCapConstraints;
 // Need to not proxy in WebView context
@@ -60,7 +68,7 @@ async function executeProxiedCommand(
 export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements FlutterDriverHost {
   public override locatorStrategies = [`key`, `css selector`];
   /** @internal The native driver (XCUITest or UiAutomator2) that the session proxies to. */
-  public _proxydriver: NativeDriver | null;
+  public _proxydriver: NativeDriver | null = null;
   /** @internal The platform (Android, iOS) of the session: log monitor, port forwarding, app launch. */
   public _platformSession: PlatformSession | null;
   /** @internal How the Flutter driver commands reach the app: through the Dart VM Service, or a browser. */
@@ -74,14 +82,14 @@ export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> impleme
    */
   public _connectedVmServiceUrl: string | null;
   /** @internal The capabilities of the session. */
-  public _internalCaps: DriverCaps<FluttertDriverConstraints>;
+  public _internalCaps!: DriverCaps<FluttertDriverConstraints>; // set in createSession
   /** @internal Whether a WebView context handles the requests. */
   public _proxyWebViewActive = false;
   /** @internal The name of the current context. */
   public _currentContext = FLUTTER_CONTEXT_NAME;
 
-  constructor(opts, shouldValidateCaps: boolean) {
-    super(opts, shouldValidateCaps);
+  constructor(opts: Partial<InitialOpts>, shouldValidateCaps: boolean) {
+    super(opts as InitialOpts, shouldValidateCaps);
     this._platformSession = null;
     this.desiredCapConstraints = desiredCapConstraints;
     this._connectedVmServiceUrl = null;
@@ -116,7 +124,7 @@ export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> impleme
         try {
           await this._proxydriver.deleteSession(this.sessionId || undefined);
         } catch (e) {
-          this.log.warn(e.message);
+          this.log.warn(errorMessage(e));
         }
         this._proxydriver = null;
       }

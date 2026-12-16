@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import type {AddressInfo} from 'node:net';
 
+import type {AppiumLogger} from '@appium/types';
 import {WebSocketServer, type WebSocket} from 'ws';
 
+import type {FlutterDriverHost} from '../lib/driver-host.js';
 import {ChromiumTransport} from '../lib/platforms/chromium-transport.js';
 import {DesktopVmTransport} from '../lib/platforms/desktop-vm-transport.js';
 import {MobileVmTransport} from '../lib/platforms/mobile-vm-transport.js';
@@ -16,13 +18,13 @@ export function tcpPort(server: {address(): AddressInfo | string | null}): numbe
 }
 
 /** Like the Appium logger: `errorWithException` logs and returns the error for the caller to throw. */
-export const noopLog = {
+export const noopLog: AppiumLogger = {
   info() {},
   debug() {},
   warn() {},
   error() {},
   errorWithException: (err: unknown) => (err instanceof Error ? err : new Error(String(err))),
-};
+} as unknown as AppiumLogger;
 
 type Handler = (params: any, socket: WebSocket) => unknown;
 
@@ -95,3 +97,6 @@ export const browserTransport = (browser: unknown) => new ChromiumTransport(brow
 
 /** The Dart VM connection of a driver whose session uses a VM transport. */
 export const socketOf = (driver: {_transport: unknown}) => (driver._transport as VmTransport).socket;
+
+/** Passes a partial driver double where the commands expect the whole driver host. */
+export const asHost = (partial: object) => partial as unknown as FlutterDriverHost;

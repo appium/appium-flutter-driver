@@ -5,7 +5,7 @@ import {execute} from '../lib/commands/execute.js';
 import {executeElementCommand} from '../lib/commands/flutter-driver.js';
 import {IsolateSocket} from '../lib/vm/isolate_socket.js';
 import {connectSocket} from '../lib/vm/observatory.js';
-import {FakeVmService, noopLog, tcpPort, vmTransport} from './server.js';
+import {asHost, FakeVmService, noopLog, tcpPort, vmTransport} from './server.js';
 
 const sockets: IsolateSocket[] = [];
 let server: FakeVmService;
@@ -87,7 +87,7 @@ it('fails an element command instead of hanging when the Dart VM connection clos
   const logged: string[] = [];
   const driver = {
     _transport: vmTransport(),
-    log: {...noopLog, errorWithException: (err: Error) => logged.push(err.message)},
+    log: {...noopLog, errorWithException: (err: Error) => (logged.push(err.message), err)},
   };
   driver._transport.socket = await connectSocket.call(driver, url, {isolateId: 'isolates/1'});
   assert.ok(driver._transport.socket);
@@ -97,7 +97,7 @@ it('fails an element command instead of hanging when the Dart VM connection clos
   ).toString('base64url');
 
   await assert.rejects(
-    executeElementCommand.call(driver, 'waitForAbsent', finder),
+    executeElementCommand.call(asHost(driver), 'waitForAbsent', finder),
     /The Dart VM connection was closed before it replied/,
   );
   assert.deepEqual(logged, []);
@@ -107,7 +107,7 @@ it('fails a command that calls the socket directly when the Dart VM connection c
   const logged: string[] = [];
   const driver = {
     _transport: vmTransport(),
-    log: {...noopLog, errorWithException: (err: Error) => logged.push(err.message)},
+    log: {...noopLog, errorWithException: (err: Error) => (logged.push(err.message), err)},
   };
   driver._transport.socket = await connectSocket.call(driver, url, {isolateId: 'isolates/1'});
   assert.ok(driver._transport.socket);
@@ -118,11 +118,11 @@ it('fails a command that calls the socket directly when the Dart VM connection c
     error: Object.assign(new Error('private authentication path'), {code: 'ECONNRESET'}),
   });
   await assert.rejects(
-    execute.call(driver, 'flutter:enterText', ['hello']),
+    execute.call(asHost(driver), 'flutter:enterText', ['hello']),
     /The Dart VM connection was closed before it replied/,
   );
   // A command sent after the drop fails too, instead of resolving with undefined.
-  await assert.rejects(execute.call(driver, 'flutter:enterText', ['hello']), {
+  await assert.rejects(execute.call(asHost(driver), 'flutter:enterText', ['hello']), {
     message: 'The Dart VM connection is closed (ECONNRESET, WebSocket close 1006)',
   });
   assert.deepEqual(logged, []);

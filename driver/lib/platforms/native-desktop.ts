@@ -1,7 +1,7 @@
 import type {AppiumLogger} from '@appium/types';
 import {errors} from 'appium/driver.js';
 
-import {normalizePlatformName} from '../platform.js';
+import {errorMessage, normalizePlatformName} from '../util/index.js';
 import {connectSocket} from '../vm/observatory.js';
 import {DesktopVmTransport} from './desktop-vm-transport.js';
 import {
@@ -90,7 +90,7 @@ export class NativeDesktopPlatform implements Platform {
       await session.connect();
       return {session};
     } catch (err) {
-      throw new errors.SessionNotCreatedError(err.message);
+      throw new errors.SessionNotCreatedError(errorMessage(err));
     }
   }
 }
