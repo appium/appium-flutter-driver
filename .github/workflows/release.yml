@@ -1,4 +1,3 @@
-# npm trusted publishing is bound to the filename publish.yml.
 name: Release
 
 on:
@@ -9,7 +8,7 @@ on:
       - 'driver/**'
       - 'README.md'
       - 'LICENSE'
-      - '.github/workflows/publish.yml'
+      - '.github/workflows/release.yml'
 
 # Runs wait on the Release environment's manual approval, so pushes can pile up
 # behind it. Keep at most one pending run per branch: a newer push cancels the
@@ -27,7 +26,6 @@ permissions:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: Release
     defaults:

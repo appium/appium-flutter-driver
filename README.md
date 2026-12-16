@@ -585,9 +585,9 @@ For debugging or testing in other programming languages, you can use the APK ava
 
 ## Release appium-flutter-driver
 
-Changes to the driver on `main` trigger `publish.yml`. The workflow uses the
-`Release` environment to build, lint, test, and publish the driver. Keep the
-workflow filename in sync with the trusted publisher configured on npm.
+Changes to the driver on `main` trigger `release.yml`. After approval of the
+`Release` environment, the workflow builds and lints the driver, runs
+semantic-release to bump the version, and publishes a bundled package to npm.
 You can also run **Release** manually on `main`.
 
 Use Conventional Commits for the commits merged into `main`. For example,
@@ -598,9 +598,8 @@ Only commits touching `driver/`, the root README, or the root LICENSE contribute
 to the version and release notes.
 
 For a release, semantic-release updates the package version and
-changelog, creates the `vX.Y.Z` tag, and publishes the GitHub release. The
-workflow then publishes the bundled package if that version is missing from
-npm. You can rerun it to retry a failed publish without a version bump.
+changelog, creates the `vX.Y.Z` tag, and publishes to npm and GitHub. A run
+with no releasable changes finishes without publishing.
 
 ### Java implementation
 
