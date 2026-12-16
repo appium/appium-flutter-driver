@@ -5,7 +5,7 @@ import {
   assertKnownPlatformOptions,
   type CapsSource,
   patchCapability,
-  requestCap,
+  guaranteedCap,
   resultCap,
   type W3CCaps,
 } from '../capabilities.js';
@@ -47,12 +47,12 @@ export class IosPlatform implements Platform {
   }
 
   /**
-   * Takes no options of its own. A device that the request names (`appium:udid`) is checked now, so a real device is
+   * Takes no options of its own. A device that every candidate of the request names (`appium:udid`) is checked now, so a real device is
    * refused before the host driver spends time on it; otherwise the check follows the session creation.
    */
   async plan({caps, options}: PlatformRequest): Promise<PlatformPlan> {
     assertKnownPlatformOptions(options.platformOptions, []);
-    const requested = requestCap(caps, 'udid');
+    const requested = guaranteedCap(caps, 'udid');
     if (typeof requested === 'string' && requested !== '') {
       await this.assertSimulator(requested).catch((err: Error) => {
         throw new errors.SessionNotCreatedError(err.message);

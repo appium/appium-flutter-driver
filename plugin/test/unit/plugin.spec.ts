@@ -168,6 +168,18 @@ describe('FlutterPlugin', () => {
       assert.deepEqual(seen, []);
     });
 
+    it('checks a device only before the driver when every candidate names it', async () => {
+      plugin.simulator = false;
+      const candidates = {
+        alwaysMatch: {platformName: 'iOS', 'appium:flutter': {connectTimeout: 300}},
+        firstMatch: [{}, {'appium:udid': 'REAL'}],
+      };
+      // The device is named by one candidate only: the session is created, then checked and ended
+      await assert.rejects(create(candidates, iosResult()), /iOS simulators only for now \(device SIM-1\)/);
+      assert.equal(seen.length, 1);
+      assert.deepEqual(deleted, ['sid']);
+    });
+
     it('ends the host session when the device cannot be used', async () => {
       plugin.simulator = false;
       await assert.rejects(create(ios(), iosResult()), {
