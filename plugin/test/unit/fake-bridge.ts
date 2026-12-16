@@ -9,6 +9,10 @@ export class FakeBridge implements DeviceBridge {
   readonly launches: Array<[string, string]> = [];
   /** Process ids of the app; `undefined` follows the fake VM's pid. */
   pids?: number[];
+  /** Whether the device can list processes; if not, `appPids` has no answer. */
+  canListProcesses = true;
+  /** What the warning says to do when `appPids` has no answer. */
+  processCheckHint?: string;
   readonly pidQueries: string[] = [];
   /** Milliseconds `forward` takes (`Infinity` never answers). */
   forwardDelay = 0;
@@ -24,9 +28,9 @@ export class FakeBridge implements DeviceBridge {
     return this.vm.listeningPort;
   }
 
-  async appPids(appId: string): Promise<number[]> {
+  async appPids(appId: string): Promise<number[] | undefined> {
     this.pidQueries.push(appId);
-    return this.pids ?? [this.vm.pid];
+    return this.canListProcesses ? (this.pids ?? [this.vm.pid]) : undefined;
   }
 
   async launch(appId: string, intentArguments: string): Promise<void> {

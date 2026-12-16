@@ -2,8 +2,13 @@
 export interface DeviceBridge {
   /** Makes the VM service on `devicePort` reachable from this host; resolves with the local port. */
   forward(devicePort: number): Promise<number>;
-  /** Process ids of the app, for checking that the VM service belongs to it. */
-  appPids(appId: string): Promise<number[]>;
+  /**
+   * Process ids of the app, for checking that the VM service belongs to it.
+   * @returns `undefined` when the device cannot tell, which skips the check.
+   */
+  appPids(appId: string): Promise<number[] | undefined>;
+  /** What to do so that {@link appPids} can answer, for the warning when it does not. */
+  readonly processCheckHint?: string;
   /** Removes what the bridge set up (port forwards). Safe to call more than once. */
   release(): Promise<void>;
 }

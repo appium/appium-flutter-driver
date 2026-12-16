@@ -13,7 +13,7 @@ import {FlutterSession} from './session.js';
 import type {Next} from './types.js';
 
 /**
- * Adds a `FLUTTER` context to the sessions of the supported platforms (Android, iOS simulators);
+ * Adds a `FLUTTER` context to the sessions of the supported platforms (Android, iOS);
  * commands there go to the app's Flutter driver extension.
  */
 // Merged with an interface that types the mixed-in commands (see the end of the file)
@@ -59,7 +59,7 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
     const [sessionId, resultCaps] = result.value as [string, unknown];
     let device: PlatformDevice;
     try {
-      device = await plan.attach({resultCaps, requestCaps: caps});
+      device = await plan.attach({resultCaps, requestCaps: caps, hostDriver: hostDriverOf(driver, sessionId)});
     } catch (err) {
       await this.abandon(driver, sessionId);
       throw err instanceof Error ? new errors.SessionNotCreatedError(err.message) : err;

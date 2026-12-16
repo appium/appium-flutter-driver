@@ -19,6 +19,8 @@ export interface PlatformAttachment {
   resultCaps: unknown;
   /** The capabilities the host driver was given (the VM service port is pinned in them). */
   requestCaps: W3CCaps;
+  /** The driver that serves the session, when the plugin can reach it. */
+  hostDriver?: ExternalDriver;
 }
 
 /** A `mobile:` script the platform serves itself, because the host driver's own handling loses the VM service port. */
@@ -66,7 +68,7 @@ export interface PlatformPlan {
   attach(attachment: PlatformAttachment): Promise<PlatformDevice>;
 }
 
-/** A platform the plugin works on (Android, iOS simulators, ...): everything that differs between them. */
+/** A platform the plugin works on (Android, iOS, ...): everything that differs between them. */
 export interface Platform {
   /** What the platform is called in messages. */
   readonly label: string;

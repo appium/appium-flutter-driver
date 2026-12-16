@@ -1,6 +1,6 @@
 # Commands
 
-All of these work in the `FLUTTER` context of a session that opted in with `appium:flutter` (Android and iOS simulators). In another context, `flutter:` scripts and finder ids fail with an invalid context error (Appium reports it as `unknown error`) that names the context to switch to; everything else goes to the host driver.
+All of these work in the `FLUTTER` context of a session that opted in with `appium:flutter` (Android, iOS simulators and real iOS devices). In another context, `flutter:` scripts and finder ids fail with an invalid context error (Appium reports it as `unknown error`) that names the context to switch to; everything else goes to the host driver.
 
 ## Elements
 

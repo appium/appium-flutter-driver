@@ -159,6 +159,33 @@ describe('FlutterSession', () => {
     });
   });
 
+  it('connects without the process check when the device cannot list processes, and says so', async () => {
+    bridge.canListProcesses = false;
+    const warnings: string[] = [];
+    open({log: {...silent, warn: (message: string) => void warnings.push(message)}});
+    await session.ensureConnected('io.example.app');
+    assert.equal(session.isConnected, true);
+    assert.match(warnings[0], /cannot list processes/);
+  });
+
+  it('warns about the missing process check once per session, not at every connection', async () => {
+    bridge.canListProcesses = false;
+    const warnings: string[] = [];
+    open({log: {...silent, warn: (message: string) => void warnings.push(message)}});
+    await session.ensureConnected('io.example.app');
+    await session.reconnect();
+    assert.equal(warnings.length, 1);
+  });
+
+  it('names what to do about the missing process check, when the bridge knows', async () => {
+    bridge.canListProcesses = false;
+    bridge.processCheckHint = 'start a tunnel';
+    const warnings: string[] = [];
+    open({log: {...silent, warn: (message: string) => void warnings.push(message)}});
+    await session.ensureConnected('io.example.app');
+    assert.match(warnings[0], /not checked to belong to the app: start a tunnel/);
+  });
+
   it('waits between attempts instead of spinning when the interval exceeds the deadline', async () => {
     bridge.pids = [5];
     open({connectTimeout: 200, retryInterval: 5000});

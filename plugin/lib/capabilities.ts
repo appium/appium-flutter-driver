@@ -225,20 +225,6 @@ export function patchCapability(
   return result as W3CCaps;
 }
 
-/**
- * Value of a request capability (`appium:<name>`) that applies to every session the request can create: the one in
- * `alwaysMatch`, else the one in the only `firstMatch` entry. With several candidates the driver picks one, so none is sure.
- */
-export function getGuaranteedCap(w3c: W3CCaps, name: string): unknown {
-  const {alwaysMatch, firstMatch} = w3c as LooseW3CCaps;
-  const key = `appium:${name}`;
-  if (util.isPlainObject(alwaysMatch) && key in alwaysMatch) {
-    return alwaysMatch[key];
-  }
-  const candidates = (firstMatch ?? []).filter((e) => util.isPlainObject(e));
-  return candidates.length === 1 && (firstMatch?.length ?? 0) === 1 ? candidates[0][key] : undefined;
-}
-
 /** Reads a value from the capabilities a host driver returned, with or without the `appium:` prefix. */
 export function getResultCap(caps: unknown, name: string): string | undefined {
   if (!util.isPlainObject(caps)) {

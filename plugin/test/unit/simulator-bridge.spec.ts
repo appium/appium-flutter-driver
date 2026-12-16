@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
-import {isSimulator, type SimulatorTools, SimulatorBridge} from '../../lib/device/simulator.js';
+import {isSimulatorUdid, type SimulatorTools, SimulatorBridge} from '../../lib/device/simulator.js';
 
 const PROCESSES = [
   {pid: 53818, group: null, name: 'com.apple.homed'},
@@ -12,7 +12,6 @@ const PROCESSES = [
 ];
 
 const tools = (calls: string[] = []): SimulatorTools => ({
-  getDevices: async () => [{udid: 'SIM-1'}, {udid: 'SIM-2'}],
   listProcesses: async (udid) => (calls.push(udid), PROCESSES),
 });
 
@@ -41,21 +40,15 @@ describe('SimulatorBridge', () => {
   });
 });
 
-describe('isSimulator', () => {
-  it('knows the simulators of this host', async () => {
-    assert.equal(await isSimulator('SIM-2', tools()), true);
-    assert.equal(await isSimulator('00008030-001A', tools()), false);
+describe('isSimulatorUdid', () => {
+  it('knows the UUIDs of simulators', () => {
+    assert.equal(isSimulatorUdid('3AA37E32-3EA0-434C-9519-25F45609582D'), true);
+    assert.equal(isSimulatorUdid('3aa37e32-3ea0-434c-9519-25f45609582d'), true);
   });
 
-  it('fails when the simulator tools do', async () => {
-    await assert.rejects(
-      isSimulator('SIM-1', {
-        getDevices: async () => {
-          throw new Error('CoreSimulator unavailable');
-        },
-        listProcesses: async () => [],
-      }),
-      /CoreSimulator unavailable/,
-    );
+  it('takes the other UDIDs for devices', () => {
+    for (const udid of ['00008030-0000000000000000', 'a'.repeat(40), 'SIM-1', '']) {
+      assert.equal(isSimulatorUdid(udid), false, udid);
+    }
   });
 });

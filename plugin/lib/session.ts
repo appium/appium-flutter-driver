@@ -44,6 +44,7 @@ export class FlutterSession {
   private localPort?: number;
   private connecting?: Promise<void>;
   private closed = false;
+  private warnedNoProcessCheck = false;
 
   constructor(private readonly options: FlutterSessionOptions) {
     this.requiredIsolateId = options.isolateId;
@@ -179,7 +180,14 @@ export class FlutterSession {
     const vm = await getVm(client, left());
     if (appId && typeof vm.pid === 'number') {
       const pids = await within(deadline, 'the process lookup', bridge.appPids(appId));
-      if (!pids.includes(vm.pid)) {
+      if (pids === undefined) {
+        if (!this.warnedNoProcessCheck) {
+          this.warnedNoProcessCheck = true;
+          this.options.log.warn(
+            `The device cannot list processes, so the Dart VM service is not checked to belong to the app${bridge.processCheckHint ? `: ${bridge.processCheckHint}` : ''}`,
+          );
+        }
+      } else if (!pids.includes(vm.pid)) {
         throw new AppProcessMismatchError(appId, vm.pid, pids);
       }
     } else if (!appId) {
