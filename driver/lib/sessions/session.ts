@@ -1,9 +1,8 @@
 import type {W3CDriverCaps} from '@appium/types';
 import {errors} from 'appium/driver.js';
-import _ from 'lodash';
 
 import type {FlutterDriver} from '../driver.js';
-import {PLATFORM} from '../platform.js';
+import {normalizePlatformName, PLATFORM} from '../platform.js';
 import {startAndroidSession, connectAndroidSession} from './android.js';
 import {DesktopChromium} from './desktop-chromium.js';
 import {startIOSSession, connectIOSSession} from './ios.js';
@@ -32,7 +31,7 @@ export const reConnectFlutterDriver = async function (
     this.socket = null;
   }
 
-  switch (_.toLower(caps.platformName)) {
+  switch (normalizePlatformName(caps.platformName)) {
     case PLATFORM.IOS:
       this.socket = await connectIOSSession.bind(this)(this.proxydriver, caps, clearLog, previousIsolateId);
       break;
@@ -43,7 +42,7 @@ export const reConnectFlutterDriver = async function (
       throw this.log.errorWithException(
         new Error(
           `Unsupported platformName: ${caps.platformName}. ` +
-            `Only the following platforms are supported: ${_.keys(PLATFORM)}`,
+            `Only the following platforms are supported: ${Object.keys(PLATFORM)}`,
         ),
       );
   }
@@ -56,12 +55,12 @@ export const createSession: any = async function (
   w3cCaps: W3CDriverCaps,
 ) {
   try {
-    if (['mac', 'windows'].includes(_.toLower(caps.platformName)) && !caps.browserName) {
+    if (['mac', 'windows'].includes(normalizePlatformName(caps.platformName)) && !caps.browserName) {
       await startNativeDesktopSession.call(this, caps);
       return [sessionId, this.opts];
     }
     let proxy: NonNullable<FlutterDriver['proxydriver']>;
-    switch (_.toLower(caps.platformName)) {
+    switch (normalizePlatformName(caps.platformName)) {
       case 'mac':
       case 'linux':
       case 'windows': {
@@ -90,7 +89,7 @@ export const createSession: any = async function (
         throw this.log.errorWithException(
           new Error(
             `Unsupported platformName: ${caps.platformName}. ` +
-              `Only the following platforms are supported: ${_.keys(PLATFORM)}`,
+              `Only the following platforms are supported: ${Object.keys(PLATFORM)}`,
           ),
         );
     }

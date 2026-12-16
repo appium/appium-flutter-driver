@@ -2,7 +2,6 @@ import type {EventEmitter} from 'node:events';
 import {URL} from 'node:url';
 
 import {retryInterval} from 'asyncbox';
-import _ from 'lodash';
 
 import type {FlutterDriver} from '../driver.js';
 import {decode} from './base64url.js';
@@ -207,7 +206,7 @@ export async function connectSocket(
 export async function executeGetIsolateCommand(this: FlutterDriver, isolateId: string | number) {
   this.log.debug(`>>> getIsolate`);
   const isolate = await (this.socket as IsolateSocket).getIsolate(isolateId);
-  this.log.debug(`<<< ${_.truncate(JSON.stringify(isolate), {length: truncateLength})}`);
+  this.log.debug(`<<< ${truncate(JSON.stringify(isolate))}`);
   return isolate;
 }
 
@@ -217,7 +216,7 @@ export async function executeGetIsolateCommand(this: FlutterDriver, isolateId: s
 export async function executeGetVMCommand(this: FlutterDriver) {
   this.log.debug(`>>> getVM`);
   const vm = await (this.socket as IsolateSocket).getVM();
-  this.log.debug(`<<< ${_.truncate(JSON.stringify(vm), {length: truncateLength})}`);
+  this.log.debug(`<<< ${truncate(JSON.stringify(vm))}`);
   return vm;
 }
 
@@ -294,4 +293,10 @@ export function extractObservatoryUrl(logEntry: LogEntry): URL | null {
   } catch {
     return null;
   }
+}
+
+/** Shortens a log value to `truncateLength` characters, the last three being `...`. */
+function truncate(value: string | undefined): string {
+  const text = value ?? '';
+  return text.length > truncateLength ? `${text.slice(0, truncateLength - 3)}...` : text;
 }

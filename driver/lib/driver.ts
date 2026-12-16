@@ -4,7 +4,6 @@ import type {DefaultCreateSessionResult, DriverCaps, W3CDriverCaps, RouteMatcher
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
 import {BaseDriver, errors, runWithCommandTimeout} from 'appium/driver.js';
-import _ from 'lodash';
 
 import {getClipboard, setClipboard, prepareClipboardContent} from './commands/clipboard.js';
 import {
@@ -20,7 +19,7 @@ import {execute} from './commands/execute.js';
 import {getScreenshot} from './commands/screen.js';
 import {desiredCapConstraints} from './desired-caps.js';
 import {log as logger} from './logger.js';
-import {PLATFORM} from './platform.js';
+import {normalizePlatformName, PLATFORM} from './platform.js';
 import {reconnectAfterAppLaunch} from './sessions/app-launch.js';
 import type {DesktopChromium} from './sessions/desktop-chromium.js';
 import type {IsolateSocket} from './sessions/isolate_socket.js';
@@ -61,7 +60,7 @@ async function executeProxiedCommand(
   // XCUITest's RemoteXPC pasteboard uses raw strings for text and URLs.
   const xpcText =
     payload?.mode === 'xpc' &&
-    _.toLower(this.internalCaps.platformName) === 'ios' &&
+    normalizePlatformName(this.internalCaps.platformName) === 'ios' &&
     [undefined, 'plaintext', 'url'].includes(payload.contentType);
   if (isClipboardExecute && mobileMethod === 'setClipboard') {
     const content = prepareClipboardContent(payload?.content, payload?.contentType, xpcText);
@@ -164,7 +163,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     this.proxydriver?.eventEmitter?.removeAllListeners('syslogStarted');
 
     this.log.info('Cleanup the port forward');
-    switch (_.toLower(this.internalCaps.platformName)) {
+    switch (normalizePlatformName(this.internalCaps.platformName)) {
       case PLATFORM.IOS:
         this.localServer?.close();
         this.localServer = null;

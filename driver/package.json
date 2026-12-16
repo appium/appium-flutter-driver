@@ -48,8 +48,6 @@
     "appium-uiautomator2-driver": "^10.4.1",
     "appium-xcuitest-driver": "^13.8.2",
     "asyncbox": "^7.1.0",
-    "lodash": "^4.0.0",
-    "portscanner": "^2.2.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {
