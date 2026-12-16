@@ -22,3 +22,7 @@ FLUTTER_TEST_PLATFORM=android FLUTTER_TEST_APP=<apk> node --test --test-force-ex
 ```
 
 The test app is built from `example/flutter_test_app` or downloaded from the `flutter-test-app-v*` release. See [example/nodejs/README.md](../../example/nodejs/README.md) for the iOS variables and the prebuilt WebDriverAgent.
+
+## Releasing
+
+A push to `main` that touches `plugin/` starts `.github/workflows/plugin-release.yml`, which waits for the approval of the `Release` environment. [semantic-release](https://semantic-release.org) then decides the version from the conventional commits that changed `plugin/` (tags are `plugin-v<version>`), updates `package.json` and `CHANGELOG.md`, and creates the GitHub release. The package is published to npm with trusted publishing (OIDC), from a copy whose dependencies are pinned.
