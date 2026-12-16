@@ -85,6 +85,12 @@ describe('Flutter commands', () => {
       });
     }
 
+    it('longTap uses the default duration and frequency when options are omitted', async () => {
+      const {driver, calls} = recordElementCommands(response);
+      assert.equal(await execute.call(driver, 'flutter:longTap', [finder]), response);
+      assert.deepEqual(calls, [['scroll', finder, {dx: 0, dy: 0, duration: 1_000_000, frequency: 60}]]);
+    });
+
     for (const [label, args, timeout] of [
       ['defaults to 1000 ms', [finder], 1000],
       ['honors a zero timeout', [finder, {timeout: 0}], 0],

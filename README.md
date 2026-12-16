@@ -293,7 +293,8 @@ These finders are available on Android, iOS, Desktop Chromium, and native macOS 
 
 ### Commands
 
-For taps, use `elementClick` or `flutter:clickElement`. For long presses, use `flutter:longTap`.
+For taps, use `elementClick` or `flutter:clickElement`. For a long press, `driver.execute('flutter:longTap', finder)` defaults to 1000 ms at 60 Hz.
+To preserve the old `performTouch` long press without a wait action, pass `{durationMilliseconds: 10000, frequency: 30}` after the finder.
 Pass encoded finder strings or W3C element references to commands that take an element ID.
 The driver no longer accepts JSONWP `{ELEMENT: ...}` references or character arrays for `elementSendKeys`. Pass the text as a single string.
 

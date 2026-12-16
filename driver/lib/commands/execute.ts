@@ -51,11 +51,6 @@ interface DiagnosticsOptions {
   includeProperties?: boolean;
 }
 
-interface LongTapOptions {
-  durationMilliseconds: number;
-  frequency?: number;
-}
-
 interface OffsetOptions {
   offsetType: 'bottomLeft' | 'bottomRight' | 'center' | 'topLeft' | 'topRight';
 }
@@ -190,8 +185,7 @@ const commandHandlers: CommandMap = {
       command: 'request_data',
       message,
     }),
-  longTap: async (driver, finder: string, durationOrOptions: LongTapOptions) =>
-    await longTap(driver, finder, durationOrOptions),
+  longTap,
   waitUntilNoTransientCallbacks: async (driver, timeout?: number) =>
     driver.executeElementCommand('waitForCondition', '', {conditionName: 'NoTransientCallbacksCondition', timeout}),
   waitForFirstFrame: async (driver) =>
