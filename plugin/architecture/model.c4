@@ -59,8 +59,12 @@ model {
   flutter-plugin.capabilities -> flutter-plugin.constants
   flutter-plugin.commands -> flutter-plugin.constants
   flutter-plugin.commands -> flutter-plugin.capabilities
+  flutter-plugin.commands -> flutter-plugin.error-mapping
+  flutter-plugin.commands -> flutter-plugin.errors
+  flutter-plugin.commands -> flutter-plugin.finders
   flutter-plugin.commands -> flutter-plugin.session
   flutter-plugin.commands -> flutter-plugin.types
+  flutter-plugin.error-mapping -> flutter-plugin.errors
   flutter-plugin.session -> flutter-plugin.device
   flutter-plugin.session -> flutter-plugin.errors
   flutter-plugin.session -> flutter-plugin.types

@@ -22,15 +22,25 @@ export function normalizeIsolateId(id: string | number): string {
   return /^\d+$/.test(String(id)) ? `isolates/${id}` : String(id);
 }
 
+/**
+ * Reads the VM's description (`getVM`).
+ * @param timeoutMs Deadline for the reply; the client's default when absent.
+ */
 export async function getVm(client: VmClient, timeoutMs?: number): Promise<VmInfo> {
   return await client.call<VmInfo>('getVM', {}, timeoutMs);
 }
 
+/**
+ * Whether the isolate serves the Flutter driver extension.
+ * @param isolateId The isolate to ask.
+ * @param timeoutMs Deadline for the reply; the client's default when absent.
+ */
 export async function hasDriverExtension(client: VmClient, isolateId: string, timeoutMs?: number): Promise<boolean> {
   const isolate = await client.call<{extensionRPCs?: string[] | null}>('getIsolate', {isolateId}, timeoutMs);
   return Array.isArray(isolate?.extensionRPCs) && isolate.extensionRPCs.includes(DRIVER_EXTENSION);
 }
 
+/** How {@link selectDriverIsolate} chooses. */
 export interface SelectIsolateOptions {
   /** Required isolate: it is used if it has the extension, or the selection fails. */
   required?: string | number;
@@ -42,7 +52,13 @@ export interface SelectIsolateOptions {
   vm?: VmInfo;
 }
 
-/** Picks the isolate that serves the Flutter driver extension. */
+/**
+ * Picks the isolate that serves the Flutter driver extension.
+ * @param client The connection to the VM service.
+ * @param options Which isolate to prefer or require, and by when to be done.
+ * @returns The id of the chosen isolate.
+ * @throws DriverExtensionNotFoundError when no suitable isolate has the extension.
+ */
 export async function selectDriverIsolate(client: VmClient, options: SelectIsolateOptions = {}): Promise<string> {
   const {required, preferred, deadline, vm} = options;
   const timeout = () => (deadline === undefined ? undefined : Math.max(deadline - Date.now(), 1));

@@ -72,6 +72,44 @@ describe('plugin in an Appium server', () => {
     assert.equal(res.value.error, 'unsupported operation');
   });
 
+  describe('Flutter commands', () => {
+    const finder = Buffer.from(JSON.stringify({finderType: 'ByValueKey', keyValueString: 'k'})).toString('base64url');
+    const script = async (id: string, name: string, args: unknown[] = []) =>
+      await post(id, 'execute/sync', {script: name, args});
+
+    it('run `flutter:` scripts in the app', async () => {
+      const {sessionId: id} = await open({'appium:flutter': true});
+      assert.equal((await script(id!, 'flutter:checkHealth')).value, 'ok');
+      assert.equal((await script(id!, 'flutter:waitFor', [finder, 1000])).value, finder);
+      assert.equal((await script(id!, 'flutter:checkCondition', ['waitFor', finder])).value, true);
+    });
+
+    it('report unknown commands and a wrong context', async () => {
+      const {sessionId: id} = await open({'appium:flutter': true});
+      assert.equal((await script(id!, 'flutter:nope')).value.error, 'unsupported operation');
+      assert.equal((await script(id!, 'flutter:waitFor', ['x'])).value.error, 'invalid argument');
+      await post(id!, 'context', {name: 'NATIVE_APP'});
+      assert.match((await script(id!, 'flutter:checkHealth')).value.message, /Switch to the FLUTTER context/);
+    });
+
+    it('serve finder ids as elements', async () => {
+      const {sessionId: id} = await open({'appium:flutter': true});
+      assert.equal((await post(id!, `element/${finder}/click`, {})).status, 200);
+      assert.equal(await get(id!, `element/${finder}/text`), 'fake text');
+      assert.match((await post(id!, 'element/native-id/click', {})).value.message, /NATIVE_APP/);
+      await post(id!, 'context', {name: 'NATIVE_APP'});
+      assert.match(
+        (await post(id!, `element/${finder}/click`, {})).value.message,
+        /Finders work in the FLUTTER context/,
+      );
+    });
+
+    it('take the screenshot of the Flutter view', async () => {
+      const {sessionId: id} = await open({'appium:flutter': true});
+      assert.equal(await get(id!, 'screenshot'), 'ZmFrZSBQTkc=');
+    });
+  });
+
   it('fails session creation, and leaves no session behind, when the app cannot be reached', async () => {
     const before = ((await host.request('GET', '/sessions')).value as unknown[]).length;
     const res = await host.createSession({

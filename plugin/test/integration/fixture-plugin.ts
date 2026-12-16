@@ -17,6 +17,17 @@ class LoopbackBridge implements DeviceBridge {
   async release(): Promise<void> {}
 }
 
+function startVm(): Promise<FakeVm> {
+  const reply = (response: unknown) => ({isError: false, response});
+  return new FakeVm({pid: VM_PID})
+    .onDriver('get_health', () => reply({status: 'ok'}))
+    .onDriver('waitFor', () => reply({}))
+    .onDriver('tap', () => reply({}))
+    .onDriver('get_text', () => reply({text: 'fake text'}))
+    .onDriver('screenshot', () => reply({data: 'ZmFrZSBQTkc='}))
+    .start();
+}
+
 /** The plugin in a real Appium server with a fake Dart VM service instead of a device; "Fake" counts as Android. */
 export class FixturePlugin extends FlutterPlugin {
   protected override targetPlatform(caps: W3CCaps): BridgeSpec['platform'] | undefined {
@@ -24,7 +35,7 @@ export class FixturePlugin extends FlutterPlugin {
   }
 
   protected override async allocatePort(): Promise<number> {
-    vm ??= new FakeVm({pid: VM_PID}).start();
+    vm ??= startVm();
     return (await vm).listeningPort;
   }
 

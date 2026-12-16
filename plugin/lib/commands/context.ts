@@ -2,6 +2,7 @@ import type {ExternalDriver} from '@appium/types';
 import {errors} from 'appium/driver.js';
 
 import {FLUTTER_CAP, FLUTTER_CONTEXT, NATIVE_CONTEXT} from '../constants.js';
+import {toW3cError} from '../error-mapping.js';
 import type {Next} from '../types.js';
 import type {CommandHost} from './host.js';
 
@@ -42,7 +43,9 @@ export async function setContext(
     );
   }
   // Connect before touching the host, so that a failure leaves the context as it was
-  await session.ensureConnected(this._appId(driver));
+  await session.ensureConnected(this._appId(driver)).catch((err) => {
+    throw toW3cError(err);
+  });
   // The host would reject the name; leave its webview, if any
   await driver.setContext?.(NATIVE_CONTEXT);
   this._inFlutterContext = true;

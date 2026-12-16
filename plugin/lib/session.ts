@@ -14,8 +14,11 @@ import {getVm, selectDriverIsolate} from './vm/isolates.js';
 const DEFAULT_RETRY_INTERVAL_MS = 500;
 const MAX_ATTEMPT_MS = 5000;
 
+/** What a {@link FlutterSession} is made of. */
 export interface FlutterSessionOptions {
+  /** Device access: port forwarding and the process lookup. */
   bridge: DeviceBridge;
+  /** Where the session logs to. */
   log: Logger;
   /** ms for discovery, connect, identity check and isolate selection together. */
   connectTimeout: number;
@@ -45,6 +48,7 @@ export class FlutterSession {
     return this.client ? this.urlOf(this.localPort) : undefined;
   }
 
+  /** Whether the connection to the VM service is open right now. */
   get isConnected(): boolean {
     return Boolean(this.client?.isConnected);
   }
@@ -77,6 +81,7 @@ export class FlutterSession {
     return await (this.client as VmClient).call<T>(method, params, timeoutMs);
   }
 
+  /** The isolate the commands go to, once connected. */
   get currentIsolateId(): string | undefined {
     return this.isolateId;
   }

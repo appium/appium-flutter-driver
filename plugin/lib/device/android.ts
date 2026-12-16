@@ -11,11 +11,15 @@ export interface AdbTools {
   listAppProcessIds(pkg: string): Promise<number[]>;
 }
 
+/** What an {@link AndroidBridge} needs to reach the device. */
 export interface AndroidBridgeOptions {
   /** A free local port for a port forward. */
   allocatePort: () => Promise<number>;
+  /** Serial of the device; the only or first device when absent. */
   udid?: string;
+  /** Port of the adb server. */
   adbPort?: number;
+  /** Host of the adb server. */
   remoteAdbHost?: string;
   /** Creates the adb instance; `appium-adb` by default. */
   createAdb?: () => Promise<AdbTools>;
@@ -32,6 +36,7 @@ export class AndroidBridge implements DeviceBridge {
 
   constructor(private readonly options: AndroidBridgeOptions) {}
 
+  /** Forwards a local port to the device port, one forward at a time; the same device port keeps its local port. */
   async forward(devicePort: number): Promise<number> {
     const previous = this.tail;
     let done!: () => void;
@@ -44,10 +49,12 @@ export class AndroidBridge implements DeviceBridge {
     }
   }
 
+  /** The ids of the processes of the app. */
   async appPids(appId: string): Promise<number[]> {
     return await (await this.getAdb()).listAppProcessIds(appId);
   }
 
+  /** Removes the forwards made and refuses further ones; a forward still running removes itself. */
   async release(): Promise<void> {
     this.released = true;
     const adb = this.adb;
