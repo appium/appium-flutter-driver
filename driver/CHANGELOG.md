@@ -1,3 +1,32 @@
+## [6.0.0](https://github.com/appium/appium-flutter-driver/compare/v5.0.3...v6.0.0) (2026-12-16)
+
+### ⚠ BREAKING CHANGES
+
+* **driver:** Apps under test must use Flutter 3.10.0 or later with Dart 3.0.0 or later. Rebuild older apps with a supported Flutter SDK. The driver no longer parses legacy Observatory announcements or calls the private _clearVMTimeline method.
+
+* remove todo
+
+* refactor(driver): use inherited capability validation and WebSocket types
+
+Remove the unused FlutterDriver.device field and redundant type suppressions.
+
+* feat(driver)!: remove legacy JSONWP touch and element handling
+* **driver:** Use elementClick or flutter:clickElement for taps and flutter:longTap for long presses. The driver no longer exposes performTouch, tap, tapEl or longTap as Node.js methods. Pass encoded finder strings or W3C element references instead of JSONWP ELEMENT objects, and pass a single string to setValue.
+
+* refactor(driver): simplify mobile session setup and orientation handling
+
+Remove per-forward beforeExit listeners, the unused Android URL discovery reset flag and obsolete lint suppressions. Cover native orientation dispatch, security settings, stale Android logs and iOS reconnect cleanup.
+
+* fix(driver): prevent stale VM service URLs from resurfacing after a log reset
+
+Match log entries synchronously before the emitter returns. Cover a reset in the same turn and remove unnecessary event-loop waits from the launch tests.
+
+* fix(driver): apply longTap defaults when options are omitted
+
+### Features
+
+* **driver:** require Flutter 3.10 and Dart 3.0 and remove legacy touch and element handling ([#1011](https://github.com/appium/appium-flutter-driver/issues/1011)) ([381e319](https://github.com/appium/appium-flutter-driver/commit/381e319c200ff8ee0fe4cda9503177581df64727))
+
 ## [5.0.3](https://github.com/appium/appium-flutter-driver/compare/v5.0.2...v5.0.3) (2026-12-15)
 
 ### Bug Fixes
