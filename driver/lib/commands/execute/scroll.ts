@@ -4,8 +4,9 @@ import {errors} from 'appium/driver.js';
 
 import type {FlutterDriverHost} from '../../driver-host.js';
 import {decode} from '../../sessions/base64url.js';
-import type {DesktopChromium} from '../../sessions/desktop-chromium.js';
 import {waitFor, waitForTappable} from './wait.js';
+
+type BrowserDriver = NonNullable<FlutterDriverHost['_desktopChromium']>;
 
 const MAX_TIMER_MS = 2_147_483_647;
 
@@ -146,7 +147,7 @@ function createScrollDeadline(timeout?: number) {
 }
 
 async function scrollUntilInBrowser(
-  browser: DesktopChromium,
+  browser: BrowserDriver,
   command: 'waitFor' | 'waitForTappable',
   center: {dx: number; dy: number},
   {item, dxScroll = 0, dyScroll = 0, durationMilliseconds: duration = 100, frequency = 60}: ScrollUntilOptions,

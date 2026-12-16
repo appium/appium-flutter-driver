@@ -6,6 +6,7 @@ import {it, mock} from 'node:test';
 import {errors} from 'appium/driver.js';
 
 import {FlutterDriver} from '../lib/driver.js';
+import {AndroidSession} from '../lib/platforms/android.js';
 import {deviceTools} from '../lib/platforms/ios-device.js';
 import {IosSession} from '../lib/platforms/ios.js';
 import type {PlatformSession} from '../lib/platforms/platform.js';
@@ -14,9 +15,9 @@ import {startVmServiceLogMonitor} from '../lib/sessions/observatory.js';
 import {FakeVmService, noopLog, tcpPort} from './server.js';
 
 // Records the order of proxy calls and newCommandTimeout changes.
-function fakeDriver() {
+function fakeDriver(platform: 'iOS' | 'Android' = 'iOS') {
   const events: string[] = [];
-  const internalCaps: Partial<FlutterDriver['_internalCaps']> = {platformName: 'iOS'};
+  const internalCaps: Partial<FlutterDriver['_internalCaps']> = {platformName: platform};
   const native = {
     opts: {} as {udid?: string},
     executeCommand: mock.fn(async () => {
@@ -26,7 +27,7 @@ function fakeDriver() {
     isRealDevice: () => false,
   };
   const driver = new FlutterDriver({}, false);
-  const session = new IosSession(native as never, internalCaps, driver.log);
+  const session = new (platform === 'iOS' ? IosSession : AndroidSession)(native as never, internalCaps, driver.log);
   const state = {
     events,
     sessionId: 'test-session',
@@ -119,13 +120,9 @@ it('reconnects after mobile: startActivity and skips it when skipAttachObservato
 
 // An Android session whose UiAutomator2 forwards the VM service port through adb
 function androidDriver() {
-  const driver = fakeDriver();
+  const driver = fakeDriver('Android');
   const forwarded: unknown[][] = [];
-  driver._internalCaps = {
-    platformName: 'Android',
-    maxRetryCount: 1,
-    retryBackoffTime: 1,
-  };
+  driver._internalCaps = {platformName: 'Android', maxRetryCount: 1, retryBackoffTime: 1};
   Object.assign(driver._proxydriver, {adb: {forwardPort: async (...args: unknown[]) => forwarded.push(args)}});
   const {emitter, logmon} = createLogMonitor();
   driver._logmon = logmon;

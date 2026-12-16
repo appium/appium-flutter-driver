@@ -39,7 +39,6 @@ model {
 
   appium-flutter-driver.driver -> appium-flutter-driver.commands
   appium-flutter-driver.driver -> appium-flutter-driver.desired-caps
-  appium-flutter-driver.driver -> appium-flutter-driver.platform
   appium-flutter-driver.driver -> appium-flutter-driver.sessions
   appium-flutter-driver.driver -> appium-flutter-driver.platforms
   appium-flutter-driver.driver -> appium-flutter-driver.driver-host
@@ -50,7 +49,6 @@ model {
   appium-flutter-driver.platforms -> appium-flutter-driver.platform
   appium-flutter-driver.platforms -> appium-flutter-driver.sessions
   appium-flutter-driver.driver-host -> appium-flutter-driver.platforms
-  appium-flutter-driver.sessions -> appium-flutter-driver.platform
   appium-flutter-driver.driver-host -> appium-flutter-driver.desired-caps
   appium-flutter-driver.driver-host -> appium-flutter-driver.sessions
 }

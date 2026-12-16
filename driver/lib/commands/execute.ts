@@ -238,9 +238,6 @@ export const execute = async function (this: FlutterDriverHost, rawCommand: stri
   }
 
   const command = matching[1].trim();
-  if (this._nativeDesktop && command === 'launchApp') {
-    throw new errors.UnsupportedOperationError('flutter:launchApp requires an iOS device session');
-  }
   if (this._desktopChromium && command === 'getClipboard') {
     return this._desktopChromium.clipboard(args[0]);
   }

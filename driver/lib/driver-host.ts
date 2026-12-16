@@ -1,8 +1,8 @@
 import type {AppiumLogger, DriverCaps} from '@appium/types';
 
 import type {desiredCapConstraints} from './desired-caps.js';
+import type {DesktopChromium} from './platforms/chromium-browser.js';
 import type {NativeDriver, PlatformSession} from './platforms/platform.js';
-import type {DesktopChromium} from './sessions/desktop-chromium.js';
 import type {IsolateSocket} from './sessions/isolate_socket.js';
 
 /** The driver members that the session and command helpers use, documented on `FlutterDriver`. */
@@ -13,8 +13,8 @@ export interface FlutterDriverHost {
   _socket: IsolateSocket | null;
   _platformSession: PlatformSession | null;
   _proxydriver: NativeDriver | null;
-  _desktopChromium?: DesktopChromium;
-  _nativeDesktop: boolean;
+  readonly _desktopChromium?: DesktopChromium;
+  readonly _nativeDesktop: boolean;
   _currentContext: string;
   _proxyWebViewActive: boolean;
   _connectedVmServiceUrl: string | null;
