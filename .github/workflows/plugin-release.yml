@@ -50,15 +50,34 @@ jobs:
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       name: Release
-    # A release leaves its tag on the checked out commit (the version in package.json cannot tell: the first
-    # release does not change it)
-    - run: echo "RELEASED=$(git tag --points-at HEAD | grep -c '^plugin-v' || true)" >> "$GITHUB_ENV"
-      name: Check for a release
-    # semantic-release only bumps package.json (npmPublish: false in release.config.mjs); the package
-    # is published from a staged copy with pinned dependencies. Skipped when there was no release.
-    - uses: appium/appium-workflows/.github/actions/publish-npm-bundle@main
-      if: env.RELEASED != '0'
+    # The version in package.json is on npm only after a successful publish, so a failed publish is retried
+    # by the next run, whether or not that run released anything.
+    - id: unpublished
+      run: |
+        version=$(node -p "require('./package.json').version")
+        if npm view "@appium/flutter-plugin@$version" version > /dev/null 2>&1; then
+          echo "value=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "value=true" >> "$GITHUB_OUTPUT"
+        fi
+      name: Check if the version is published
+    # semantic-release only bumps package.json (npmPublish: false in release.config.mjs). The package is
+    # published from a staged copy with pinned dependencies, using the steps of the shared action that
+    # cannot run in a subdirectory.
+    - uses: actions/checkout@v7
+      if: steps.unpublished.outputs.value == 'true'
       with:
-        working-directory: plugin
+        repository: appium/appium-workflows
+        ref: main
+        path: .appium-workflows
+    - run: node ../.appium-workflows/.github/actions/publish-npm-bundle/prepare-npm-bundle.mjs
+      if: steps.unpublished.outputs.value == 'true'
+      name: Stage the package
+      env:
+        BUNDLE_FILENAME: package.tgz
         # Loaded on demand and platform-specific: left for the consumer's install
-        unbundled-packages: '@appium/coresim appium-adb appium-ios-remotexpc'
+        UNBUNDLED_PACKAGES: '@appium/coresim appium-adb appium-ios-remotexpc'
+    - run: npm publish --ignore-scripts package.tgz
+      if: steps.unpublished.outputs.value == 'true'
+      name: Publish the package
+      working-directory: plugin/.release-pkg
