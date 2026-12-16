@@ -48,24 +48,42 @@ jobs:
       name: Run NPM Lint
     - run: npm test
       name: Run unit tests
-    - run: echo "PREV_VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
-      name: Record current version
     - run: npx semantic-release
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       name: Release
-    - run: echo "NEW_VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
-      name: Record released version
-    # semantic-release only bumps package.json (npmPublish: false in release.config.mjs);
-    # the actual publish happens below from a staged, bundled copy of the package so that
-    # published node_modules never include devDependencies. Skipped when there was no release.
-    # README/LICENSE live at the repo root; prepublishOnly is skipped by the bundle action.
+    # The version in package.json is on npm only after a successful publish, so a failed publish is retried
+    # by the next run, whether or not that run released anything.
+    - id: unpublished
+      run: |
+        version=$(node -p "require('./package.json').version")
+        if npm view "appium-flutter-driver@$version" version > /dev/null 2>&1; then
+          echo "value=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "value=true" >> "$GITHUB_OUTPUT"
+        fi
+      name: Check if the version is published
+    # semantic-release only bumps package.json (npmPublish: false in release.config.mjs). The package is
+    # published from a staged, bundled copy so that published node_modules never include devDependencies,
+    # using the steps of the shared action that cannot run in a subdirectory.
+    # README/LICENSE live at the repo root; prepublishOnly is skipped when staging.
     - run: cp ../README.md ../LICENSE ./
-      if: env.PREV_VERSION != env.NEW_VERSION
+      if: steps.unpublished.outputs.value == 'true'
       name: Copy README and LICENSE
-    - uses: appium/appium-workflows/.github/actions/publish-npm-bundle@main
-      if: env.PREV_VERSION != env.NEW_VERSION
+    - uses: actions/checkout@v7
+      if: steps.unpublished.outputs.value == 'true'
       with:
-        working-directory: driver
+        repository: appium/appium-workflows
+        ref: main
+        path: .appium-workflows
+    - run: node ../.appium-workflows/.github/actions/publish-npm-bundle/prepare-npm-bundle.mjs
+      if: steps.unpublished.outputs.value == 'true'
+      name: Stage the package
+      env:
+        BUNDLE_FILENAME: package.tgz
         # sharp's native binaries are platform-specific; let consumers' install fetch them
-        unbundled-packages: sharp
+        UNBUNDLED_PACKAGES: sharp
+    - run: npm publish --ignore-scripts package.tgz
+      if: steps.unpublished.outputs.value == 'true'
+      name: Publish the package
+      working-directory: driver/.release-pkg

@@ -3,7 +3,6 @@ import {EventEmitter} from 'node:events';
 import {describe, it, type TestContext} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 
-import {INSTRUMENT_CHANNEL, services} from 'appium-ios-device';
 import {errors} from 'appium/driver.js';
 import {util} from 'appium/support.js';
 import {Server} from 'rpc-websockets';
@@ -28,6 +27,7 @@ import {
 } from '../build/lib/commands/execute/scroll.js';
 import {getScreenshot} from '../build/lib/commands/screen.js';
 import {FlutterDriver} from '../build/lib/driver.js';
+import {deviceTools} from '../build/lib/ios/device.js';
 import {FlutterCommandTimeoutError} from '../build/lib/sessions/errors.js';
 import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
 import type {LogEntry} from '../build/lib/sessions/log-monitor.js';
@@ -849,32 +849,17 @@ describe('Flutter commands', () => {
         };
         const args = ['--verbose-logging'];
         const env = {TEST_MODE: 'true'};
-        const callChannel = t.mock.fn(async () => {
+        const launch = t.mock.method(deviceTools, 'launchApp', async () => {
           assert.equal(logmon.lastMatch, null, 'clear the old URL before starting the app');
           emitUrl(`http://127.0.0.1:${port}/`);
         });
-        const close = t.mock.fn();
-        const startInstrumentService = t.mock.method(services, 'startInstrumentService', async () => ({
-          callChannel,
-          close,
-        }));
 
         try {
           emitUrl('http://127.0.0.1:1/old=/');
 
           await execute.call(driver, 'flutter:launchApp', ['com.example.app', {arguments: args, environment: env}]);
 
-          assert.deepEqual(startInstrumentService.mock.calls[0].arguments, ['test-udid']);
-          assert.deepEqual(callChannel.mock.calls[0].arguments, [
-            INSTRUMENT_CHANNEL.PROCESS_CONTROL,
-            'launchSuspendedProcessWithDevicePath:bundleIdentifier:environment:arguments:options:',
-            '',
-            'com.example.app',
-            env,
-            args,
-            {StartSuspendedKey: 0, KillExisting: 1},
-          ]);
-          assert.equal(close.mock.callCount(), 1);
+          assert.deepEqual(launch.mock.calls[0].arguments, ['test-udid', 'com.example.app', args, env]);
           assert.equal(driver.connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
           assert.equal(driver.socket?.isolateId, 'isolates/1');
         } finally {

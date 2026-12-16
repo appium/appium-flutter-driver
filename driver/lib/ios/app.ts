@@ -1,33 +1,18 @@
-import {services, INSTRUMENT_CHANNEL} from 'appium-ios-device';
-
 import {log} from './../logger.js';
+import {deviceTools} from './device.js';
 
 /**
- * Launch the given bundle id via instrument service.
+ * Launch the given bundle id on a real device, with the arguments and the environment.
  */
 export const launchApp = async (udid: string, bundleId: string, args = [], env = {}): Promise<boolean> => {
-  let instrumentService;
   try {
-    instrumentService = await services.startInstrumentService(udid);
     log.info(
       `Launching app ${bundleId} with arguments ${JSON.stringify(args)} and env ${JSON.stringify(env)} on device ${udid}`,
     );
-    await instrumentService.callChannel(
-      INSTRUMENT_CHANNEL.PROCESS_CONTROL,
-      'launchSuspendedProcessWithDevicePath:bundleIdentifier:environment:arguments:options:',
-      '',
-      bundleId,
-      env,
-      args,
-      {StartSuspendedKey: 0, KillExisting: 1},
-    );
+    await deviceTools.launchApp(udid, bundleId, args, env);
     return true;
   } catch (err) {
     log.warn(`Failed to launch '${bundleId}'. Original error: ${err.stderr || err.message}`);
     return false;
-  } finally {
-    if (instrumentService) {
-      instrumentService.close();
-    }
   }
 };
