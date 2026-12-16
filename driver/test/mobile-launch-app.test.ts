@@ -11,6 +11,7 @@ import {deviceTools} from '../lib/platforms/ios-device.js';
 import {IosSession} from '../lib/platforms/ios.js';
 import type {MobileVmTransport} from '../lib/platforms/mobile-vm-transport.js';
 import type {PlatformSession} from '../lib/platforms/platform.js';
+import {reConnectFlutterDriver} from '../lib/sessions/session.js';
 import type {LogMonitor} from '../lib/vm/log-monitor.js';
 import {startVmServiceLogMonitor} from '../lib/vm/observatory.js';
 import {FakeVmService, noopLog, tcpPort} from './server.js';
@@ -500,3 +501,45 @@ it('normalizes base64 for the proxied native clipboard endpoint', async () => {
     'label',
   ]);
 });
+
+for (const platform of ['Android', 'iOS'] as const) {
+  it(`${platform}: a reconnect that finishes after the session was stopped leaves no connection`, async () => {
+    const server = await startVmService();
+    const port = tcpPort(server.wss);
+    const release = Promise.withResolvers<void>();
+    const requested = Promise.withResolvers<void>();
+    server.register('getVM', async () => {
+      requested.resolve();
+      await release.promise;
+      return {isolates: [{name: 'main', id: 'isolates/1'}]};
+    });
+    const driver = fakeDriver(platform);
+    const session = driver._platformSession;
+    driver._internalCaps = {
+      platformName: platform,
+      observatoryWsUri: `ws://127.0.0.1:${port}/ws`,
+      skipPortForward: true,
+    };
+
+    try {
+      const reconnect = reConnectFlutterDriver.call(driver, driver._internalCaps, false);
+      const outcome = reconnect.then(
+        () => null,
+        (e: Error) => e,
+      );
+      await requested.promise;
+      // What deleteSession does
+      await session.stop();
+      driver._platformSession = null as never;
+      driver._connectedVmServiceUrl = null;
+      release.resolve();
+
+      assert.match(String(await outcome), /stopped while connecting/);
+      assert.equal((session as unknown as {transport: MobileVmTransport}).transport.socket, null);
+      assert.equal(driver._connectedVmServiceUrl, null);
+    } finally {
+      release.resolve();
+      await server.close();
+    }
+  });
+}

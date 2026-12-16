@@ -67,8 +67,17 @@ export abstract class VmTransport implements FlutterTransport, VmService {
 
   public abstract scrollUntil(request: ScrollUntilRequest): Promise<unknown>;
 
-  /** Starts using a new connection, and drops the previous one. */
+  private disposed = false;
+
+  /**
+   * Starts using a new connection, and drops the previous one.
+   * @throws {Error} The transport was disposed while the connection was being set up; the new connection is closed.
+   */
   public attach(socket: IsolateSocket): void {
+    if (this.disposed) {
+      socket.dispose();
+      throw new Error('The session was stopped while connecting to the Dart VM Service');
+    }
     const previous = this.socket;
     this.socket = socket;
     previous?.dispose();
@@ -84,8 +93,9 @@ export abstract class VmTransport implements FlutterTransport, VmService {
     return previous;
   }
 
-  /** Drops the connection without waiting. */
+  /** Drops the connection without waiting. Final: a connection that finishes later is closed by `attach`. */
   public dispose(): void {
+    this.disposed = true;
     this.socket?.dispose();
     this.socket = null;
   }

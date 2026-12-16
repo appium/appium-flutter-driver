@@ -22,7 +22,10 @@ export const reConnectFlutterDriver = async function (
   try {
     await session.connect({clearLog});
   } finally {
-    this._connectedVmServiceUrl = session.vmServiceUrl;
+    // A stop() during the connect has deleted the session; do not publish its URL
+    if (this._platformSession === session) {
+      this._connectedVmServiceUrl = session.vmServiceUrl;
+    }
   }
 };
 

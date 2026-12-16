@@ -42,6 +42,17 @@ describe('VmTransport', () => {
     assert.equal(transport.socket, next);
   });
 
+  it('closes a connection that is attached after dispose, and stays disposed', () => {
+    const previous = socketDouble();
+    const late = socketDouble();
+    const transport = vmTransport(previous);
+    transport.dispose();
+    assert.throws(() => transport.attach(late as never), /stopped while connecting/);
+    assert.deepEqual(previous.calls, ['dispose']);
+    assert.deepEqual(late.calls, ['dispose']);
+    assert.equal(transport.socket, null);
+  });
+
   it('closes and forgets the connection on detach, and returns it', () => {
     const socket = socketDouble();
     const transport = vmTransport(socket);

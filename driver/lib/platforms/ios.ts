@@ -53,15 +53,15 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
     // One deadline covers the connection attempts and the isolate discovery of each of them.
     const deadline =
       Date.now() + (caps.maxRetryCount ?? DEFAULT_MAX_RETRY_COUNT) * (caps.retryBackoffTime ?? DEFAULT_BACKOFF_TIME_MS);
+    let socket: Awaited<ReturnType<typeof connectSocket>>;
     for (;;) {
       try {
         const setupTimeoutMs = Math.max(1, deadline - Date.now());
-        const socket = await connectSocket.call({log: this.log}, observatoryWsUri, caps, {
+        socket = await connectSocket.call({log: this.log}, observatoryWsUri, caps, {
           preferredIsolateId,
           setupTimeoutMs,
         });
-        this.transport.attach(socket);
-        return;
+        break;
       } catch (e) {
         if (deadline - Date.now() <= PINNED_PORT_POLL_MS) {
           throw e;
@@ -69,6 +69,8 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
         await delay(PINNED_PORT_POLL_MS);
       }
     }
+    // Outside the retry loop: a transport stopped meanwhile must fail, not poll again
+    this.transport.attach(socket);
   }
 
   /**
