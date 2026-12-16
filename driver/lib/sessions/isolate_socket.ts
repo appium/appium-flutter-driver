@@ -38,6 +38,14 @@ interface ExecuteArgs {
   [key: string]: any;
 }
 
+/** A call got no reply within its timeout. */
+export class ReplyTimeoutError extends Error {
+  constructor(message = 'reply timeout') {
+    super(message);
+    this.name = 'ReplyTimeoutError';
+  }
+}
+
 /** How the connection is retried after it drops unexpectedly. */
 const RECONNECT_INTERVAL_MS = 1000;
 const MAX_RECONNECTS = 5;
@@ -61,6 +69,8 @@ export class IsolateSocket extends EventEmitter {
   private nextId = 1;
   private disposed = false;
   private reconnects = 0;
+  /** Whether the current connection has been open: the causes of a failed reconnect are not recorded. */
+  private opened = false;
   private reconnectTimer?: NodeJS.Timeout;
 
   /** @throws If the address is not a valid WebSocket URL. */
@@ -82,7 +92,7 @@ export class IsolateSocket extends EventEmitter {
           ? undefined
           : setTimeout(() => {
               this.pending.delete(id);
-              reject(new Error('reply timeout'));
+              reject(new ReplyTimeoutError());
             }, replyTimeout);
       this.pending.set(id, {resolve, reject, timer});
       this.ws.send(JSON.stringify({jsonrpc: '2.0', method, params, id}), (err) => {
@@ -124,7 +134,7 @@ export class IsolateSocket extends EventEmitter {
         response: any;
       };
     } catch (err) {
-      if (replyTimeout !== undefined && err instanceof Error && err.message === 'reply timeout') {
+      if (replyTimeout !== undefined && err instanceof ReplyTimeoutError) {
         throw new errors.TimeoutError(`No Dart VM reply to ${args.command} within ${replyTimeout} ms`);
       }
       throw err;
@@ -161,6 +171,7 @@ export class IsolateSocket extends EventEmitter {
       this.transportErrorCode = undefined;
       this.closeCode = undefined;
       this.reconnects = 0;
+      this.opened = true;
       this.emit('open');
     });
     ws.on('message', (data) => this.onMessage(data));
@@ -174,9 +185,14 @@ export class IsolateSocket extends EventEmitter {
       if (ws !== this.ws) {
         return;
       }
-      this.closeCode = code;
-      this.rejectPendingCalls();
-      this.emit('close', code);
+      // A failed reconnect says nothing new: keep the cause of the drop it follows
+      const failedReconnect = !this.opened && this.reconnects > 0;
+      this.opened = false;
+      if (!failedReconnect) {
+        this.closeCode = code;
+        this.rejectPendingCalls();
+        this.emit('close', code);
+      }
       this.scheduleReconnect();
     });
   }
@@ -227,8 +243,7 @@ export class IsolateSocket extends EventEmitter {
 
   private recordTransportError = (event: {error?: NodeJS.ErrnoException; code?: string}) => {
     const code = event.error?.code ?? event.code;
-    // A failed reconnect must not overwrite the cause of the original disconnect.
-    if (this.isConnected && typeof code === 'string' && /^[A-Z][A-Z0-9_]+$/.test(code)) {
+    if (this.opened && typeof code === 'string' && /^[A-Z][A-Z0-9_]+$/.test(code)) {
       this.transportErrorCode = code;
     }
   };

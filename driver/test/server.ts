@@ -50,8 +50,17 @@ export class FakeVmService extends EventEmitter {
   }
 
   private async answer(socket: WebSocket, data: string): Promise<void> {
-    const {id, method, params} = JSON.parse(data);
-    const handler = this.handlers.get(method);
+    let request: {id?: number; method?: string; params?: unknown};
+    try {
+      request = JSON.parse(data);
+    } catch {
+      return;
+    }
+    const {id, method, params} = request;
+    if (id === undefined) {
+      return;
+    }
+    const handler = this.handlers.get(String(method));
     let reply: object;
     if (!handler) {
       reply = {error: {code: -32601, message: 'Method not found'}};

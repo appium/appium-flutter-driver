@@ -124,3 +124,46 @@ it('fails a command that calls the socket directly when the Dart VM connection c
   });
   assert.deepEqual(logged, []);
 });
+
+it('keeps the transport error code of a connection that ws drops itself', {timeout: 5000}, async () => {
+  const vm = new FakeVmService({host: '127.0.0.1', port: 0});
+  await new Promise<void>((resolve) => vm.on('listening', resolve));
+  // A text frame that is not UTF-8: ws fails the connection with WS_ERR_INVALID_UTF8
+  vm.register('getVM', (_params, caller) => {
+    caller.send(Buffer.from([0xff]), {binary: false});
+    return new Promise(() => {});
+  });
+  const socket = new IsolateSocket(`ws://127.0.0.1:${tcpPort(vm.wss)}/ws`);
+  try {
+    await new Promise((resolve) => socket.once('open', resolve));
+    await assert.rejects(socket.getVM(), /connection was closed/);
+    assert.match(socket.disconnectDetails, /WS_ERR_INVALID_UTF8, WebSocket close \d+/);
+  } finally {
+    socket.dispose();
+    await vm.close();
+  }
+});
+
+it('keeps the cause of a drop when the reconnects fail', {timeout: 5000}, async () => {
+  const vm = new FakeVmService({host: '127.0.0.1', port: 0});
+  await new Promise<void>((resolve) => vm.on('listening', resolve));
+  vm.register('getVM', (_params, caller) => {
+    caller.close(1001);
+    return new Promise(() => {});
+  });
+  const socket = new IsolateSocket(`ws://127.0.0.1:${tcpPort(vm.wss)}/ws`);
+  const closes: number[] = [];
+  socket.on('close', (code: number) => closes.push(code));
+  try {
+    await new Promise((resolve) => socket.once('open', resolve));
+    await assert.rejects(socket.getVM(), /connection was closed/);
+    // The server is gone before the first reconnect (1 s) and the following ones fail
+    await vm.close();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.deepEqual(closes, [1001]);
+    assert.equal(socket.disconnectDetails, ' (WebSocket close 1001)');
+  } finally {
+    socket.dispose();
+    await vm.close();
+  }
+});
