@@ -144,10 +144,14 @@ describe('FlutterPlugin', () => {
       assert.deepEqual(bridge.pidQueries, ['io.host.App']);
     });
 
-    it('ignores the adb options', async () => {
-      await create(ios({connectTimeout: 300, adbPort: 5038}, {'appium:remoteAdbHost': 'adb.example.com'}), iosResult());
-      assert.equal(plugin.bridgeSpecs[0].adbPort, undefined);
-      assert.equal(plugin.bridgeSpecs[0].remoteAdbHost, undefined);
+    it('rejects the options of other platforms, without calling the driver', async () => {
+      await assert.rejects(create(ios({connectTimeout: 300, adbPort: 5038}), iosResult()), /Unknown.*adbPort/);
+      assert.deepEqual(seen, []);
+    });
+
+    it('ignores the adb capabilities', async () => {
+      await create(ios({connectTimeout: 300}, {'appium:remoteAdbHost': 'adb.example.com'}), iosResult());
+      assert.deepEqual(plugin.bridgeSpecs, [{platform: 'ios', udid: 'SIM-1'}]);
     });
 
     it('leaves the process arguments alone when attaching to a VM service URL', async () => {
@@ -221,6 +225,17 @@ describe('FlutterPlugin', () => {
   it('prefers the adb options of `appium:flutter`', async () => {
     await create(android({connectTimeout: 300, adbPort: 5039}, {'appium:adbPort': 5038}));
     assert.equal(plugin.bridgeSpecs[0].adbPort, 5039);
+  });
+
+  it('validates the adb options and rejects unknown ones, without calling the driver', async () => {
+    for (const [flutter, message] of [
+      [{adbPort: 1.5}, /adbPort' must be an integer between 1 and 65535/],
+      [{remoteAdbHost: ' '}, /remoteAdbHost' must be a non-empty string/],
+      [{dartVmServicePort: 1}, /Unknown.*dartVmServicePort. Known options: adbPort, /],
+    ] as const) {
+      await assert.rejects(create(android({connectTimeout: 300, ...flutter})), message);
+    }
+    assert.deepEqual(seen, []);
   });
 
   it('cannot forward the VM service port through a remote adb server', async () => {

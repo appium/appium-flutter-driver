@@ -4,16 +4,8 @@ import {util} from 'appium/support.js';
 
 import {DEFAULT_CONNECT_TIMEOUT_MS, FLUTTER_CAP, FLUTTER_CONTEXT, NATIVE_CONTEXT} from './constants.js';
 
-const KNOWN_OPTION_KEYS = [
-  'adbPort',
-  'appId',
-  'connectTimeout',
-  'initialContext',
-  'isolateId',
-  'remoteAdbHost',
-  'vmServicePort',
-  'vmServiceUrl',
-];
+/** The options every platform has; the others belong to a platform (see {@link FlutterOptions.platformOptions}). */
+const COMMON_OPTION_KEYS = ['appId', 'connectTimeout', 'initialContext', 'isolateId', 'vmServicePort', 'vmServiceUrl'];
 const VM_SERVICE_URL_PROTOCOLS = ['ws:', 'wss:', 'http:', 'https:'];
 
 /** Validated `appium:flutter` value with the defaults applied. */
@@ -30,10 +22,8 @@ export interface FlutterOptions {
   isolateId?: string;
   /** Package or bundle id of the app; by default the host driver's. */
   appId?: string;
-  /** adb server port (Android). */
-  adbPort?: number;
-  /** adb server host (Android). */
-  remoteAdbHost?: string;
+  /** The other options, unchecked: the platform of the session validates the ones it has. */
+  platformOptions: Record<string, unknown>;
 }
 
 type CapsRecord = Record<string, any>;
@@ -60,16 +50,10 @@ interface FlutterCapsExtraction {
 /** Validates the value of `appium:flutter` (`true` or an object) and applies defaults. */
 export function parseFlutterOptions(raw: unknown): FlutterOptions {
   if (raw === true) {
-    return {connectTimeout: DEFAULT_CONNECT_TIMEOUT_MS, initialContext: FLUTTER_CONTEXT};
+    return {connectTimeout: DEFAULT_CONNECT_TIMEOUT_MS, initialContext: FLUTTER_CONTEXT, platformOptions: {}};
   }
   if (!util.isPlainObject(raw)) {
     throw new errors.InvalidArgumentError(`'${FLUTTER_CAP}' must be true or an object`);
-  }
-  const unknownKeys = Object.keys(raw).filter((k) => !KNOWN_OPTION_KEYS.includes(k));
-  if (unknownKeys.length > 0) {
-    throw new errors.InvalidArgumentError(
-      `Unknown '${FLUTTER_CAP}' option(s): ${unknownKeys.join(', ')}. Known options: ${KNOWN_OPTION_KEYS.join(', ')}`,
-    );
   }
   const {
     connectTimeout = DEFAULT_CONNECT_TIMEOUT_MS,
@@ -78,8 +62,7 @@ export function parseFlutterOptions(raw: unknown): FlutterOptions {
     vmServiceUrl,
     isolateId,
     appId,
-    adbPort,
-    remoteAdbHost,
+    ...platformOptions
   } = raw;
   assertInteger('connectTimeout', connectTimeout, 1);
   if (initialContext !== FLUTTER_CONTEXT && initialContext !== NATIVE_CONTEXT) {
@@ -89,9 +72,6 @@ export function parseFlutterOptions(raw: unknown): FlutterOptions {
   }
   if (vmServicePort !== undefined) {
     assertInteger('vmServicePort', vmServicePort, 1, 65535);
-  }
-  if (adbPort !== undefined) {
-    assertInteger('adbPort', adbPort, 1, 65535);
   }
   if (vmServiceUrl !== undefined) {
     assertVmServiceUrl(vmServiceUrl);
@@ -107,9 +87,6 @@ export function parseFlutterOptions(raw: unknown): FlutterOptions {
   if (appId !== undefined) {
     assertNonEmptyString('appId', appId);
   }
-  if (remoteAdbHost !== undefined) {
-    assertNonEmptyString('remoteAdbHost', remoteAdbHost);
-  }
   return {
     connectTimeout,
     initialContext,
@@ -117,9 +94,24 @@ export function parseFlutterOptions(raw: unknown): FlutterOptions {
     ...(vmServiceUrl === undefined ? {} : {vmServiceUrl}),
     ...(isolateId === undefined ? {} : {isolateId}),
     ...(appId === undefined ? {} : {appId}),
-    ...(adbPort === undefined ? {} : {adbPort}),
-    ...(remoteAdbHost === undefined ? {} : {remoteAdbHost}),
+    platformOptions,
   };
+}
+
+/**
+ * Rejects the platform options that the platform does not have.
+ * @param options The `platformOptions` of the parsed options.
+ * @param known The names of the options the platform has.
+ * @throws InvalidArgumentError listing every option the platform accepts.
+ */
+export function assertKnownPlatformOptions(options: Record<string, unknown>, known: readonly string[]): void {
+  const unknown = Object.keys(options).filter((k) => !known.includes(k));
+  if (unknown.length > 0) {
+    throw new errors.InvalidArgumentError(
+      `Unknown '${FLUTTER_CAP}' option(s): ${unknown.join(', ')}. ` +
+        `Known options: ${[...COMMON_OPTION_KEYS, ...known].sort().join(', ')}`,
+    );
+  }
 }
 
 /**
@@ -256,13 +248,25 @@ function assertVmServiceUrl(value: unknown): asserts value is string {
   }
 }
 
-function assertNonEmptyString(name: string, value: unknown): asserts value is string {
+/**
+ * Checks that an option is a non-empty string.
+ * @param name The option's name.
+ * @param value Its value.
+ */
+export function assertNonEmptyString(name: string, value: unknown): asserts value is string {
   if (typeof value !== 'string' || value.trim() === '') {
     throw new errors.InvalidArgumentError(`'${FLUTTER_CAP}.${name}' must be a non-empty string`);
   }
 }
 
-function assertInteger(name: string, value: unknown, min: number, max?: number): asserts value is number {
+/**
+ * Checks that an option is an integer in a range.
+ * @param name The option's name.
+ * @param value Its value.
+ * @param min The smallest value allowed.
+ * @param max The largest value allowed.
+ */
+export function assertInteger(name: string, value: unknown, min: number, max?: number): asserts value is number {
   if (!Number.isInteger(value) || (value as number) < min || (value as number) > (max ?? Infinity)) {
     const range = max === undefined ? `>= ${min}` : `between ${min} and ${max}`;
     throw new errors.InvalidArgumentError(`'${FLUTTER_CAP}.${name}' must be an integer ${range}`);

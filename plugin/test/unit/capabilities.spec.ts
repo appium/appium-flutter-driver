@@ -1,11 +1,22 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
-import {extractFlutterCaps, parseFlutterOptions, platformOf, requestCap, resultCap} from '../../lib/capabilities.js';
+import {
+  assertKnownPlatformOptions,
+  extractFlutterCaps,
+  parseFlutterOptions,
+  platformOf,
+  requestCap,
+  resultCap,
+} from '../../lib/capabilities.js';
 
 describe('parseFlutterOptions', () => {
   it('applies defaults for `true`', () => {
-    assert.deepEqual(parseFlutterOptions(true), {connectTimeout: 60_000, initialContext: 'FLUTTER'});
+    assert.deepEqual(parseFlutterOptions(true), {
+      connectTimeout: 60_000,
+      initialContext: 'FLUTTER',
+      platformOptions: {},
+    });
   });
 
   it('keeps valid options', () => {
@@ -15,10 +26,13 @@ describe('parseFlutterOptions', () => {
       vmServicePort: 8284,
       isolateId: 'isolates/1',
       appId: 'io.appium.flutter_test_app',
-      adbPort: 5038,
-      remoteAdbHost: 'adb.example.com',
     };
-    assert.deepEqual(parseFlutterOptions(raw), raw);
+    assert.deepEqual(parseFlutterOptions(raw), {...raw, platformOptions: {}});
+  });
+
+  it('leaves the options of a platform to the platform', () => {
+    const {platformOptions} = parseFlutterOptions({adbPort: 'x', other: 1});
+    assert.deepEqual(platformOptions, {adbPort: 'x', other: 1});
   });
 
   it('accepts a VM service URL', () => {
@@ -32,11 +46,13 @@ describe('parseFlutterOptions', () => {
     }
   });
 
-  it('rejects unknown options and lists the known ones', () => {
+  it('rejects the platform options that the platform does not have, and lists the known ones', () => {
+    const {platformOptions} = parseFlutterOptions({dartVmServicePort: 1, adbPort: 5038});
     assert.throws(
-      () => parseFlutterOptions({dartVmServicePort: 1}),
-      /dartVmServicePort.*Known options: .*vmServicePort/,
+      () => assertKnownPlatformOptions(platformOptions, ['adbPort']),
+      /dartVmServicePort\. Known options: adbPort, appId, connectTimeout, .*vmServicePort/,
     );
+    assertKnownPlatformOptions({adbPort: 1}, ['adbPort']);
   });
 
   it('validates every option', () => {
@@ -45,14 +61,12 @@ describe('parseFlutterOptions', () => {
       [{connectTimeout: '5'}, /connectTimeout/],
       [{vmServicePort: 0}, /vmServicePort/],
       [{vmServicePort: 70000}, /vmServicePort/],
-      [{adbPort: 1.5}, /adbPort/],
       [{initialContext: 'WEBVIEW_1'}, /initialContext/],
       [{vmServiceUrl: 'localhost:8283'}, /vmServiceUrl/],
       [{vmServiceUrl: 'ftp://127.0.0.1/'}, /vmServiceUrl/],
       [{vmServiceUrl: 7}, /vmServiceUrl/],
       [{isolateId: ''}, /isolateId/],
       [{appId: 5}, /appId/],
-      [{remoteAdbHost: ' '}, /remoteAdbHost/],
     ];
     for (const [raw, message] of bad) {
       assert.throws(() => parseFlutterOptions(raw), message, JSON.stringify(raw));

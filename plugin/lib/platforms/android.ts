@@ -1,6 +1,15 @@
 import {errors} from 'appium/driver.js';
 
-import {type CapsSource, patchCapability, requestCap, resultCap, type W3CCaps} from '../capabilities.js';
+import {
+  assertInteger,
+  assertKnownPlatformOptions,
+  assertNonEmptyString,
+  type CapsSource,
+  patchCapability,
+  requestCap,
+  resultCap,
+  type W3CCaps,
+} from '../capabilities.js';
 import {FLUTTER_CAP} from '../constants.js';
 import {AndroidBridge} from '../device/android.js';
 import type {LaunchableBridge} from '../device/bridge.js';
@@ -15,6 +24,7 @@ import type {
 } from './platform.js';
 
 const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '::1'];
+const OPTION_KEYS = ['adbPort', 'remoteAdbHost'];
 const OPTIONAL_INTENT_ARGUMENTS_CAP = 'appium:optionalIntentArguments';
 
 /** What an Android device bridge is made for. */
@@ -46,10 +56,21 @@ export class AndroidPlatform implements Platform {
     return platformName === 'android';
   }
 
-  /** Reads the adb server from the options or the request; a remote one cannot be forwarded through. */
+  /**
+   * Reads the adb server from the options (`adbPort`, `remoteAdbHost`) or the request; a remote one cannot be
+   * forwarded through.
+   */
   plan({caps, options}: PlatformRequest): PlatformPlan {
-    const adbPort = options.adbPort ?? numberOrUndefined(requestCap(caps, 'adbPort'));
-    const remoteAdbHost = options.remoteAdbHost ?? stringOrUndefined(requestCap(caps, 'remoteAdbHost'));
+    assertKnownPlatformOptions(options.platformOptions, OPTION_KEYS);
+    const {adbPort: optionPort, remoteAdbHost: optionHost} = options.platformOptions;
+    if (optionPort !== undefined) {
+      assertInteger('adbPort', optionPort, 1, 65535);
+    }
+    if (optionHost !== undefined) {
+      assertNonEmptyString('remoteAdbHost', optionHost);
+    }
+    const adbPort = (optionPort as number | undefined) ?? numberOrUndefined(requestCap(caps, 'adbPort'));
+    const remoteAdbHost = (optionHost as string | undefined) ?? stringOrUndefined(requestCap(caps, 'remoteAdbHost'));
     if (remoteAdbHost && !LOCAL_HOSTS.includes(remoteAdbHost) && !options.vmServiceUrl) {
       // adb opens the forward on the machine of its server, which this host cannot reach
       throw new errors.SessionNotCreatedError(

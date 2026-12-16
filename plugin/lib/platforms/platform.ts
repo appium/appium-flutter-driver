@@ -71,7 +71,7 @@ export interface Platform {
   /** Whether the platform serves sessions with this `platformName` (lower-cased). */
   matches(platformName: string): boolean;
   /**
-   * Checks the request and prepares the session.
+   * Checks the request, including the options of the platform (`platformOptions`), and prepares the session.
    * @throws A session creation error when the request cannot be served.
    */
   plan(request: PlatformRequest): PlatformPlan;

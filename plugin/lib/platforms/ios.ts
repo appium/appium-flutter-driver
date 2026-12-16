@@ -1,11 +1,24 @@
 import {errors} from 'appium/driver.js';
 import {util} from 'appium/support.js';
 
-import {type CapsSource, patchCapability, resultCap, type W3CCaps} from '../capabilities.js';
+import {
+  assertKnownPlatformOptions,
+  type CapsSource,
+  patchCapability,
+  resultCap,
+  type W3CCaps,
+} from '../capabilities.js';
 import {FLUTTER_CAP} from '../constants.js';
 import type {DeviceBridge} from '../device/bridge.js';
 import {isSimulator, SimulatorBridge} from '../device/simulator.js';
-import type {Platform, PlatformAttachment, PlatformDevice, PlatformPlan, ScriptCall} from './platform.js';
+import type {
+  Platform,
+  PlatformAttachment,
+  PlatformDevice,
+  PlatformPlan,
+  PlatformRequest,
+  ScriptCall,
+} from './platform.js';
 
 const PROCESS_ARGUMENTS_CAP = 'appium:processArguments';
 const VM_SERVICE_PORT_FLAG = '--vm-service-port';
@@ -30,8 +43,9 @@ export class IosPlatform implements Platform {
     return platformName === 'ios';
   }
 
-  /** Nothing to check in the request. */
-  plan(): PlatformPlan {
+  /** Takes no options of its own. */
+  plan({options}: PlatformRequest): PlatformPlan {
+    assertKnownPlatformOptions(options.platformOptions, []);
     return {
       pinVmServicePort: pinIosVmServicePort,
       attach: async ({resultCaps}: PlatformAttachment): Promise<PlatformDevice> => {

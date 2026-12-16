@@ -1,6 +1,6 @@
 # Capabilities
 
-Set `appium:flutter` to `true` or to an object. Unknown options are rejected. The capability is removed before the host driver sees the capabilities. It can be in `alwaysMatch`, in the only `firstMatch` entry, or inside `appium:options` (as `flutter`).
+Set `appium:flutter` to `true` or to an object. Unknown options are rejected, and so are the options of another platform. The capability is removed before the host driver sees the capabilities. It can be in `alwaysMatch`, in the only `firstMatch` entry, or inside `appium:options` (as `flutter`).
 
 | Option | Type | Default | Description |
 |---|---|---|---|
@@ -10,8 +10,8 @@ Set `appium:flutter` to `true` or to an object. Unknown options are rejected. Th
 | `isolateId` | string | | Isolate to use; by default the one that has `ext.flutter.driver`. |
 | `appId` | string | the host driver's app id | Package or bundle id of the app. |
 | `initialContext` | `FLUTTER` \| `NATIVE_APP` | `FLUTTER` | Context the session starts in. |
-| `adbPort` | integer | the host's | adb server port (Android only). |
-| `remoteAdbHost` | string | the host's | adb server host (Android only). |
+| `adbPort` | integer | the host's | Android only: adb server port. |
+| `remoteAdbHost` | string | the host's | Android only: adb server host. |
 
 ## Behaviour
 
