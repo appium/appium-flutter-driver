@@ -1,6 +1,6 @@
 import {type ContextCommands, getContexts, getCurrentContext, setContext} from './context.js';
 import {clear, click, type ElementCommands, getText, setValue} from './element.js';
-import {execute, executeAsync, type ExecuteCommands} from './execute.js';
+import {execute, type ExecuteCommands} from './execute.js';
 import {getScreenshot, type ScreenshotCommands} from './screenshot.js';
 
 /** Every command the mixins add to the plugin. */
@@ -14,7 +14,7 @@ export const commands = {
   clear,
   click,
   execute,
-  executeAsync,
+  executeAsync: execute,
   getContexts,
   getCurrentContext,
   getScreenshot,

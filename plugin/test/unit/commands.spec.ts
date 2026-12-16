@@ -183,8 +183,10 @@ describe('commands in the FLUTTER context', () => {
           ['enter_text', 'abc'],
         ],
       );
+      const sentBefore = driverRequests().length;
       await assert.rejects(plugin.setValue(noNext, driver, 5, field), {name: 'InvalidArgumentError'});
       await assert.rejects(plugin.setValue(noNext, driver, ['a', 'b'], field), {name: 'InvalidArgumentError'});
+      assert.equal(driverRequests().length, sentBefore, 'invalid text does not focus the field');
     });
 
     it('clear enters an empty text', async () => {

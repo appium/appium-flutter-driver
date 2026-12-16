@@ -60,7 +60,7 @@ export async function setValue(
   text: unknown,
   elementId: string,
 ) {
-  return await onElement(this, next, driver, elementId, (ctx, finder) => enterText(ctx, finder, textOf(text)));
+  return await onElement(this, next, driver, elementId, (ctx, finder) => enterText(ctx, finder, text));
 }
 
 /**
@@ -84,10 +84,10 @@ async function onElement<T>(
   elementId: string,
   run: (ctx: CommandContext, finder: Finder) => Promise<T>,
 ): Promise<T> {
-  const finder = decodeFinder(elementId);
   if (!host._session) {
     return await next();
   }
+  const finder = decodeFinder(elementId);
   if (!host._inFlutterContext) {
     if (finder) {
       throw new errors.InvalidContextError(`Finders work in the ${FLUTTER_CONTEXT} context: switch to it first`);
@@ -104,16 +104,12 @@ async function onElement<T>(
 
 const tap = (ctx: CommandContext, finder: Finder) => ctx.command('tap', {finder});
 
-async function enterText(ctx: CommandContext, finder: Finder, text: string): Promise<null> {
+async function enterText(ctx: CommandContext, finder: Finder, text: unknown): Promise<null> {
+  if (typeof text !== 'string') {
+    // Checked before the tap, so invalid input does not focus the field
+    throw new errors.InvalidArgumentError(`Invalid text: ${JSON.stringify(text)}`);
+  }
   await tap(ctx, finder); // acquire focus
   await ctx.command('enter_text', {args: {text}});
   return null;
-}
-
-/** The text of a `setValue` call, which must be one string. */
-function textOf(value: unknown): string {
-  if (typeof value === 'string') {
-    return value;
-  }
-  throw new errors.InvalidArgumentError(`Invalid text: ${JSON.stringify(value)}`);
 }

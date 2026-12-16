@@ -45,10 +45,10 @@ export type W3CCaps = W3CCapabilities<Constraints>;
 type LooseW3CCaps = {alwaysMatch?: CapsRecord; firstMatch?: CapsRecord[]};
 
 /** Entry that carried `appium:flutter`: `'alwaysMatch'` or an index into `firstMatch`. */
-export type CapsSource = 'alwaysMatch' | number;
+type CapsSource = 'alwaysMatch' | number;
 
 /** Result of {@link extractFlutterCaps}. */
-export interface FlutterCapsExtraction {
+interface FlutterCapsExtraction {
   /** Present only when the `appium:flutter` capability was requested. */
   options?: FlutterOptions;
   /** Copy of the input without `appium:flutter` (and with `appium:options` promoted where needed). */

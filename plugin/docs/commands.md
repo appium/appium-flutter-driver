@@ -40,7 +40,7 @@ A finder argument is a finder id, a W3C element object (not the legacy `{ELEMENT
 | Script | Arguments | Result |
 |---|---|---|
 | `clickElement` | finder, `{timeout}` (default 1000) | |
-| `longTap` | finder, `{durationMilliseconds, frequency}` | |
+| `longTap` | finder; optional `{durationMilliseconds, frequency}`, defaulting to 1000 ms at 60 Hz (both optional, a missing object works too) | |
 | `enterText` | text | Reply. |
 | `setTextEntryEmulation` | enabled | Reply. |
 | `sendTextInputAction` | one of Flutter's `TextInputAction` names | Needs Flutter 3.19. |

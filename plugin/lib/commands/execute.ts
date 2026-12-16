@@ -39,16 +39,5 @@ export async function execute(
     throw new errors.UnsupportedOperationError(`Command not supported: "${script}"`);
   }
   // Outside the FLUTTER context this fails with a context error, for known and unknown commands alike
-  return await withFlutter(this, driver, async (ctx) => await (handler as Handler)(ctx, args));
-}
-
-/** Same as {@link execute}; the Flutter commands have no callback. */
-export async function executeAsync(
-  this: CommandHost,
-  next: Next,
-  driver: ExternalDriver,
-  script: string,
-  args: unknown[] = [],
-): Promise<unknown> {
-  return await execute.call(this, next, driver, script, args);
+  return await withFlutter(this, driver, (ctx) => (handler as Handler)(ctx, args));
 }

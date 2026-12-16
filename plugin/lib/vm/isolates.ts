@@ -5,14 +5,12 @@ import type {VmClient} from './client.js';
 export const DRIVER_EXTENSION = 'ext.flutter.driver';
 
 /** An isolate as `getVM` lists it. */
-export interface IsolateRef {
+interface IsolateRef {
   id: string;
-  name?: string;
-  isolateGroupId?: string;
 }
 
 /** What the plugin reads from `getVM`. */
-export interface VmInfo {
+interface VmInfo {
   pid?: number;
   isolates?: IsolateRef[];
 }
@@ -30,18 +28,8 @@ export async function getVm(client: VmClient, timeoutMs?: number): Promise<VmInf
   return await client.call<VmInfo>('getVM', {}, timeoutMs);
 }
 
-/**
- * Whether the isolate serves the Flutter driver extension.
- * @param isolateId The isolate to ask.
- * @param timeoutMs Deadline for the reply; the client's default when absent.
- */
-export async function hasDriverExtension(client: VmClient, isolateId: string, timeoutMs?: number): Promise<boolean> {
-  const isolate = await client.call<{extensionRPCs?: string[] | null}>('getIsolate', {isolateId}, timeoutMs);
-  return Array.isArray(isolate?.extensionRPCs) && isolate.extensionRPCs.includes(DRIVER_EXTENSION);
-}
-
 /** How {@link selectDriverIsolate} chooses. */
-export interface SelectIsolateOptions {
+interface SelectIsolateOptions {
   /** Required isolate: it is used if it has the extension, or the selection fails. */
   required?: string | number;
   /** Isolate to keep using across a reconnect; falls back to any isolate when it is gone or lacks the extension. */
@@ -93,4 +81,14 @@ export async function selectDriverIsolate(client: VmClient, options: SelectIsola
     }
   }
   throw new DriverExtensionNotFoundError();
+}
+
+/**
+ * Whether the isolate serves the Flutter driver extension.
+ * @param isolateId The isolate to ask.
+ * @param timeoutMs Deadline for the reply; the client's default when absent.
+ */
+async function hasDriverExtension(client: VmClient, isolateId: string, timeoutMs?: number): Promise<boolean> {
+  const isolate = await client.call<{extensionRPCs?: string[] | null}>('getIsolate', {isolateId}, timeoutMs);
+  return Array.isArray(isolate?.extensionRPCs) && isolate.extensionRPCs.includes(DRIVER_EXTENSION);
 }

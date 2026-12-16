@@ -89,9 +89,9 @@ export class FlutterSession {
   }
 
   /** Calls a VM service method on the open connection. */
-  async call<T = any>(method: string, params: Record<string, unknown> = {}, timeoutMs?: number): Promise<T> {
+  async call<T = any>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     await this.ensureConnected();
-    return await (this.client as VmClient).call<T>(method, params, timeoutMs);
+    return await (this.client as VmClient).call<T>(method, params);
   }
 
   /** The isolate the commands go to, once connected. */
@@ -100,10 +100,10 @@ export class FlutterSession {
   }
 
   /** Drops the connection and connects again, which also selects the isolate anew. */
-  async reconnect(appId?: string): Promise<void> {
+  async reconnect(): Promise<void> {
     await this.connecting?.catch(() => {});
     await this.drop();
-    await this.ensureConnected(appId);
+    await this.ensureConnected();
   }
 
   /**

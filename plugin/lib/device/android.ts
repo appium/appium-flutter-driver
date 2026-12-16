@@ -20,7 +20,7 @@ export interface AdbTools {
 }
 
 /** What an {@link AndroidBridge} needs to reach the device. */
-export interface AndroidBridgeOptions {
+interface AndroidBridgeOptions {
   /** A free local port for a port forward. */
   allocatePort: () => Promise<number>;
   /** Serial of the device; the only or first device when absent. */

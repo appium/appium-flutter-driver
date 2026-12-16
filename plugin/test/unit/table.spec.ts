@@ -206,7 +206,19 @@ describe('flutter: scripts', () => {
       assert.deepEqual(last(), {...BUTTON, dx: 0, dy: 0, duration: 600_000, frequency: 30, command: 'scroll'});
       await run('longTap', button);
       assert.deepEqual([last()?.duration, last()?.frequency], [1_000_000, 60]);
-      await assert.rejects(run('longTap', button, {durationMilliseconds: '1'}), {name: 'InvalidArgumentError'});
+      for (const bad of [
+        {durationMilliseconds: '1'},
+        {durationMilliseconds: -1},
+        {durationMilliseconds: Infinity},
+        {durationMilliseconds: NaN},
+        {frequency: 0},
+        {frequency: -30},
+        {frequency: Infinity},
+      ]) {
+        await assert.rejects(run('longTap', button, bad), {name: 'InvalidArgumentError'}, JSON.stringify(bad));
+      }
+      await run('longTap', button, {durationMilliseconds: 0});
+      assert.equal(last()?.duration, 0);
     });
   });
 
