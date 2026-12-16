@@ -24,8 +24,6 @@ export interface VmClientOptions {
 }
 
 interface Pending {
-  method: string;
-  timeoutMs: number;
   timer: NodeJS.Timeout;
   resolve: (value: any) => void;
   reject: (error: Error) => void;
@@ -110,7 +108,7 @@ export class VmClient {
         },
         Math.min(timeoutMs, MAX_TIMEOUT_MS),
       );
-      this.pending.set(id, {method, timeoutMs, timer, resolve, reject});
+      this.pending.set(id, {timer, resolve, reject});
       this.socket.send(payload, (err) => {
         if (err) {
           this.settle(id, (p) => p.reject(new VmConnectionClosedError(this.details())));
@@ -133,7 +131,6 @@ export class VmClient {
       queueMicrotask(() => cancelled || safely(() => listener(error)));
       return () => {
         cancelled = true;
-        return true;
       };
     }
     this.closeListeners.add(listener);

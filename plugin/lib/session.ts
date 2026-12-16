@@ -85,10 +85,7 @@ export class FlutterSession {
   async close(): Promise<void> {
     this.closed = true;
     await this.connecting?.catch(() => {});
-    const client = this.client;
-    this.client = undefined;
-    this.isolateId = undefined;
-    await client?.close();
+    await this.drop();
     await this.options.bridge.release();
   }
 
@@ -152,6 +149,7 @@ export class FlutterSession {
       required: this.options.isolateId,
       preferred: this.lastIsolateId,
       deadline,
+      vm,
     });
     this.lastIsolateId = this.isolateId;
     if (this.closed) {

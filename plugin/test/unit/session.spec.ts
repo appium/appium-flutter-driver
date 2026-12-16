@@ -47,6 +47,23 @@ describe('FlutterSession', () => {
     assert.equal(session.vmServiceUrl, vm.url);
   });
 
+  it('reads the VM once per connection attempt, also when it reconnects', async () => {
+    open();
+    await session.ensureConnected('io.example.app');
+    assert.deepEqual(
+      vm.requests.map((r) => r.method),
+      ['getVM', 'getIsolate'],
+    );
+    vm.drop();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    vm.requests.length = 0;
+    await session.ensureConnected('io.example.app');
+    assert.deepEqual(
+      vm.requests.map((r) => r.method),
+      ['getVM', 'getIsolate'],
+    );
+  });
+
   it('shares one attempt between concurrent callers', async () => {
     open();
     await Promise.all([1, 2, 3].map(() => session.ensureConnected('io.example.app')));

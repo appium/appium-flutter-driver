@@ -39,6 +39,16 @@ describe('isolates', () => {
       assert.equal(await selectDriverIsolate(client), 'isolates/2');
     });
 
+    it('uses the VM info it is given instead of asking again', async () => {
+      const vmInfo = await getVm(client);
+      vm.requests.length = 0;
+      assert.equal(await selectDriverIsolate(client, {vm: vmInfo}), 'isolates/2');
+      assert.deepEqual(
+        vm.requests.map((r) => r.method),
+        ['getIsolate', 'getIsolate'],
+      );
+    });
+
     it('prefers the previous isolate while it still has the extension', async () => {
       assert.equal(await selectDriverIsolate(client, {preferred: 'isolates/3'}), 'isolates/3');
       assert.equal(await selectDriverIsolate(client, {preferred: 3}), 'isolates/3');
