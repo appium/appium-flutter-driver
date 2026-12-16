@@ -1126,8 +1126,8 @@ describe('Flutter commands', () => {
       await assertTappable(flutterDriver, {label: 'Help tooltip'}, 600);
 
       assert.equal(calls.length, 4);
-      assert.deepEqual(JSON.parse(Buffer.from(calls[0][1] as string, 'base64').toString()), rawFinder);
-      assert.deepEqual(JSON.parse(Buffer.from(calls[1][1] as string, 'base64').toString()), rawFinder);
+      assert.deepEqual(JSON.parse(Buffer.from(calls[0][1] as string, 'base64url').toString()), rawFinder);
+      assert.deepEqual(JSON.parse(Buffer.from(calls[1][1] as string, 'base64url').toString()), rawFinder);
       assert.deepEqual(JSON.parse(Buffer.from(calls[2][1] as string, 'base64url').toString()), {
         finderType: 'ByText',
         text: 'Submit',
