@@ -81,5 +81,8 @@
   "appium": {
     "pluginName": "flutter",
     "mainClass": "FlutterPlugin"
+  },
+  "allowScripts": {
+    "@appium/coresim": true
   }
 }
