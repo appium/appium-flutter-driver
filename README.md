@@ -40,6 +40,26 @@ If you'd like to test a release app, which can be released from app store as-is,
         - `"appium:settings[disableIdLocatorAutocompletion]": true` or configuring `disableIdLocatorAutocompletion` via [Settings API](https://appium.io/docs/en/latest/guides/settings/) would be necessary to make `resource-id` idea work without any package name prefix like Android compose.
         - e.g. https://github.com/flutter/flutter/issues/17988#issuecomment-1867097631
 
+## Supported platforms and versions
+
+The minimum versions come from the dependencies listed below.
+
+| Target | Minimum version |
+| --- | --- |
+| Flutter SDK | No explicit minimum |
+| Android | 8.0 (API 26) with [UiAutomator2](https://appium.github.io/appium-uiautomator2-driver/latest/getting-started/#system-requirements) |
+| iOS | 26.0 for full [XCUITest 13.x support](https://appium.github.io/appium-xcuitest-driver/latest/getting-started/system-requirements/#device-os-to-driver) |
+| Chrome on macOS, Windows, and Linux | Previous stable release (rolling) |
+| ChromeDriver | 2.32.0 for W3C sessions in [`appium-chromedriver` 11.2.7](https://github.com/appium/appium-android/blob/0c18332758239a17476798125db57e74aaceb374/packages/chromedriver/lib/commands/session.ts#L9-L11) |
+| Microsoft Edge on Windows | Previous stable release (rolling) |
+| Native macOS apps | macOS 12 (Flutter 3.50) |
+| Native Windows apps | Windows 10 (Flutter 3.50) |
+
+- **Flutter SDK** — Appium Flutter Driver has historically worked with Flutter [1.x](https://github.com/appium/appium-flutter-driver/issues/14#issuecomment-525193418), [2.x](https://github.com/appium/appium-flutter-driver/issues/687), and 3.x. For the `FLUTTER` context, [enable the Flutter driver extension](#usage-and-requirement) in a debug or profile build on mobile or a debug build on native desktop. Release builds do not support this context.
+- **iOS** — XCUITest 13.x fully supports iOS 26.x and 27.x. iOS 15–18 may work but are untested with this driver version. The sample app's deployment target is iOS 15.0.
+- **Web and desktop** — [Flutter 3.50](https://docs.flutter.dev/reference/supported-platforms) supports the latest two releases of Chrome and Edge, macOS 12 through 27, and Windows 10 and 11. Check the deployment requirements for your Flutter SDK version. Appium Flutter Driver does not support Firefox, Safari, or native Linux apps.
+- **ChromeDriver** — The W3C minimum alone does not guarantee Flutter web compatibility. For [desktop browser sessions](#desktop-chromium-flutter-web), use a WebDriver that matches your browser version.
+
 ## Installation
 
 This driver requires Appium 4, Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, and npm 10 or newer. For Appium 3, use Appium Flutter Driver 4.7.0, the last release that supports it (`appium driver install --source=npm appium-flutter-driver@4.7.0`).
@@ -98,7 +118,7 @@ Use the existing Flutter finders in the `FLUTTER` context. Ending the Appium ses
 
 Windows also supports Microsoft Edge. Install Edge and a matching Microsoft Edge WebDriver on the Appium host, set `MSEDGEDRIVER_EXECUTABLE` to the absolute path of `msedgedriver.exe`, and request `platformName: 'Windows'` with `browserName: 'MicrosoftEdge'`.
 
-For Chrome, install Chrome on the Appium host and set `CHROMEDRIVER_EXECUTABLE` to the absolute path of a matching ChromeDriver before starting Appium. Serve a Flutter web test build that calls `enableFlutterDriverExtension()` before `runApp()`.
+For Chrome, install Chrome on the Appium host and set `CHROMEDRIVER_EXECUTABLE` to the absolute path of a [matching ChromeDriver](https://developer.chrome.com/docs/chromedriver/downloads/version-selection) before starting Appium. Serve a Flutter web test build that calls `enableFlutterDriverExtension()` before `runApp()`.
 
 In the Flutter web test entry point, import `driverLog` from `package:flutter_driver/flutter_driver.dart` and set `driverLog = (source, message) => debugPrint('$source: $message');` before enabling the extension. Flutter 3.41’s default driver logger writes to stderr, which can prevent failed commands from publishing their reply in a browser. See the [counter entry point](example/flutter_test_app/lib/main.dart).
 
