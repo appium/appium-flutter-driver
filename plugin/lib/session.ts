@@ -121,15 +121,6 @@ export class FlutterSession {
     return this.options.devicePort;
   }
 
-  /**
-   * Starts or brings forward the app through the device, with extra start arguments.
-   * @param appId The app's package.
-   * @param intentArguments Extra arguments of the start intent.
-   */
-  async launch(appId: string, intentArguments: string): Promise<void> {
-    await this.options.bridge.launch(appId, intentArguments);
-  }
-
   /** Ends the session: waits for a connection attempt in flight, closes the connection and removes the port forward. */
   async close(): Promise<void> {
     this.closed = true;

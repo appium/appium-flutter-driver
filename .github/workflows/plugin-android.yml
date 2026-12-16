@@ -1,6 +1,6 @@
 name: Plugin Android e2e
 
-# Runs example/nodejs/src/plugin-android.test.mts on an Android emulator against @appium/flutter-plugin.
+# Runs example/nodejs/src/plugin.test.mts (FLUTTER_TEST_PLATFORM=android) on an Android emulator against @appium/flutter-plugin.
 # The app comes from its GitHub release, or from a build when that version is not released yet.
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ on:
       - 'example/flutter_test_app/**'
       - 'example/dart/**'
       - 'example/nodejs/package.json'
-      - 'example/nodejs/src/plugin-android.test.mts'
+      - 'example/nodejs/src/plugin.test.mts'
       - 'example/nodejs/src/scenarios.mts'
       - '.github/actions/*test-app*/**'
       - '.github/workflows/plugin-android.yml'
@@ -123,12 +123,13 @@ jobs:
       with:
         api-level: ${{ env.API_LEVEL }}
         arch: ${{ env.ARCH }}
-        script: node --test --test-force-exit example/nodejs/src/plugin-android.test.mts
+        script: node --test --test-force-exit example/nodejs/src/plugin.test.mts
         target: google_apis
         profile: Nexus 5X
         disable-spellchecker: true
         disable-animations: true
       env:
+        FLUTTER_TEST_PLATFORM: android
         FLUTTER_TEST_APP: ${{ steps.app.outputs.path }}
 
     - name: Save server output

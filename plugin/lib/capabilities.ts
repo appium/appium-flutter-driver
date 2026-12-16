@@ -4,16 +4,8 @@ import {util} from 'appium/support.js';
 
 import {DEFAULT_CONNECT_TIMEOUT_MS, FLUTTER_CAP, FLUTTER_CONTEXT, NATIVE_CONTEXT} from './constants.js';
 
-const KNOWN_OPTION_KEYS = [
-  'adbPort',
-  'appId',
-  'connectTimeout',
-  'initialContext',
-  'isolateId',
-  'remoteAdbHost',
-  'vmServicePort',
-  'vmServiceUrl',
-];
+/** The options every platform has; the others belong to a platform (see {@link FlutterOptions.platformOptions}). */
+const COMMON_OPTION_KEYS = ['appId', 'connectTimeout', 'initialContext', 'isolateId', 'vmServicePort', 'vmServiceUrl'];
 const VM_SERVICE_URL_PROTOCOLS = ['ws:', 'wss:', 'http:', 'https:'];
 
 /** Validated `appium:flutter` value with the defaults applied. */
@@ -30,10 +22,8 @@ export interface FlutterOptions {
   isolateId?: string;
   /** Package or bundle id of the app; by default the host driver's. */
   appId?: string;
-  /** adb server port (Android). */
-  adbPort?: number;
-  /** adb server host (Android). */
-  remoteAdbHost?: string;
+  /** The other options, unchecked: the platform of the session validates the ones it has. */
+  platformOptions: Record<string, unknown>;
 }
 
 type CapsRecord = Record<string, any>;
@@ -45,7 +35,7 @@ export type W3CCaps = W3CCapabilities<Constraints>;
 type LooseW3CCaps = {alwaysMatch?: CapsRecord; firstMatch?: CapsRecord[]};
 
 /** Entry that carried `appium:flutter`: `'alwaysMatch'` or an index into `firstMatch`. */
-type CapsSource = 'alwaysMatch' | number;
+export type CapsSource = 'alwaysMatch' | number;
 
 /** Result of {@link extractFlutterCaps}. */
 interface FlutterCapsExtraction {
@@ -60,16 +50,10 @@ interface FlutterCapsExtraction {
 /** Validates the value of `appium:flutter` (`true` or an object) and applies defaults. */
 export function parseFlutterOptions(raw: unknown): FlutterOptions {
   if (raw === true) {
-    return {connectTimeout: DEFAULT_CONNECT_TIMEOUT_MS, initialContext: FLUTTER_CONTEXT};
+    return {connectTimeout: DEFAULT_CONNECT_TIMEOUT_MS, initialContext: FLUTTER_CONTEXT, platformOptions: {}};
   }
   if (!util.isPlainObject(raw)) {
     throw new errors.InvalidArgumentError(`'${FLUTTER_CAP}' must be true or an object`);
-  }
-  const unknownKeys = Object.keys(raw).filter((k) => !KNOWN_OPTION_KEYS.includes(k));
-  if (unknownKeys.length > 0) {
-    throw new errors.InvalidArgumentError(
-      `Unknown '${FLUTTER_CAP}' option(s): ${unknownKeys.join(', ')}. Known options: ${KNOWN_OPTION_KEYS.join(', ')}`,
-    );
   }
   const {
     connectTimeout = DEFAULT_CONNECT_TIMEOUT_MS,
@@ -78,8 +62,7 @@ export function parseFlutterOptions(raw: unknown): FlutterOptions {
     vmServiceUrl,
     isolateId,
     appId,
-    adbPort,
-    remoteAdbHost,
+    ...platformOptions
   } = raw;
   assertInteger('connectTimeout', connectTimeout, 1);
   if (initialContext !== FLUTTER_CONTEXT && initialContext !== NATIVE_CONTEXT) {
@@ -89,9 +72,6 @@ export function parseFlutterOptions(raw: unknown): FlutterOptions {
   }
   if (vmServicePort !== undefined) {
     assertInteger('vmServicePort', vmServicePort, 1, 65535);
-  }
-  if (adbPort !== undefined) {
-    assertInteger('adbPort', adbPort, 1, 65535);
   }
   if (vmServiceUrl !== undefined) {
     assertVmServiceUrl(vmServiceUrl);
@@ -107,9 +87,6 @@ export function parseFlutterOptions(raw: unknown): FlutterOptions {
   if (appId !== undefined) {
     assertNonEmptyString('appId', appId);
   }
-  if (remoteAdbHost !== undefined) {
-    assertNonEmptyString('remoteAdbHost', remoteAdbHost);
-  }
   return {
     connectTimeout,
     initialContext,
@@ -117,9 +94,24 @@ export function parseFlutterOptions(raw: unknown): FlutterOptions {
     ...(vmServiceUrl === undefined ? {} : {vmServiceUrl}),
     ...(isolateId === undefined ? {} : {isolateId}),
     ...(appId === undefined ? {} : {appId}),
-    ...(adbPort === undefined ? {} : {adbPort}),
-    ...(remoteAdbHost === undefined ? {} : {remoteAdbHost}),
+    platformOptions,
   };
+}
+
+/**
+ * Rejects the platform options that the platform does not have.
+ * @param options The `platformOptions` of the parsed options.
+ * @param known The names of the options the platform has.
+ * @throws InvalidArgumentError listing every option the platform accepts.
+ */
+export function assertKnownPlatformOptions(options: Record<string, unknown>, known: readonly string[]): void {
+  const unknown = Object.keys(options).filter((k) => !known.includes(k));
+  if (unknown.length > 0) {
+    throw new errors.InvalidArgumentError(
+      `Unknown '${FLUTTER_CAP}' option(s): ${unknown.join(', ')}. ` +
+        `Known options: ${[...COMMON_OPTION_KEYS, ...known].sort().join(', ')}`,
+    );
+  }
 }
 
 /**
@@ -183,7 +175,7 @@ export function platformOf(w3c: W3CCaps): string | undefined {
 }
 
 /** Value of a request capability (`appium:<name>`) from `alwaysMatch`, else from the first `firstMatch` entry that has it. */
-export function requestCap(w3c: W3CCaps, name: string): unknown {
+export function getRequestCap(w3c: W3CCaps, name: string): unknown {
   const {alwaysMatch, firstMatch} = w3c as LooseW3CCaps;
   for (const entry of [alwaysMatch, ...(firstMatch ?? [])]) {
     if (util.isPlainObject(entry) && `appium:${name}` in entry) {
@@ -193,13 +185,20 @@ export function requestCap(w3c: W3CCaps, name: string): unknown {
   return undefined;
 }
 
-const OPTIONAL_INTENT_ARGUMENTS_CAP = 'appium:optionalIntentArguments';
-
 /**
- * Adds the VM service extras to `appium:optionalIntentArguments`, in the entry that carried the capability (every
- * `firstMatch` candidate if one has its own value: Appium rejects the key in both places).
+ * Sets a capability in the entry that carried `appium:flutter` (every `firstMatch` candidate if one has its own
+ * value: Appium rejects the key in both places).
+ * @param caps The requested capabilities.
+ * @param source Where `appium:flutter` was requested.
+ * @param name The capability, with its `appium:` prefix.
+ * @param patch Returns the new value for the current one.
  */
-export function pinAndroidVmServicePort(caps: W3CCaps, source: CapsSource, port: number): W3CCaps {
+export function patchCapability(
+  caps: W3CCaps,
+  source: CapsSource,
+  name: string,
+  patch: (current: any) => unknown,
+): W3CCaps {
   const result = structuredClone(caps) as LooseW3CCaps;
   const candidates = (result.firstMatch ?? []).filter((e) => util.isPlainObject(e));
   let targets: CapsRecord[];
@@ -207,47 +206,41 @@ export function pinAndroidVmServicePort(caps: W3CCaps, source: CapsSource, port:
     if (!util.isPlainObject(result.alwaysMatch)) {
       throw new errors.InvalidArgumentError(`Cannot find the capability set that requested '${FLUTTER_CAP}'`);
     }
-    targets = candidates.some((e) => OPTIONAL_INTENT_ARGUMENTS_CAP in e) ? candidates : [result.alwaysMatch];
+    targets = candidates.some((e) => name in e) ? candidates : [result.alwaysMatch];
   } else {
     const target = result.firstMatch?.[source];
     if (!util.isPlainObject(target)) {
       throw new errors.InvalidArgumentError(`Cannot find the capability set that requested '${FLUTTER_CAP}'`);
     }
-    if (util.isPlainObject(result.alwaysMatch) && OPTIONAL_INTENT_ARGUMENTS_CAP in result.alwaysMatch) {
+    if (util.isPlainObject(result.alwaysMatch) && name in result.alwaysMatch) {
       throw new errors.InvalidArgumentError(
-        `'${OPTIONAL_INTENT_ARGUMENTS_CAP}' is in alwaysMatch, so '${FLUTTER_CAP}' must be in alwaysMatch too`,
+        `'${name}' is in alwaysMatch, so '${FLUTTER_CAP}' must be in alwaysMatch too`,
       );
     }
     targets = [target];
   }
   for (const target of targets) {
-    const current = target[OPTIONAL_INTENT_ARGUMENTS_CAP];
-    if (current !== undefined && typeof current !== 'string') {
-      throw new errors.InvalidArgumentError(`'${OPTIONAL_INTENT_ARGUMENTS_CAP}' must be a string`);
-    }
-    target[OPTIONAL_INTENT_ARGUMENTS_CAP] = withVmServiceExtras(current ?? '', port);
+    target[name] = patch(target[name]);
   }
   return result as W3CCaps;
 }
 
-/** Puts the VM service extras in front of `args`, dropping earlier ones for the same flags. */
-export function withVmServiceExtras(args: string, port: number): string {
-  // Split into shell-like words (quoted text stays in one word) and drop only the flags that really are flags
-  const words = args.match(/(?:"(?:[^"\\]|\\.)*"|'[^']*'|\S)+/g) ?? [];
-  const kept: string[] = [];
-  for (let i = 0; i < words.length; i++) {
-    const [flag, name] = [words[i], words[i + 1]];
-    if ((flag === '--ei' && name === 'vm-service-port') || (flag === '--ez' && name === 'disable-service-auth-codes')) {
-      i += 2;
-    } else {
-      kept.push(flag);
-    }
+/**
+ * Value of a request capability (`appium:<name>`) that applies to every session the request can create: the one in
+ * `alwaysMatch`, else the one in the only `firstMatch` entry. With several candidates the driver picks one, so none is sure.
+ */
+export function getGuaranteedCap(w3c: W3CCaps, name: string): unknown {
+  const {alwaysMatch, firstMatch} = w3c as LooseW3CCaps;
+  const key = `appium:${name}`;
+  if (util.isPlainObject(alwaysMatch) && key in alwaysMatch) {
+    return alwaysMatch[key];
   }
-  return ['--ei vm-service-port', String(port), '--ez disable-service-auth-codes true', ...kept].join(' ');
+  const candidates = (firstMatch ?? []).filter((e) => util.isPlainObject(e));
+  return candidates.length === 1 && (firstMatch?.length ?? 0) === 1 ? candidates[0][key] : undefined;
 }
 
 /** Reads a value from the capabilities a host driver returned, with or without the `appium:` prefix. */
-export function resultCap(caps: unknown, name: string): string | undefined {
+export function getResultCap(caps: unknown, name: string): string | undefined {
   if (!util.isPlainObject(caps)) {
     return undefined;
   }
@@ -269,13 +262,25 @@ function assertVmServiceUrl(value: unknown): asserts value is string {
   }
 }
 
-function assertNonEmptyString(name: string, value: unknown): asserts value is string {
+/**
+ * Checks that an option is a non-empty string.
+ * @param name The option's name.
+ * @param value Its value.
+ */
+export function assertNonEmptyString(name: string, value: unknown): asserts value is string {
   if (typeof value !== 'string' || value.trim() === '') {
     throw new errors.InvalidArgumentError(`'${FLUTTER_CAP}.${name}' must be a non-empty string`);
   }
 }
 
-function assertInteger(name: string, value: unknown, min: number, max?: number): asserts value is number {
+/**
+ * Checks that an option is an integer in a range.
+ * @param name The option's name.
+ * @param value Its value.
+ * @param min The smallest value allowed.
+ * @param max The largest value allowed.
+ */
+export function assertInteger(name: string, value: unknown, min: number, max?: number): asserts value is number {
   if (!Number.isInteger(value) || (value as number) < min || (value as number) > (max ?? Infinity)) {
     const range = max === undefined ? `>= ${min}` : `between ${min} and ${max}`;
     throw new errors.InvalidArgumentError(`'${FLUTTER_CAP}.${name}' must be an integer ${range}`);

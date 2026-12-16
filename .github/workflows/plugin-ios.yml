@@ -1,0 +1,136 @@
+name: Plugin iOS e2e
+
+# Runs example/nodejs/src/plugin.test.mts (FLUTTER_TEST_PLATFORM=ios) on an iOS simulator against @appium/flutter-plugin.
+# The app comes from its GitHub release, or from a build when that version is not released yet.
+on:
+  workflow_dispatch:
+  push:
+    paths: &plugin_e2e_paths
+      - 'plugin/**'
+      - 'example/flutter_test_app/**'
+      - 'example/dart/**'
+      - 'example/nodejs/package.json'
+      - 'example/nodejs/src/plugin.test.mts'
+      - 'example/nodejs/src/scenarios.mts'
+      - '.github/actions/*test-app*/**'
+      - '.github/actions/start-ios-simulator/**'
+      - '.github/scripts/pick-ios-simulator.mjs'
+      - '.github/workflows/plugin-ios.yml'
+      - '.github/workflows/test-app-build.yml'
+    branches: [ main ]
+  pull_request:
+    paths: *plugin_e2e_paths
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Find the test app
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      exists: ${{ steps.release.outputs.exists }}
+    steps:
+    - uses: actions/checkout@v7
+    - id: release
+      uses: ./.github/actions/test-app-release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+
+  app_build:
+    name: Build the unreleased test app
+    needs: app
+    if: needs.app.outputs.exists == 'false'
+    uses: ./.github/workflows/test-app-build.yml
+
+  ios_test:
+    needs: [app, app_build]
+    if: ${{ !cancelled() && needs.app.result == 'success' && needs.app_build.result != 'failure' }}
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+
+    - uses: maxim-lobanov/setup-xcode@v1
+      with:
+        xcode-version: '26.0'
+
+    - name: Fetch the test app
+      id: app
+      uses: ./.github/actions/fetch-test-app
+      with:
+        asset: flutter_test_app-iphonesimulator.zip
+        exists: ${{ needs.app.outputs.exists }}
+        tag: ${{ needs.app.outputs.tag }}
+
+    # The clipboard of the simulator must not follow the one of the host
+    - run: defaults write com.apple.iphonesimulator PasteboardAutomaticSync -bool false
+
+    - name: Pick the simulator
+      id: simulator
+      run: |
+        read -r udid name version < <(node .github/scripts/pick-ios-simulator.mjs)
+        echo "udid=$udid" >> "$GITHUB_OUTPUT"
+        echo "name=${name//_/ }" >> "$GITHUB_OUTPUT"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    # Start Appium with the plugin
+    - run: npm install -g appium@4
+    - run: |
+        npm install
+        npm run build
+      working-directory: plugin
+    # The script that downloads the prebuilt WebDriverAgent comes with the Flutter driver's dependencies
+    - run: npm install
+      working-directory: driver
+    - name: Download the simulator WDA
+      working-directory: driver
+      run: node scripts/download-wda-sim.mjs --platform=iOS --kind=sim --outdir="$RUNNER_TEMP/wda"
+    - name: Start Appium with the plugin
+      env:
+        WDA_CAPABILITIES: >-
+          {"appium:isHeadless":true,"appium:usePreinstalledWDA":true,"appium:prebuiltWDAPath":"${{ runner.temp }}/wda/WebDriverAgentRunner-Runner.app"}
+      run: |
+        # The same version as the one the prebuilt WDA belongs to
+        xcuitest=$(node -p "require('$GITHUB_WORKSPACE/driver/node_modules/appium-xcuitest-driver/package.json').version")
+        appium driver install "xcuitest@$xcuitest"
+        appium plugin install --source=local "$GITHUB_WORKSPACE/plugin"
+        nohup appium --use-plugins=flutter --default-capabilities "$WDA_CAPABILITIES" --log-timestamp --log-no-colors > appium.log &
+        curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:4723/status --output /dev/null
+
+    - run: npm install
+      working-directory: example/nodejs
+
+    # Last, right before the tests: the boot saturates the CPU and would slow the installs above
+    - name: Start the simulator
+      uses: ./.github/actions/start-ios-simulator
+      with:
+        udid: ${{ steps.simulator.outputs.udid }}
+
+    - name: Run tests
+      env:
+        FLUTTER_TEST_PLATFORM: ios
+        FLUTTER_TEST_APP: ${{ steps.app.outputs.path }}
+        IOS_UDID: ${{ steps.simulator.outputs.udid }}
+        IOS_DEVICE_NAME: ${{ steps.simulator.outputs.name }}
+        IOS_VERSION: ${{ steps.simulator.outputs.version }}
+      run: node --test --test-force-exit example/nodejs/src/plugin.test.mts
+
+    - name: Save server output
+      if: ${{ always() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: appium-plugin-ios.log
+        path: appium.log

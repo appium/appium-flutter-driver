@@ -55,7 +55,6 @@
     "test:integration": "npm run build && node --enable-source-maps --test --test-timeout=120000 \"build/test/integration/**/*.spec.js\""
   },
   "dependencies": {
-    "appium-adb": "^17.3.3",
     "ws": "^8.23.2"
   },
   "devDependencies": {
@@ -71,9 +70,16 @@
   "peerDependencies": {
     "appium": "^4.0.0"
   },
+  "optionalDependencies": {
+    "@appium/coresim": "^2.2.1",
+    "appium-adb": "^17.3.3"
+  },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0",
     "npm": ">=10"
+  },
+  "allowScripts": {
+    "@appium/coresim": true
   },
   "appium": {
     "pluginName": "flutter",

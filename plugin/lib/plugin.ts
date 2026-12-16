@@ -3,38 +3,19 @@ import {errors} from 'appium/driver.js';
 import {BasePlugin} from 'appium/plugin.js';
 import {net} from 'appium/support.js';
 
-import {
-  extractFlutterCaps,
-  type FlutterOptions,
-  pinAndroidVmServicePort,
-  platformOf,
-  requestCap,
-  resultCap,
-  type W3CCaps,
-} from './capabilities.js';
+import {extractFlutterCaps, type FlutterOptions, platformOf, getResultCap, type W3CCaps} from './capabilities.js';
 import type {CommandHost} from './commands/host.js';
 import {type Commands, commands} from './commands/index.js';
 import {FLUTTER_CAP, FLUTTER_CONTEXT} from './constants.js';
-import {AndroidBridge} from './device/android.js';
-import type {DeviceBridge} from './device/bridge.js';
+import {builtInPlatforms} from './platforms/index.js';
+import type {Platform, PlatformDevice} from './platforms/platform.js';
 import {FlutterSession} from './session.js';
 import type {Next} from './types.js';
 
-const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '::1'];
-
-/** What a device bridge is built from. */
-export interface BridgeSpec {
-  /** The platform of the device. */
-  platform: 'android';
-  /** Serial of the device, from the driver's session result. */
-  udid?: string;
-  /** Port of the adb server. */
-  adbPort?: number;
-  /** Host of the adb server. */
-  remoteAdbHost?: string;
-}
-
-/** Adds a `FLUTTER` context to UiAutomator2 sessions; commands there go to the app's Flutter driver extension. */
+/**
+ * Adds a `FLUTTER` context to the sessions of the supported platforms (Android, iOS simulators);
+ * commands there go to the app's Flutter driver extension.
+ */
 // Merged with an interface that types the mixed-in commands (see the end of the file)
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export class FlutterPlugin extends BasePlugin implements CommandHost {
@@ -44,8 +25,8 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
   _session?: FlutterSession;
   /** @internal Whether the session is in the `FLUTTER` context. */
   _inFlutterContext = false;
-  /** @internal The launch arguments of the driver session, with the pinned VM service port. */
-  _intentArguments?: string;
+  /** @internal The device of the session; set only when it opted in. */
+  _device?: PlatformDevice;
   private resultAppId?: string;
 
   /** Opts the session in when `appium:flutter` is set; otherwise passes through. */
@@ -54,47 +35,40 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
     if (!options || source === undefined) {
       return await next();
     }
-    const platform = this.targetPlatform(strippedCaps);
+    const platformName = platformOf(strippedCaps);
+    const platforms = this.platforms();
+    const platform = platformName === undefined ? undefined : platforms.find((p) => p.matches(platformName));
     if (!platform) {
       throw new errors.SessionNotCreatedError(
-        `'${FLUTTER_CAP}' supports Android sessions only for now (platformName: ${platformOf(strippedCaps) ?? 'not set'})`,
+        `'${FLUTTER_CAP}' supports ${platforms.map((p) => p.label).join(' and ')} sessions only ` +
+          `(platformName: ${platformName ?? 'not set'})`,
       );
     }
-    const adbPort = options.adbPort ?? numberOrUndefined(requestCap(strippedCaps, 'adbPort'));
-    const remoteAdbHost = options.remoteAdbHost ?? stringOrUndefined(requestCap(strippedCaps, 'remoteAdbHost'));
-    if (remoteAdbHost && !LOCAL_HOSTS.includes(remoteAdbHost) && !options.vmServiceUrl) {
-      // adb opens the forward on the machine of its server, which this host cannot reach
-      throw new errors.SessionNotCreatedError(
-        `With 'remoteAdbHost' (${remoteAdbHost}) the VM service port cannot be forwarded to this host: ` +
-          `forward it yourself and set '${FLUTTER_CAP}.vmServiceUrl'`,
-      );
-    }
+    const plan = await platform.plan({caps: strippedCaps, options});
     // Pin the VM service port at launch, so no log has to be scanned for its URL
     const devicePort = options.vmServiceUrl ? undefined : (options.vmServicePort ?? (await this.allocatePort()));
     // next() reuses this very caps object, so patch it in place to keep the rest of the plugin chain running.
     Object.assign(
       caps,
-      devicePort === undefined ? strippedCaps : pinAndroidVmServicePort(strippedCaps, source, devicePort),
+      devicePort === undefined ? strippedCaps : plan.pinVmServicePort(strippedCaps, source, devicePort),
     );
     const result = (await next()) as {value?: unknown; error?: Error};
     if (result.error || !Array.isArray(result.value)) {
       return result;
     }
     const [sessionId, resultCaps] = result.value as [string, unknown];
-    const bridge = this.createBridge({
-      platform,
-      udid: resultCap(resultCaps, 'udid'),
-      adbPort,
-      remoteAdbHost,
-    });
-    this.resultAppId = resultCap(resultCaps, 'appPackage');
-    // The driver echoes what it was given; fall back to the request (pinned port included) if it does not
-    this._intentArguments =
-      resultCap(resultCaps, 'optionalIntentArguments') ??
-      stringOrUndefined(requestCap(caps, 'optionalIntentArguments'));
+    let device: PlatformDevice;
+    try {
+      device = await plan.attach({resultCaps, requestCaps: caps});
+    } catch (err) {
+      await this.abandon(driver, sessionId);
+      throw err instanceof Error ? new errors.SessionNotCreatedError(err.message) : err;
+    }
+    this._device = device;
+    this.resultAppId = getResultCap(resultCaps, device.appIdCap);
     this._options = options;
     this._session = new FlutterSession({
-      bridge,
+      bridge: device.bridge,
       log: this.log,
       connectTimeout: options.connectTimeout,
       devicePort,
@@ -103,11 +77,9 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
     });
     if (options.initialContext === FLUTTER_CONTEXT) {
       try {
-        await this._session.ensureConnected(this._appId());
+        await this._session.ensureConnected(this._appId(hostDriverOf(driver, sessionId)));
       } catch (err) {
-        // The host session exists already; do not leave it behind
-        await this.stopSession();
-        await driver.deleteSession(sessionId).catch((e: Error) => this.log.warn(`Could not end the session: ${e}`));
+        await this.abandon(driver, sessionId);
         throw err instanceof Error ? new errors.SessionNotCreatedError(err.message) : err;
       }
       this._inFlutterContext = true;
@@ -126,19 +98,14 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
     await this.stopSession();
   }
 
-  /** The supported platform the capabilities ask for, if any; overridable in tests. */
-  protected targetPlatform(caps: W3CCaps): BridgeSpec['platform'] | undefined {
-    return platformOf(caps) === 'android' ? 'android' : undefined;
+  /** The platforms a session can run on; overridable in tests. */
+  protected platforms(): Platform[] {
+    return builtInPlatforms({allocatePort: () => this.allocatePort()});
   }
 
   /** A free port for the VM service; overridable in tests. */
   protected async allocatePort(): Promise<number> {
     return await net.getFreePort();
-  }
-
-  /** Device access for the session; overridable in tests. */
-  protected createBridge(spec: BridgeSpec): DeviceBridge {
-    return new AndroidBridge({...spec, allocatePort: () => this.allocatePort()});
   }
 
   /**
@@ -147,8 +114,10 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
    */
   _appId(driver?: ExternalDriver): string | undefined {
     const opts = (driver as {opts?: Record<string, unknown>} | undefined)?.opts;
-    const fromHost = [opts?.appPackage, opts?.bundleId].find((v) => typeof v === 'string' && v !== '');
-    return this._options?.appId ?? this.resultAppId ?? (fromHost as string | undefined);
+    const fromHost = this._device ? opts?.[this._device.appIdCap] : undefined;
+    return (
+      this._options?.appId ?? this.resultAppId ?? (typeof fromHost === 'string' && fromHost ? fromHost : undefined)
+    );
   }
 
   /**
@@ -163,12 +132,18 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
     return this._session;
   }
 
+  /** Ends a driver session that was created, but cannot be used with the plugin. */
+  private async abandon(driver: ExternalDriver, sessionId: string): Promise<void> {
+    await this.stopSession();
+    await driver.deleteSession(sessionId).catch((e: Error) => this.log.warn(`Could not end the session: ${e}`));
+  }
+
   private async stopSession(): Promise<void> {
     const session = this._session;
     this._session = undefined;
     this._options = undefined;
     this._inFlutterContext = false;
-    this._intentArguments = undefined;
+    this._device = undefined;
     this.resultAppId = undefined;
     await session?.close().catch((err) => this.log.warn(`Could not stop the Flutter session cleanly: ${err}`));
   }
@@ -179,10 +154,8 @@ export interface FlutterPlugin extends Commands {}
 // The command signatures merge into the class above; the implementations are assigned here
 Object.assign(FlutterPlugin.prototype, commands);
 
-function numberOrUndefined(value: unknown): number | undefined {
-  return typeof value === 'number' ? value : undefined;
-}
-
-function stringOrUndefined(value: unknown): string | undefined {
-  return typeof value === 'string' && value !== '' ? value : undefined;
+/** The driver that serves the session; in `createSession` the plugin gets the umbrella driver, which knows it. */
+function hostDriverOf(driver: ExternalDriver, sessionId: string): ExternalDriver | undefined {
+  const umbrella = driver as {driverForSession?: (id: string) => ExternalDriver | null};
+  return umbrella.driverForSession?.(sessionId) ?? undefined;
 }

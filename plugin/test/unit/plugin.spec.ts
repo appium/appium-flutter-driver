@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {afterEach, beforeEach, describe, it} from 'node:test';
 
+import type {Platform} from '../../lib/platforms/platform.js';
+import {FlutterPlugin} from '../../lib/plugin.js';
 import {FakeBridge} from './fake-bridge.js';
 import {FakeVm} from './fake-vm.js';
 import {TestPlugin} from './test-plugin.js';
@@ -55,14 +57,139 @@ describe('FlutterPlugin', () => {
     assert.equal(await plugin.setContext(async () => 'native', driver, 'WEBVIEW_1'), 'native');
   });
 
-  it('rejects platforms other than Android without calling the driver', async () => {
-    for (const platformName of ['iOS', 'Fake', undefined]) {
+  it('rejects other platforms without calling the driver', async () => {
+    for (const platformName of ['Fake', undefined]) {
       await assert.rejects(
         create({alwaysMatch: {platformName, 'appium:flutter': true}}),
-        /supports Android sessions only/,
+        /supports Android and iOS sessions only/,
       );
     }
     assert.deepEqual(seen, []);
+  });
+
+  it('works with any platform that implements the interface', async () => {
+    const calls: unknown[][] = [];
+    const tv: Platform = {
+      label: 'TV',
+      matches: (name) => name === 'tvos',
+      plan: async () => ({
+        pinVmServicePort: (caps, _source, port) => ({
+          ...caps,
+          alwaysMatch: {...(caps as any).alwaysMatch, pinned: port},
+        }),
+        attach: async () => ({
+          bridge,
+          appIdCap: 'tvApp',
+          scripts: {focus: async ({args, appId}) => (calls.push([args, appId]), 'served')},
+        }),
+      }),
+    };
+    class TvPlugin extends FlutterPlugin {
+      protected override async allocatePort() {
+        return 48100;
+      }
+      protected override platforms() {
+        return [tv];
+      }
+    }
+    const tvPlugin = new TvPlugin('flutter');
+    const caps = {alwaysMatch: {platformName: 'tvOS', 'appium:flutter': {connectTimeout: 300}}};
+    await tvPlugin.createSession(
+      async () => (seen.push(structuredClone(caps)), result({udid: 'x', tvApp: 'io.tv.app'})),
+      driver,
+      caps as any,
+    );
+    assert.equal(seen[0].alwaysMatch.pinned, 48100);
+    assert.equal(await tvPlugin.execute(noNext, driver, 'mobile: focus', [1]), 'served');
+    assert.equal(await tvPlugin.execute(async () => 'host', driver, 'mobile: other', []), 'host');
+    assert.deepEqual(calls, [[[1], 'io.tv.app']]);
+    await tvPlugin.deleteSession(async () => null);
+  });
+
+  describe('on iOS', () => {
+    const ios = (flutter: unknown = {connectTimeout: 300}, extra: Record<string, unknown> = {}) => ({
+      alwaysMatch: {platformName: 'iOS', 'appium:flutter': flutter, ...extra},
+    });
+    const iosResult =
+      (extra: Record<string, unknown> = {}) =>
+      () =>
+        result({udid: 'SIM-1', bundleId: 'io.example.App', ...extra});
+
+    it('pins the VM service port in the process arguments and connects through the loopback bridge', async () => {
+      await create(
+        ios({connectTimeout: 300}, {'appium:processArguments': {args: ['--foo'], env: {A: '1'}}}),
+        iosResult(),
+      );
+      assert.deepEqual(seen[0].alwaysMatch['appium:processArguments'], {
+        args: ['--vm-service-port=48000', '--disable-service-auth-codes', '--foo'],
+        env: {A: '1'},
+      });
+      assert.equal('appium:optionalIntentArguments' in seen[0].alwaysMatch, false);
+      assert.deepEqual(plugin.bridgeSpecs, [{platform: 'ios', udid: 'SIM-1'}]);
+      assert.deepEqual(bridge.forwards, [48000]);
+      assert.deepEqual(bridge.pidQueries, ['io.example.App']);
+      assert.equal(plugin._appId(), 'io.example.App');
+    });
+
+    it('takes the app id from the host driver when its result does not carry it (`appium:app` is a path)', async () => {
+      const umbrella: any = {
+        ...driver,
+        driverForSession: (id: string) => (id === 'sid' ? {opts: {bundleId: 'io.host.App'}} : null),
+      };
+      await plugin.createSession(
+        async () => ({protocol: 'W3C', value: ['sid', {udid: 'SIM-1'}, 'W3C']}),
+        umbrella,
+        ios() as any,
+      );
+      assert.deepEqual(bridge.pidQueries, ['io.host.App']);
+    });
+
+    it('rejects the options of other platforms, without calling the driver', async () => {
+      await assert.rejects(create(ios({connectTimeout: 300, adbPort: 5038}), iosResult()), /Unknown.*adbPort/);
+      assert.deepEqual(seen, []);
+    });
+
+    it('ignores the adb capabilities', async () => {
+      await create(ios({connectTimeout: 300}, {'appium:remoteAdbHost': 'adb.example.com'}), iosResult());
+      assert.deepEqual(plugin.bridgeSpecs, [{platform: 'ios', udid: 'SIM-1'}]);
+    });
+
+    it('leaves the process arguments alone when attaching to a VM service URL', async () => {
+      await create(ios({connectTimeout: 300, vmServiceUrl: vm.url}), iosResult());
+      assert.equal('appium:processArguments' in seen[0].alwaysMatch, false);
+    });
+
+    it('refuses a real device named in the request before calling the driver', async () => {
+      plugin.simulator = false;
+      await assert.rejects(create(ios({connectTimeout: 300}, {'appium:udid': '00008030-001A'}), iosResult()), {
+        name: 'SessionNotCreatedError',
+        message: /iOS simulators only for now \(device 00008030-001A\)/,
+      });
+      assert.deepEqual(seen, []);
+    });
+
+    it('checks a device only before the driver when every candidate names it', async () => {
+      plugin.simulator = false;
+      const candidates = {
+        alwaysMatch: {platformName: 'iOS', 'appium:flutter': {connectTimeout: 300}},
+        firstMatch: [{}, {'appium:udid': 'REAL'}],
+      };
+      // The device is named by one candidate only: the session is created, then checked and ended
+      await assert.rejects(create(candidates, iosResult()), /iOS simulators only for now \(device SIM-1\)/);
+      assert.equal(seen.length, 1);
+      assert.deepEqual(deleted, ['sid']);
+    });
+
+    it('ends the host session when the device cannot be used', async () => {
+      plugin.simulator = false;
+      await assert.rejects(create(ios(), iosResult()), {
+        name: 'SessionNotCreatedError',
+        message: /iOS simulators only for now \(device SIM-1\)/,
+      });
+      assert.deepEqual(deleted, ['sid']);
+      assert.equal(plugin._session, undefined);
+      assert.deepEqual(bridge.forwards, []);
+    });
   });
 
   it('pins the VM service port in the capabilities the driver sees', async () => {
@@ -119,6 +246,17 @@ describe('FlutterPlugin', () => {
   it('prefers the adb options of `appium:flutter`', async () => {
     await create(android({connectTimeout: 300, adbPort: 5039}, {'appium:adbPort': 5038}));
     assert.equal(plugin.bridgeSpecs[0].adbPort, 5039);
+  });
+
+  it('validates the adb options and rejects unknown ones, without calling the driver', async () => {
+    for (const [flutter, message] of [
+      [{adbPort: 1.5}, /adbPort' must be an integer between 1 and 65535/],
+      [{remoteAdbHost: ' '}, /remoteAdbHost' must be a non-empty string/],
+      [{dartVmServicePort: 1}, /Unknown.*dartVmServicePort. Known options: adbPort, /],
+    ] as const) {
+      await assert.rejects(create(android({connectTimeout: 300, ...flutter})), message);
+    }
+    assert.deepEqual(seen, []);
   });
 
   it('cannot forward the VM service port through a remote adb server', async () => {

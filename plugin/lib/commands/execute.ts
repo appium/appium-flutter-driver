@@ -2,13 +2,12 @@ import type {ExternalDriver} from '@appium/types';
 import {errors} from 'appium/driver.js';
 
 import type {Next} from '../types.js';
-import {activateApp} from './app.js';
 import {withFlutter} from './call.js';
 import type {CommandHost} from './host.js';
 import {type Handler, table} from './table/index.js';
 
 const FLUTTER_SCRIPT = /^\s*flutter\s*:(.+)/;
-const ACTIVATE_APP_SCRIPT = /^\s*mobile\s*:\s*activateApp\s*$/;
+const MOBILE_SCRIPT = /^\s*mobile\s*:\s*(\w+)\s*$/;
 
 /** The script commands as the plugin exposes them. */
 export interface ExecuteCommands {
@@ -17,8 +16,8 @@ export interface ExecuteCommands {
 }
 
 /**
- * Serves `flutter:<command>` scripts in the `FLUTTER` context and `mobile: activateApp` for the app under test;
- * every other script goes on to the driver.
+ * Serves `flutter:<command>` scripts in the `FLUTTER` context, and the `mobile:` scripts the platform takes over
+ * (they keep the pinned VM service port). Every other script goes on to the driver.
  */
 export async function execute(
   this: CommandHost,
@@ -27,8 +26,13 @@ export async function execute(
   script: string,
   args: unknown[] = [],
 ): Promise<unknown> {
-  if (ACTIVATE_APP_SCRIPT.test(script)) {
-    return await activateApp(this, next, driver, args);
+  const method = MOBILE_SCRIPT.exec(script)?.[1];
+  const serve =
+    method !== undefined && this._device && Object.hasOwn(this._device.scripts, method)
+      ? this._device.scripts[method]
+      : undefined;
+  if (serve && this._session) {
+    return await serve({next, driver, args, session: this._session, appId: this._appId(driver), log: this.log});
   }
   const name = FLUTTER_SCRIPT.exec(script)?.[1].trim();
   if (name === undefined || !this._session) {

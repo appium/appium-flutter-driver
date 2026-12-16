@@ -1,6 +1,6 @@
-import {ADB} from 'appium-adb';
+import type {ADB as AdbClass} from 'appium-adb';
 
-import type {DeviceBridge} from './bridge.js';
+import type {LaunchableBridge} from './bridge.js';
 
 const ADB_EXEC_TIMEOUT_MS = 20_000;
 
@@ -34,7 +34,7 @@ interface AndroidBridgeOptions {
 }
 
 /** Android device access through its own `appium-adb` instance, independent of the host driver's. */
-export class AndroidBridge implements DeviceBridge {
+export class AndroidBridge implements LaunchableBridge {
   private adb?: AdbTools;
   /** Local port per device port. */
   private readonly forwards = new Map<number, number>();
@@ -104,6 +104,22 @@ export class AndroidBridge implements DeviceBridge {
     return localPort;
   }
 
+  /** Loads `appium-adb`, which is an optional dependency: it is needed for Android only. */
+  private async createAdb(): Promise<AdbTools> {
+    let ADB: typeof AdbClass;
+    try {
+      ({ADB} = await import('appium-adb'));
+    } catch (err) {
+      throw new Error(`Android needs the optional dependency 'appium-adb': ${(err as Error).message}`, {cause: err});
+    }
+    return await ADB.createADB({
+      udid: this.options.udid,
+      adbPort: this.options.adbPort,
+      remoteAdbHost: this.options.remoteAdbHost,
+      adbExecTimeout: ADB_EXEC_TIMEOUT_MS,
+    });
+  }
+
   private assertNotReleased(): void {
     if (this.released) {
       throw new Error('The Android bridge is released');
@@ -111,13 +127,7 @@ export class AndroidBridge implements DeviceBridge {
   }
 
   private async getAdb(): Promise<AdbTools> {
-    this.adb ??= await (this.options.createAdb?.() ??
-      ADB.createADB({
-        udid: this.options.udid,
-        adbPort: this.options.adbPort,
-        remoteAdbHost: this.options.remoteAdbHost,
-        adbExecTimeout: ADB_EXEC_TIMEOUT_MS,
-      }));
+    this.adb ??= await (this.options.createAdb?.() ?? this.createAdb());
     return this.adb;
   }
 }

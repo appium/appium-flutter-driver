@@ -1,13 +1,14 @@
-import type {W3CCaps} from '../../lib/capabilities.js';
-import type {DeviceBridge} from '../../lib/device/bridge.js';
-import {type BridgeSpec, FlutterPlugin} from '../../lib/plugin.js';
+import type {LaunchableBridge} from '../../lib/device/bridge.js';
+import {AndroidPlatform} from '../../lib/platforms/android.js';
+import type {Platform} from '../../lib/platforms/platform.js';
+import {FlutterPlugin} from '../../lib/plugin.js';
 import {FakeVm} from '../unit/fake-vm.js';
 
 const VM_PID = 1234;
 let vm: Promise<FakeVm> | undefined;
 
 /** "Forwarding" is the identity: the fake VM listens on the host already. */
-class LoopbackBridge implements DeviceBridge {
+class LoopbackBridge implements LaunchableBridge {
   async forward(devicePort: number): Promise<number> {
     return devicePort;
   }
@@ -29,18 +30,23 @@ function startVm(): Promise<FakeVm> {
     .start();
 }
 
-/** The plugin in a real Appium server with a fake Dart VM service instead of a device; "Fake" counts as Android. */
-export class FixturePlugin extends FlutterPlugin {
-  protected override targetPlatform(caps: W3CCaps): BridgeSpec['platform'] | undefined {
-    return JSON.stringify(caps).includes('"Fake"') ? 'android' : super.targetPlatform(caps);
+/** Android with a fake device; `platformName: Fake` selects it. */
+class FakeAndroidPlatform extends AndroidPlatform {
+  override matches(platformName: string): boolean {
+    return platformName === 'fake' || super.matches(platformName);
   }
+}
 
+/** The plugin in a real Appium server with a fake Dart VM service instead of a device. */
+export class FixturePlugin extends FlutterPlugin {
   protected override async allocatePort(): Promise<number> {
     vm ??= startVm();
     return (await vm).listeningPort;
   }
 
-  protected override createBridge(): DeviceBridge {
-    return new LoopbackBridge();
+  protected override platforms(): Platform[] {
+    return [
+      new FakeAndroidPlatform({allocatePort: () => this.allocatePort(), createBridge: () => new LoopbackBridge()}),
+    ];
   }
 }

@@ -2,18 +2,22 @@ import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
 import {
+  assertKnownPlatformOptions,
   extractFlutterCaps,
+  getGuaranteedCap,
   parseFlutterOptions,
-  pinAndroidVmServicePort,
   platformOf,
-  requestCap,
-  resultCap,
-  withVmServiceExtras,
+  getRequestCap,
+  getResultCap,
 } from '../../lib/capabilities.js';
 
 describe('parseFlutterOptions', () => {
   it('applies defaults for `true`', () => {
-    assert.deepEqual(parseFlutterOptions(true), {connectTimeout: 60_000, initialContext: 'FLUTTER'});
+    assert.deepEqual(parseFlutterOptions(true), {
+      connectTimeout: 60_000,
+      initialContext: 'FLUTTER',
+      platformOptions: {},
+    });
   });
 
   it('keeps valid options', () => {
@@ -23,10 +27,13 @@ describe('parseFlutterOptions', () => {
       vmServicePort: 8284,
       isolateId: 'isolates/1',
       appId: 'io.appium.flutter_test_app',
-      adbPort: 5038,
-      remoteAdbHost: 'adb.example.com',
     };
-    assert.deepEqual(parseFlutterOptions(raw), raw);
+    assert.deepEqual(parseFlutterOptions(raw), {...raw, platformOptions: {}});
+  });
+
+  it('leaves the options of a platform to the platform', () => {
+    const {platformOptions} = parseFlutterOptions({adbPort: 'x', other: 1});
+    assert.deepEqual(platformOptions, {adbPort: 'x', other: 1});
   });
 
   it('accepts a VM service URL', () => {
@@ -40,11 +47,13 @@ describe('parseFlutterOptions', () => {
     }
   });
 
-  it('rejects unknown options and lists the known ones', () => {
+  it('rejects the platform options that the platform does not have, and lists the known ones', () => {
+    const {platformOptions} = parseFlutterOptions({dartVmServicePort: 1, adbPort: 5038});
     assert.throws(
-      () => parseFlutterOptions({dartVmServicePort: 1}),
-      /dartVmServicePort.*Known options: .*vmServicePort/,
+      () => assertKnownPlatformOptions(platformOptions, ['adbPort']),
+      /dartVmServicePort\. Known options: adbPort, appId, connectTimeout, .*vmServicePort/,
     );
+    assertKnownPlatformOptions({adbPort: 1}, ['adbPort']);
   });
 
   it('validates every option', () => {
@@ -53,14 +62,12 @@ describe('parseFlutterOptions', () => {
       [{connectTimeout: '5'}, /connectTimeout/],
       [{vmServicePort: 0}, /vmServicePort/],
       [{vmServicePort: 70000}, /vmServicePort/],
-      [{adbPort: 1.5}, /adbPort/],
       [{initialContext: 'WEBVIEW_1'}, /initialContext/],
       [{vmServiceUrl: 'localhost:8283'}, /vmServiceUrl/],
       [{vmServiceUrl: 'ftp://127.0.0.1/'}, /vmServiceUrl/],
       [{vmServiceUrl: 7}, /vmServiceUrl/],
       [{isolateId: ''}, /isolateId/],
       [{appId: 5}, /appId/],
-      [{remoteAdbHost: ' '}, /remoteAdbHost/],
     ];
     for (const [raw, message] of bad) {
       assert.throws(() => parseFlutterOptions(raw), message, JSON.stringify(raw));
@@ -141,89 +148,37 @@ describe('platformOf', () => {
   });
 });
 
-describe('requestCap', () => {
+describe('getRequestCap', () => {
   it('reads a prefixed capability from alwaysMatch or the first firstMatch entry that has it', () => {
-    assert.equal(requestCap({alwaysMatch: {'appium:adbPort': 5038}} as any, 'adbPort'), 5038);
-    assert.equal(requestCap({alwaysMatch: {}, firstMatch: [{}, {'appium:adbPort': 1}]} as any, 'adbPort'), 1);
-    assert.equal(requestCap({alwaysMatch: {}} as any, 'adbPort'), undefined);
+    assert.equal(getRequestCap({alwaysMatch: {'appium:adbPort': 5038}} as any, 'adbPort'), 5038);
+    assert.equal(getRequestCap({alwaysMatch: {}, firstMatch: [{}, {'appium:adbPort': 1}]} as any, 'adbPort'), 1);
+    assert.equal(getRequestCap({alwaysMatch: {}} as any, 'adbPort'), undefined);
   });
 });
 
-describe('withVmServiceExtras', () => {
-  it('leaves the rest of the arguments untouched, whitespace included', () => {
-    assert.equal(
-      withVmServiceExtras('--es msg "a  b" --ei vm-service-port 1', 2),
-      '--ei vm-service-port 2 --ez disable-service-auth-codes true --es msg "a  b"',
-    );
+describe('getGuaranteedCap', () => {
+  it('reads the value that applies to every candidate', () => {
+    assert.equal(getGuaranteedCap({alwaysMatch: {'appium:udid': 'a'}} as any, 'udid'), 'a');
+    assert.equal(getGuaranteedCap({alwaysMatch: {'appium:udid': 'a'}, firstMatch: [{}, {}]} as any, 'udid'), 'a');
+    assert.equal(getGuaranteedCap({alwaysMatch: {}, firstMatch: [{'appium:udid': 'b'}]} as any, 'udid'), 'b');
   });
 
-  it('puts the extras in front of the arguments', () => {
-    assert.equal(withVmServiceExtras('', 8283), '--ei vm-service-port 8283 --ez disable-service-auth-codes true');
+  it('ignores values that only some candidates have', () => {
+    assert.equal(getGuaranteedCap({alwaysMatch: {}, firstMatch: [{}, {'appium:udid': 'b'}]} as any, 'udid'), undefined);
     assert.equal(
-      withVmServiceExtras('--es mode test', 8283),
-      '--ei vm-service-port 8283 --ez disable-service-auth-codes true --es mode test',
+      getGuaranteedCap({alwaysMatch: {}, firstMatch: [{'appium:udid': 'a'}, {'appium:udid': 'b'}]} as any, 'udid'),
+      undefined,
     );
-  });
-
-  it('does not touch flag-like text inside quoted values', () => {
-    assert.equal(
-      withVmServiceExtras('--es message "use --ei vm-service-port 123 here" --ei vm-service-port 5', 2),
-      '--ei vm-service-port 2 --ez disable-service-auth-codes true --es message "use --ei vm-service-port 123 here"',
-    );
-    assert.equal(
-      withVmServiceExtras("--es m 'a --ez disable-service-auth-codes false'", 2),
-      "--ei vm-service-port 2 --ez disable-service-auth-codes true --es m 'a --ez disable-service-auth-codes false'",
-    );
-  });
-
-  it('replaces extras for the same flags', () => {
-    assert.equal(
-      withVmServiceExtras('--ei vm-service-port 1 --es a b --ez disable-service-auth-codes false', 2),
-      '--ei vm-service-port 2 --ez disable-service-auth-codes true --es a b',
-    );
+    assert.equal(getGuaranteedCap({alwaysMatch: {}} as any, 'udid'), undefined);
   });
 });
 
-describe('pinAndroidVmServicePort', () => {
-  const extras = '--ei vm-service-port 8283 --ez disable-service-auth-codes true';
-
-  it('patches alwaysMatch without modifying the input', () => {
-    const w3c = {alwaysMatch: {platformName: 'Android'}};
-    const patched = pinAndroidVmServicePort(w3c as any, 'alwaysMatch', 8283) as any;
-    assert.equal(patched.alwaysMatch['appium:optionalIntentArguments'], extras);
-    assert.deepEqual(w3c, {alwaysMatch: {platformName: 'Android'}});
-  });
-
-  it('patches the only firstMatch entry', () => {
-    const patched = pinAndroidVmServicePort({alwaysMatch: {}, firstMatch: [{platformName: 'Android'}]} as any, 0, 8283);
-    assert.equal((patched as any).firstMatch[0]['appium:optionalIntentArguments'], extras);
-  });
-
-  it('patches every candidate when one has its own arguments (Appium rejects the key in both places)', () => {
-    const w3c = {alwaysMatch: {}, firstMatch: [{'appium:optionalIntentArguments': '--es a b'}, {}]};
-    const patched = pinAndroidVmServicePort(w3c as any, 'alwaysMatch', 8283) as any;
-    assert.equal(patched.firstMatch[0]['appium:optionalIntentArguments'], `${extras} --es a b`);
-    assert.equal(patched.firstMatch[1]['appium:optionalIntentArguments'], extras);
-    assert.equal('appium:optionalIntentArguments' in patched.alwaysMatch, false);
-  });
-
-  it('refuses a firstMatch request when alwaysMatch has arguments', () => {
-    const w3c = {alwaysMatch: {'appium:optionalIntentArguments': ''}, firstMatch: [{}]};
-    assert.throws(() => pinAndroidVmServicePort(w3c as any, 0, 8283), /must be in alwaysMatch too/);
-  });
-
-  it('rejects arguments that are not a string', () => {
-    const w3c = {alwaysMatch: {'appium:optionalIntentArguments': ['--es']}};
-    assert.throws(() => pinAndroidVmServicePort(w3c as any, 'alwaysMatch', 8283), /must be a string/);
-  });
-});
-
-describe('resultCap', () => {
+describe('getResultCap', () => {
   it('reads values with or without the prefix and ignores empty or non-string ones', () => {
-    assert.equal(resultCap({udid: 'a'}, 'udid'), 'a');
-    assert.equal(resultCap({'appium:udid': 'b'}, 'udid'), 'b');
-    assert.equal(resultCap({udid: ''}, 'udid'), undefined);
-    assert.equal(resultCap({udid: 5}, 'udid'), undefined);
-    assert.equal(resultCap(null, 'udid'), undefined);
+    assert.equal(getResultCap({udid: 'a'}, 'udid'), 'a');
+    assert.equal(getResultCap({'appium:udid': 'b'}, 'udid'), 'b');
+    assert.equal(getResultCap({udid: ''}, 'udid'), undefined);
+    assert.equal(getResultCap({udid: 5}, 'udid'), undefined);
+    assert.equal(getResultCap(null, 'udid'), undefined);
   });
 });
