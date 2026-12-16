@@ -5,6 +5,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 import {INSTRUMENT_CHANNEL, services} from 'appium-ios-device';
 import {errors} from 'appium/driver.js';
+import {util} from 'appium/support.js';
 import {Server} from 'rpc-websockets';
 
 import {assertNotVisible, assertTappable, assertVisible, type FinderInput} from '../build/lib/commands/assertions.js';
@@ -16,7 +17,7 @@ import {
   NATIVE_CONTEXT_NAME,
   setContext,
 } from '../build/lib/commands/context.js';
-import {clear, getText, setValue} from '../build/lib/commands/element.js';
+import {clear, click, getText, setValue} from '../build/lib/commands/element.js';
 import {execute, TEXT_INPUT_ACTIONS} from '../build/lib/commands/execute.js';
 import {
   longTap as executeLongTap,
@@ -25,15 +26,13 @@ import {
   scrollUntilTapable,
   scrollUntilVisible,
 } from '../build/lib/commands/execute/scroll.js';
-import {click, longTap, performTouch, tap, tapEl} from '../build/lib/commands/gesture.js';
 import {getScreenshot} from '../build/lib/commands/screen.js';
 import {FlutterDriver} from '../build/lib/driver.js';
-import {getObservatoryWsUri} from '../build/lib/sessions/android.js';
 import {FlutterCommandTimeoutError} from '../build/lib/sessions/errors.js';
 import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
-import {LogMonitor, type LogEntry} from '../build/lib/sessions/log-monitor.js';
+import type {LogEntry} from '../build/lib/sessions/log-monitor.js';
 import {nativeDesktopEndpoint} from '../build/lib/sessions/native-desktop.js';
-import {connectSocket, executeElementCommand, extractObservatoryUrl} from '../build/lib/sessions/observatory.js';
+import {connectSocket, executeElementCommand, startVmServiceLogMonitor} from '../build/lib/sessions/observatory.js';
 import {noopLog, tcpPort} from './server.js';
 
 function recordElementCommands(response: unknown) {
@@ -85,6 +84,12 @@ describe('Flutter commands', () => {
         assert.deepEqual(calls, [expectedCall]);
       });
     }
+
+    it('longTap uses the default duration and frequency when options are omitted', async () => {
+      const {driver, calls} = recordElementCommands(response);
+      assert.equal(await execute.call(driver, 'flutter:longTap', [finder]), response);
+      assert.deepEqual(calls, [['scroll', finder, {dx: 0, dy: 0, duration: 1_000_000, frequency: 60}]]);
+    });
 
     for (const [label, args, timeout] of [
       ['defaults to 1000 ms', [finder], 1000],
@@ -250,21 +255,15 @@ describe('Flutter commands', () => {
       await assert.rejects(execute.call(driver, 'flutter:forceGC', []), /Could not forceGC/);
     });
 
-    for (const supported of ['clearVMTimeline', '_clearVMTimeline']) {
-      it(`clearTimeline succeeds when only ${supported} is available`, async () => {
-        const driver = {
-          socket: {
-            call: async (name: string) => {
-              if (name !== supported) {
-                throw new Error('Method not found');
-              }
-              return {type: 'Success'};
-            },
-          },
-        };
-        await execute.call(driver, 'flutter:clearTimeline', []);
-      });
-    }
+    it('clears the timeline with a single public Dart VM Service call', async (t) => {
+      const call = t.mock.fn(async (_method: string) => ({type: 'Success'}));
+      await execute.call({socket: {call}}, 'flutter:clearTimeline', []);
+      assert.deepEqual(
+        call.mock.calls.map((entry) => entry.arguments),
+        [['clearVMTimeline']],
+      );
+    });
+
     it('clearTimeline rejects an unsuccessful VM response', async () => {
       await assert.rejects(
         execute.call({socket: {call: async () => ({type: 'Error'})}}, 'flutter:clearTimeline', []),
@@ -767,7 +766,7 @@ describe('Flutter commands', () => {
       const server = await startVmServer();
       const port = tcpPort(server.wss);
 
-      const monitor = new LogMonitor(new EventEmitter(), async () => true);
+      const monitor = startVmServiceLogMonitor(new EventEmitter());
       const entry = (pid: number, remotePort: number): LogEntry => ({
         timestamp: Date.now(),
         level: 'I',
@@ -805,7 +804,8 @@ describe('Flutter commands', () => {
     it('ignores a buffered announcement from a different Android process', async (t) => {
       const {driver, monitor, entry, port} = await fixture(t);
       monitor.restoreLastMatch(entry(4321, port));
-      await assert.rejects(execute.call(driver, 'flutter:connectObservatoryWsUrl', []), /No observatory URL/);
+      await assert.rejects(execute.call(driver, 'flutter:connectObservatoryWsUrl', []), /No Dart VM Service URL/);
+      assert.equal(monitor.lastMatch, null);
     });
 
     it('keeps a new announcement received while trying the cached endpoint', async (t) => {
@@ -821,16 +821,6 @@ describe('Flutter commands', () => {
       await execute.call(driver, 'flutter:connectObservatoryWsUrl', []);
       assert.equal(driver.connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
     });
-
-    it('clears a buffered announcement when direct URL discovery requests fresh logs', async (t) => {
-      const {driver, monitor, entry, port} = await fixture(t);
-      monitor.restoreLastMatch(entry(1234, port));
-      await assert.rejects(
-        getObservatoryWsUri.call(driver, driver.proxydriver, driver.internalCaps, true),
-        /No observatory URL/,
-      );
-      assert.equal(monitor.lastMatch, null);
-    });
   });
 
   describe('launchApp', () => {
@@ -842,7 +832,7 @@ describe('Flutter commands', () => {
         const port = tcpPort(server.wss);
 
         const emitter = new EventEmitter();
-        const logmon = new LogMonitor(emitter, async (entry) => Boolean(extractObservatoryUrl(entry))).start();
+        const logmon = startVmServiceLogMonitor(emitter);
         const emitUrl = (url: string) =>
           emitter.emit('output', {
             timestamp: Date.now(),
@@ -862,7 +852,6 @@ describe('Flutter commands', () => {
         const callChannel = t.mock.fn(async () => {
           assert.equal(logmon.lastMatch, null, 'clear the old URL before starting the app');
           emitUrl(`http://127.0.0.1:${port}/`);
-          await new Promise((resolve) => setImmediate(resolve));
         });
         const close = t.mock.fn();
         const startInstrumentService = t.mock.method(services, 'startInstrumentService', async () => ({
@@ -872,7 +861,6 @@ describe('Flutter commands', () => {
 
         try {
           emitUrl('http://127.0.0.1:1/old=/');
-          await new Promise((resolve) => setImmediate(resolve));
 
           await execute.call(driver, 'flutter:launchApp', ['com.example.app', {arguments: args, environment: env}]);
 
@@ -1175,66 +1163,37 @@ describe('Flutter commands', () => {
     });
   });
 
-  describe('gesture commands', () => {
-    function createGestureDriver(options: {desktopChromium?: object} = {}) {
-      const {driver: baseDriver, calls} = recordElementCommands({ok: true});
-      const driver = {
-        ...baseDriver,
-        desktopChromium: options.desktopChromium,
-        click,
-        tapEl,
-        tap,
-        longTap,
-        performTouch,
-      } as unknown as FlutterDriver;
-      return {driver, calls};
+  describe('element clicks', () => {
+    for (const transport of ['VM', 'Chromium']) {
+      it(`sends tap for encoded finders and W3C references over ${transport}`, async (t) => {
+        const send = t.mock.fn(async (_args: unknown) => ({isError: false, response: 'ok'}));
+        const driver = {
+          log: noopLog,
+          executeElementCommand,
+          ...(transport === 'Chromium' ? {desktopChromium: {execute: send}} : {socket: {executeSocketCommand: send}}),
+        };
+        const finder = {finderType: 'ByText', text: 'Next'};
+        const encoded = Buffer.from(JSON.stringify(finder)).toString('base64url');
+        assert.equal(await click.call(driver, encoded), 'ok');
+        assert.equal(
+          await execute.call(driver, 'flutter:clickElement', [{[util.W3C_WEB_ELEMENT_IDENTIFIER]: encoded}]),
+          'ok',
+        );
+        assert.deepEqual(
+          send.mock.calls.map(({arguments: args}) => args[0]),
+          [
+            {...finder, command: 'tap'},
+            {...finder, command: 'tap', timeout: 1000},
+          ],
+        );
+      });
     }
 
-    it('click and tapEl dispatch tap / longPress on mobile and scroll longClick on desktop Chromium', async () => {
-      const mobile = createGestureDriver();
-      await mobile.driver.click('el-1');
-      await mobile.driver.tapEl('el-2', true);
-      assert.deepEqual(mobile.calls, [
-        ['tap', 'el-1'],
-        ['longPress', 'el-2'],
-      ]);
-
-      const desktop = createGestureDriver({desktopChromium: {}});
-      await desktop.driver.tapEl('el-3', false);
-      await desktop.driver.tapEl('el-4', true);
-      assert.deepEqual(desktop.calls, [
-        ['tap', 'el-3'],
-        ['scroll', 'el-4', {dx: 0, dy: 0, duration: 1_000_000, frequency: 60}],
-      ]);
-    });
-
-    it('performTouch routes all supported touch gesture sequences and ignores unknown ones', async () => {
-      const {driver, calls} = createGestureDriver();
-
-      await driver.performTouch([
-        {action: 'longPress', options: {element: 'e1'}},
-        {action: 'wait', options: {ms: 750}},
-        {action: 'release', options: {}},
-      ]);
-      await driver.performTouch([
-        {action: 'press', options: {element: 'e2'}},
-        {action: 'release', options: {}},
-      ]);
-      await driver.performTouch([
-        {action: 'longPress', options: {element: 'e3'}},
-        {action: 'release', options: {}},
-      ]);
-      await driver.performTouch([{action: 'tap', options: {element: 'e4'}}]);
-      await driver.performTouch([{action: 'longPress', options: {element: 'e5'}}]);
-      await driver.performTouch([{action: 'moveTo', options: {x: 1, y: 2}}]);
-
-      assert.deepEqual(calls, [
-        ['scroll', 'e1', {dx: 0, dy: 0, duration: 750_000, frequency: 30}],
-        ['tap', 'e2'],
-        ['scroll', 'e3', {dx: 0, dy: 0, duration: 10_000_000, frequency: 30}],
-        ['tap', 'e4'],
-        ['scroll', 'e5', {dx: 0, dy: 0, duration: 10_000_000, frequency: 30}],
-      ]);
+    it('rejects JSONWP and malformed element references before dispatch', async () => {
+      const driver = {executeElementCommand};
+      for (const ref of [{ELEMENT: 'e30='}, {[util.W3C_WEB_ELEMENT_IDENTIFIER]: 123}]) {
+        await assert.rejects(execute.call(driver, 'flutter:clickElement', [ref]), errors.InvalidArgumentError);
+      }
     });
   });
 
@@ -1315,7 +1274,7 @@ describe('Flutter commands', () => {
   });
 
   describe('element text and screenshot commands', () => {
-    it('getText returns text, setValue clicks before entering joined text, and clear sends empty text', async () => {
+    it('getText returns text, setValue clicks before entering text, and clear sends empty text', async () => {
       const events: unknown[][] = [];
       const driver = {
         async click(el: string) {
@@ -1333,7 +1292,6 @@ describe('Flutter commands', () => {
 
       assert.equal(await getText.call(driver, 'el-text'), 'hello flutter');
       await setValue.call(driver, 'abc', 'el-input');
-      await setValue.call(driver, ['f', 'o', 'o'] as unknown as [string], 'el-input');
       await clear.call(driver, 'el-input');
 
       assert.deepEqual(events, [
@@ -1341,12 +1299,16 @@ describe('Flutter commands', () => {
         ['click', 'el-input'],
         ['exec', 'enter_text', '', {text: 'abc'}],
         ['click', 'el-input'],
-        ['exec', 'enter_text', '', {text: 'foo'}],
-        ['click', 'el-input'],
         ['exec', 'enter_text', '', {text: ''}],
       ]);
+    });
 
-      await assert.rejects(setValue.call(driver, 123 as unknown as string, 'el-input'), errors.InvalidArgumentError);
+    it('rejects array and numeric text inputs before clicking', async (t) => {
+      const driver = {click: t.mock.fn()};
+      for (const input of [['a', 'b'], 123]) {
+        await assert.rejects(setValue.call(driver, input, 'el-input'), errors.InvalidArgumentError);
+      }
+      assert.equal(driver.click.mock.callCount(), 0);
     });
 
     it('getScreenshot routes to desktop Chromium or the Flutter driver screenshot command', async (t) => {

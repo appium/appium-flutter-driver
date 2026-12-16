@@ -63,7 +63,7 @@ it('fails to connect instead of hanging when the Dart VM connection closes durin
   const errors: string[] = [];
   const driver = {log: {...noopLog, error: (message: string) => errors.push(message)}};
   try {
-    await assert.rejects(connectSocket.call(driver, url, {}), /Cannot connect to the Dart Observatory URL/);
+    await assert.rejects(connectSocket.call(driver, url, {}), /Cannot connect to the Dart VM Service URL/);
     await new Promise((resolve) => setImmediate(resolve));
   } finally {
     process.off('unhandledRejection', onUnhandled);

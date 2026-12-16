@@ -9,9 +9,8 @@ import {checkPortStatus} from 'portscanner';
 
 import type {FlutterDriver} from '../driver.js';
 import type {IsolateSocket} from './isolate_socket.js';
-import {DEFAULT_BACKOFF_TIME_MS, DEFAULT_MAX_RETRY_COUNT, LogMonitor} from './log-monitor.js';
-import type {LogEntry} from './log-monitor.js';
-import {connectSocket, extractObservatoryUrl, OBSERVATORY_URL_PATTERN} from './observatory.js';
+import {DEFAULT_BACKOFF_TIME_MS, DEFAULT_MAX_RETRY_COUNT} from './log-monitor.js';
+import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from './observatory.js';
 
 const LOCALHOST = `127.0.0.1`;
 const activeForwardingSockets = new WeakMap<net.Server, Set<net.Socket>>();
@@ -22,26 +21,19 @@ const VM_SERVICE_PORT_FLAG = `--vm-service-port`;
 const DISABLE_SERVICE_AUTH_CODES_FLAG = `--disable-service-auth-codes`;
 
 /**
- * Starts the iOS proxy driver and connects to the Flutter observatory.
+ * Starts the iOS proxy driver and connects to the Dart VM Service.
  */
 export async function startIOSSession(
   this: FlutterDriver,
   caps: Record<string, any>,
   w3cCaps: W3CDriverCaps,
 ): Promise<[XCUITestDriver, IsolateSocket | null]> {
-  this.log.info(`Starting an IOS proxy session`);
+  this.log.info(`Starting an iOS proxy session`);
   injectDartVmServicePortFlags(caps, w3cCaps);
   const iosdriver = new XCUITestDriver({} as ConstructorParameters<typeof XCUITestDriver>[0]);
-  if (!caps.observatoryWsUri) {
+  if (!caps.observatoryWsUri && !isPortPinned(caps)) {
     iosdriver.eventEmitter.once('syslogStarted', (syslog) => {
-      this._logmon = new LogMonitor(syslog, async (entry: LogEntry) => {
-        if (extractObservatoryUrl(entry)) {
-          this.log.debug(`Matched the syslog line '${entry.message}'`);
-          return true;
-        }
-        return false;
-      });
-      this._logmon.start();
+      this._logmon = startVmServiceLogMonitor(syslog);
     });
   }
   await iosdriver.createSession(w3cCaps);
@@ -57,7 +49,7 @@ export async function startIOSSession(
 }
 
 /**
- * Connects an iOS session to the Flutter observatory socket.
+ * Connects an iOS session to the Dart VM Service.
  */
 export async function connectIOSSession(
   this: FlutterDriver,
@@ -128,20 +120,7 @@ export async function getObservatoryWsUri(
       );
     }
 
-    let lastMatch: LogEntry | null = null;
-    try {
-      lastMatch = await this._logmon.waitForLastMatchExist(caps.maxRetryCount, caps.retryBackoffTime);
-    } catch (e) {
-      this.log.error(e);
-    }
-    if (!lastMatch) {
-      throw new Error(
-        `No observatory URL matching to '${OBSERVATORY_URL_PATTERN}' was found in the device log. ` +
-          `Please make sure the application under test is configured properly according to ` +
-          `https://github.com/appium/appium-flutter-driver#usage and that it does not crash on startup.`,
-      );
-    }
-    urlObject = extractObservatoryUrl(lastMatch) as URL;
+    urlObject = await waitForVmServiceUrl(this._logmon, caps.maxRetryCount, caps.retryBackoffTime);
   }
   if (!proxydriver.isRealDevice()) {
     this.log.info(`Running on iOS simulator`);
@@ -200,10 +179,6 @@ export async function getObservatoryWsUri(
 
   this.log.info(`Forwarding the remote port ${remotePort} to the local port ${localPort}`);
 
-  process.on(`beforeExit`, () => {
-    this.localServer?.close();
-    this.localServer = null;
-  });
   return urlObject.toJSON();
 }
 
@@ -217,14 +192,8 @@ async function ensureDeviceLogCaptureStarted(
     return;
   }
 
-  // appium-xcuitest starts the device-log capture by spawning `xcrun simctl spawn <udid> log`
-  // stream`, which on loaded CI simulators intermittently fails to start ("The process did not
-  // start within 10000ms") or hits a transient "Simulator is not running". appium swallows that
-  // error ("Continuing without capturing device logs") without retrying, leaving `this._logmon`
-  // unset — and since the Dart VM Service URL binds a random, auth-coded port that can only be read
-  // from that log, getObservatoryWsUri() below would throw "mandatory syslog service must be
-  // running". Re-invoke the capture a few times: a success re-emits `syslogStarted`, which the
-  // once-handler registered above turns into `this._logmon`. Only the log-discovery path needs it.
+  // XCUITest can continue after a transient failure to start simctl log streaming.
+  // A successful retry emits syslogStarted and installs the VM service log monitor.
   const maxAttempts = 5;
   for (let attempt = 1; attempt <= maxAttempts && !this._logmon; attempt += 1) {
     this.log.warn(
@@ -239,41 +208,14 @@ async function ensureDeviceLogCaptureStarted(
   }
 
   if (!this._logmon) {
-    this.log.warn(
-      `Device-log capture still not started after ${maxAttempts} retries; ` +
-        `getObservatoryWsUri will fall back to dartVmServicePort if set, otherwise fail.`,
-    );
+    this.log.warn(`Device-log capture still not started after ${maxAttempts} retries.`);
   }
 }
 
 /**
- * If `dartVmServicePort` capability is set, mutate `caps.processArguments.args`
- * so the Flutter engine binds the Dart VM service to that exact port at launch,
- * with auth codes disabled so the well-known fallback URL is reachable.
- *
- * Two flags are injected:
- *   * `--vm-service-port=<port>` — tells the engine which port to bind.
- *     Requires Flutter >=3.10 (engine commit 396c7fd0bd, Jan 2023). The
- *     legacy `--observatory-port` alias is intentionally not injected here.
- *   * `--disable-service-auth-codes` — drops the random auth-code path
- *     component from the service URL. Without this, the engine binds to
- *     `http://127.0.0.1:<port>/<auth>/`, and a fallback constructed without
- *     observing the auth code would fail the WebSocket handshake.
- *
- * Any pre-existing `--vm-service-port=*` entries in `caps.processArguments.args`
- * are stripped first so this cap is the authoritative source for the port.
- * Other entries (including a user-supplied `--observatory-port=*`) are left
- * untouched.
- *
- * `caps` is the driver's own processed copy, while XCUITest is started from the
- * raw W3C capabilities in `w3cCaps`, so the resulting `processArguments` are
- * mirrored into its `alwaysMatch` (and dropped from `firstMatch` to
- * avoid a duplicate-key validation error). Otherwise the flags never reach the
- * app under test.
- *
- * If `dartVmServicePort` is not set, both `caps` and `w3cCaps` are left untouched.
- * @param caps The processed capabilities of the driver session.
- * @param w3cCaps The raw W3C capabilities forwarded to XCUITest.
+ * Pin the port and disable auth codes so the driver can connect to /ws without reading syslog.
+ * XCUITest receives the raw W3C capabilities, so copy the updated launch arguments to
+ * alwaysMatch and remove duplicate keys from firstMatch.
  */
 function injectDartVmServicePortFlags(caps: Record<string, any>, w3cCaps: W3CDriverCaps): void {
   const port = caps.dartVmServicePort;

@@ -55,9 +55,9 @@ export const longTap = async (
   self: FlutterDriver,
   elementBase64: string,
   options: {
-    durationMilliseconds: number;
+    durationMilliseconds?: number;
     frequency?: number;
-  },
+  } = {},
 ) => {
   const {durationMilliseconds = 1000, frequency = 60} = options;
 

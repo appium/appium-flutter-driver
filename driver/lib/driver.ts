@@ -4,7 +4,6 @@ import type {DefaultCreateSessionResult, DriverCaps, W3CDriverCaps, RouteMatcher
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
 import {BaseDriver, errors, runWithCommandTimeout} from 'appium/driver.js';
-// @ts-ignore: no 'errors' export module
 import _ from 'lodash';
 
 import {getClipboard, setClipboard, prepareClipboardContent} from './commands/clipboard.js';
@@ -16,9 +15,8 @@ import {
   NATIVE_CONTEXT_NAME,
   setContext,
 } from './commands/context.js';
-import {clear, getText, setValue} from './commands/element.js';
+import {clear, click, getText, setValue} from './commands/element.js';
 import {execute} from './commands/execute.js';
-import {click, longTap, performTouch, tap, tapEl} from './commands/gesture.js';
 import {getScreenshot} from './commands/screen.js';
 import {desiredCapConstraints} from './desired-caps.js';
 import {log as logger} from './logger.js';
@@ -43,8 +41,6 @@ const WEBVIEW_NO_PROXY = [
   [`POST`, new RegExp(`^/session/[^/]+/context`)],
   [`POST`, new RegExp(`^/session/[^/]+/log$`)],
   [`POST`, new RegExp(`^/session/[^/]+/orientation`)],
-  [`POST`, new RegExp(`^/session/[^/]+/touch/multi/perform`)],
-  [`POST`, new RegExp(`^/session/[^/]+/touch/perform`)],
 ] as RouteMatcher[];
 
 function getMobileMethodName(command: string, script: unknown): string | undefined {
@@ -91,11 +87,10 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   public locatorStrategies = [`key`, `css selector`];
   public proxydriver: XCUITestDriver | AndroidUiautomator2Driver | null;
   public desktopChromium?: DesktopChromium;
-  public device: any;
 
   public portForwardLocalPort: string | null;
   public localServer: Server | null;
-  // The observatory WS URL (ws://host:port/[auth-code]/ws) the driver discovered, forwarded, and
+  // The Dart VM Service WebSocket URL (ws://host:port/[auth-code]/ws) the driver discovered, forwarded, and
   // connected to. Exposed via the `flutter:getVMServiceUrl` command so an external client (e.g. a
   // test harness wanting its own Dart VM Service connection for `evaluate` / service extensions) can
   // attach to the same VM Service instead of trying to rediscover or pin the port itself.
@@ -115,17 +110,11 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   public executeAsync = execute;
 
   // element
+  public click = click;
   public getText = getText;
   public setValue = setValue;
   public clear = clear;
   public getScreenshot = getScreenshot;
-
-  // gesture
-  public click = click;
-  public longTap = longTap;
-  public tapEl = tapEl;
-  public tap = tap;
-  public performTouch = performTouch;
 
   // context
 
@@ -143,7 +132,6 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   constructor(opts, shouldValidateCaps: boolean) {
     super(opts, shouldValidateCaps);
     this.socket = null;
-    this.device = null;
     this._logmon = null;
     this.desiredCapConstraints = desiredCapConstraints;
 
@@ -251,26 +239,11 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     if (this.desktopChromium) {
       return this.desktopChromium.getOrientation();
     }
-    if (!this.proxydriver) {
-      return null;
-    }
-    switch (_.toLower(this.internalCaps.platformName)) {
-      case PLATFORM.IOS:
-        return await (this.proxydriver as XCUITestDriver).proxyCommand('/orientation', 'GET');
-      default:
-        return await (this.proxydriver as AndroidUiautomator2Driver).getOrientation();
-    }
+    return this.proxydriver?.getOrientation() ?? null;
   }
 
   public async setOrientation(orientation: string) {
-    switch (_.toLower(this.internalCaps.platformName)) {
-      case PLATFORM.IOS:
-        return await (this.proxydriver as XCUITestDriver).proxyCommand('/orientation', 'POST', {
-          orientation,
-        });
-      default:
-        return await (this.proxydriver as AndroidUiautomator2Driver).setOrientation(orientation as Orientation);
-    }
+    return this.proxydriver!.setOrientation(orientation as Orientation);
   }
 
   public validateLocatorStrategy(strategy: string) {
@@ -279,17 +252,6 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
       return this.proxydriver?.validateLocatorStrategy(strategy);
     }
     super.validateLocatorStrategy(strategy, false);
-  }
-
-  validateDesiredCaps(caps: DriverCaps<FluttertDriverConstraints>): caps is DriverCaps<FluttertDriverConstraints> {
-    // check with the base class, and return if it fails
-    const res = super.validateDesiredCaps(caps);
-    if (!res) {
-      return res;
-    }
-
-    // finally, return true since the superclass check passed, as did this
-    return true;
   }
 
   public async proxyCommand(url: string, method: string, body = null) {
@@ -331,10 +293,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
       // to make the behavior as same as this.terminateApp
       return await runWithCommandTimeout(this, async () => await this.proxydriver?.executeCommand(cmd, ...args));
     } else if ([`setOrientation`, `getOrientation`, `back`].includes(cmd)) {
-      // The `setOrientation` and `getOrientation` commands are handled differently
-      // for iOS and Android platforms. These commands are deferred to the base driver's
-      // implementation (`super.executeCommand`) to ensure compatibility with both platforms
-      // and to leverage the platform-specific logic already implemented in the base driver.
+      // Use the same native driver methods in every mobile context.
       logger.debug(`Executing FlutterDriver command '${cmd}'`);
       return await super.executeCommand(cmd, ...args);
     }

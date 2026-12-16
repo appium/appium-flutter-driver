@@ -1,6 +1,4 @@
 import type {W3CDriverCaps} from '@appium/types';
-import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
-import type {XCUITestDriver} from 'appium-xcuitest-driver';
 import {errors} from 'appium/driver.js';
 import _ from 'lodash';
 
@@ -62,7 +60,7 @@ export const createSession: any = async function (
       await startNativeDesktopSession.call(this, caps);
       return [sessionId, this.opts];
     }
-    // setup proxies - if platformName is not empty, make it less case sensitive
+    let proxy: NonNullable<FlutterDriver['proxydriver']>;
     switch (_.toLower(caps.platformName)) {
       case 'mac':
       case 'linux':
@@ -83,17 +81,10 @@ export const createSession: any = async function (
         return [sessionId, {...this.opts, browserVersion: browserCaps.browserVersion}];
       }
       case PLATFORM.IOS:
-        [this.proxydriver, this.socket] = await startIOSSession.bind(this)(caps, w3cCaps);
-        (this.proxydriver as XCUITestDriver).relaxedSecurityEnabled = this.relaxedSecurityEnabled;
-        (this.proxydriver as XCUITestDriver).denyInsecure = this.denyInsecure;
-        (this.proxydriver as XCUITestDriver).allowInsecure = this.allowInsecure;
-
+        [proxy, this.socket] = await startIOSSession.call(this, caps, w3cCaps);
         break;
       case PLATFORM.ANDROID:
-        [this.proxydriver, this.socket] = await startAndroidSession.bind(this)(caps, w3cCaps);
-        (this.proxydriver as AndroidUiautomator2Driver).relaxedSecurityEnabled = this.relaxedSecurityEnabled;
-        (this.proxydriver as AndroidUiautomator2Driver).denyInsecure = this.denyInsecure;
-        (this.proxydriver as AndroidUiautomator2Driver).allowInsecure = this.allowInsecure;
+        [proxy, this.socket] = await startAndroidSession.call(this, caps, w3cCaps);
         break;
       default:
         throw this.log.errorWithException(
@@ -104,6 +95,10 @@ export const createSession: any = async function (
         );
     }
 
+    this.proxydriver = proxy;
+    proxy.relaxedSecurityEnabled = this.relaxedSecurityEnabled;
+    proxy.denyInsecure = this.denyInsecure;
+    proxy.allowInsecure = this.allowInsecure;
     return [sessionId, this.opts];
   } catch (e) {
     await this.deleteSession();

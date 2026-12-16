@@ -1,6 +1,5 @@
 import {errors} from 'appium/driver.js';
 
-/* eslint-disable @typescript-eslint/no-non-null-assertion */
 import type {FlutterDriver} from '../driver.js';
 import {reconnectAfterAppLaunch} from '../sessions/app-launch.js';
 import {normalizeIsolateId} from '../sessions/isolate_socket.js';
@@ -52,11 +51,6 @@ interface DiagnosticsOptions {
   includeProperties?: boolean;
 }
 
-interface LongTapOptions {
-  durationMilliseconds: number;
-  frequency?: number;
-}
-
 interface OffsetOptions {
   offsetType: 'bottomLeft' | 'bottomRight' | 'center' | 'topLeft' | 'topRight';
 }
@@ -82,17 +76,8 @@ const vmCommandHandlers: CommandMap = {
   getIsolate: async (driver, isolateId?: string) =>
     await driver.executeGetIsolateCommand(isolateId || driver.socket!.isolateId!),
   clearTimeline: async (driver) => {
-    if (driver.nativeDesktop) {
-      const result = await driver.socket!.call('clearVMTimeline');
-      if (result?.type !== 'Success') {
-        throw new Error('The Dart VM did not clear the timeline');
-      }
-      return;
-    }
-    const call1 = driver.socket!.call('_clearVMTimeline');
-    const call2 = driver.socket!.call('clearVMTimeline');
-    const response = await Promise.any([call1, call2]);
-    if (response.type !== 'Success') {
+    const response = await driver.socket!.call('clearVMTimeline');
+    if (response?.type !== 'Success') {
       throw new Error(`Could not clear timeline, response was ${JSON.stringify(response)}`);
     }
   },
@@ -119,7 +104,7 @@ const commandHandlers: CommandMap = {
     }
   },
   checkHealth: async (driver) => (await driver.executeElementCommand('get_health')).status,
-  // The observatory WS URL the driver discovered + connected to (ws://host:port/[auth-code]/ws), or
+  // The Dart VM Service WebSocket URL the driver discovered + connected to (ws://host:port/[auth-code]/ws), or
   // null if not connected. Lets an external client attach its own Dart VM Service connection.
   getVMServiceUrl: async (driver) => driver.connectedVmServiceUrl,
   getLayerTree: async (driver, timeout?: number) =>
@@ -200,8 +185,7 @@ const commandHandlers: CommandMap = {
       command: 'request_data',
       message,
     }),
-  longTap: async (driver, finder: string, durationOrOptions: LongTapOptions) =>
-    await longTap(driver, finder, durationOrOptions),
+  longTap,
   waitUntilNoTransientCallbacks: async (driver, timeout?: number) =>
     driver.executeElementCommand('waitForCondition', '', {conditionName: 'NoTransientCallbacksCondition', timeout}),
   waitForFirstFrame: async (driver) =>

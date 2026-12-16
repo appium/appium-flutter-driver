@@ -17,8 +17,8 @@ export async function reconnectAfterAppLaunch(
       return;
     } catch (e) {
       this.log.debug(
-        `Previous observatory URL is no longer reachable after app activation (${(e as Error).message}); ` +
-          `waiting for a new observatory URL in device logs`,
+        `Previous Dart VM Service URL is no longer reachable after app activation (${(e as Error).message}); ` +
+          `waiting for a new Dart VM Service URL in device logs`,
       );
       if (this._logmon.lastMatch === previousMatch) {
         this._logmon.clearlastMatch();

@@ -1,6 +1,7 @@
 import type {EventEmitter} from 'node:events';
 
 import {retryInterval} from 'asyncbox';
+
 export interface LogEntry {
   timestamp: number;
   level: string;
@@ -10,13 +11,14 @@ export interface LogEntry {
 export const DEFAULT_MAX_RETRY_COUNT = 10;
 export const DEFAULT_BACKOFF_TIME_MS = 3000;
 
-export type Filter = (x: LogEntry) => Promise<boolean>;
+// Finish matching before emit() returns so a reset cannot be undone by a pending match.
+export type Filter = (entry: LogEntry) => boolean;
 
 export class LogMonitor {
   private readonly _logsEmitter: EventEmitter;
   private readonly _filter: Filter;
   private _lastMatch: LogEntry | null;
-  private _outputListener: ((logEntry: LogEntry) => any) | null;
+  private _outputListener: ((logEntry: LogEntry) => void) | null;
 
   constructor(logsEmitter: EventEmitter, filter: Filter) {
     this._logsEmitter = logsEmitter;
@@ -55,9 +57,9 @@ export class LogMonitor {
         return this._lastMatch;
       }
       throw new Error(
-        `No matched log found with ${retryBackoffTime} ms interval ` +
-          `up to ${maxRetryCount} times. Increasing appium:retryBackoffTime ` +
-          `and appium:maxRetryCount would help.`,
+        `No Dart VM Service URL found in the device log after ${maxRetryCount} attempts ` +
+          `at ${retryBackoffTime} ms intervals. Check that the app starts with the Flutter driver extension ` +
+          `enabled or increase appium:retryBackoffTime and appium:maxRetryCount.`,
       );
     });
   }
@@ -67,25 +69,24 @@ export class LogMonitor {
       return this;
     }
 
-    this._outputListener = this._onOutput.bind(this);
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-    this._logsEmitter.on('output', this._outputListener!);
+    const listener = this._onOutput.bind(this);
+    this._outputListener = listener;
+    this._logsEmitter.on('output', listener);
     return this;
   }
 
   stop(): this {
-    if (!this.started) {
+    if (!this._outputListener) {
       return this;
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-    this._logsEmitter.off('output', this._outputListener!);
+    this._logsEmitter.off('output', this._outputListener);
     this._outputListener = null;
     return this;
   }
 
-  private async _onOutput(logEntry: LogEntry): Promise<void> {
-    if (await this._filter(logEntry)) {
+  private _onOutput(logEntry: LogEntry): void {
+    if (this._filter(logEntry)) {
       this._lastMatch = logEntry;
     }
   }

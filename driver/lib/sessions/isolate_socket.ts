@@ -37,25 +37,15 @@ interface ExecuteArgs {
 }
 
 export class IsolateSocket extends Client {
-  // ensure the instance has the expected runtime members
   public isolateId: number | string = 0;
   private transportErrorCode?: string;
   private closeCode?: number;
 
-  // declare members that come from the base `Client`/`CommonClient` so
-  // TypeScript recognizes their presence when using `IsolateSocket`.
-  declare public on: (...args: any[]) => any;
-  declare public removeListener: (...args: any[]) => any;
+  // VM Service calls return command-specific payloads.
   declare public call: (...args: any[]) => Promise<any>;
-  declare public close: (...args: any[]) => void;
 
   constructor(address?: string) {
-    // Forward to the underlying rpc-websockets Client constructor
-    // (address and optional options are supported by the upstream Client).
-    // Use `any` to avoid widening the signature here.
-
-    // @ts-ignore - runtime call is valid; types are provided by the package
-    super(address as any);
+    super(address);
     this.on('open', () => {
       this.transportErrorCode = undefined;
       this.closeCode = undefined;
