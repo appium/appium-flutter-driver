@@ -1,0 +1,82 @@
+{
+  "name": "@appium/flutter-plugin",
+  "version": "0.0.0",
+  "description": "Appium plugin that adds a FLUTTER context to UiAutomator2 and XCUITest sessions, driven by the Flutter driver extension in the app",
+  "keywords": [
+    "android",
+    "appium",
+    "appium-plugin",
+    "flutter",
+    "ios"
+  ],
+  "homepage": "https://appium.io",
+  "bugs": {
+    "url": "https://github.com/appium/appium-flutter-driver/issues"
+  },
+  "license": "Apache-2.0",
+  "author": "Appium Contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/appium/appium-flutter-driver.git",
+    "directory": "plugin"
+  },
+  "files": [
+    "build/lib",
+    "docs",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "type": "module",
+  "main": "./build/lib/index.js",
+  "types": "./build/lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./build/lib/index.d.ts",
+      "import": "./build/lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "arch:baseline": "archward . --update-baseline && oxfmt -c oxfmt.config.mjs architecture/baseline.json",
+    "arch:check": "archward .",
+    "build": "tsc -b",
+    "clean": "tsc -b --clean",
+    "dev": "tsc -b --watch",
+    "format": "oxfmt -c oxfmt.config.mjs .",
+    "format:check": "oxfmt -c oxfmt.config.mjs --check .",
+    "lint": "oxlint -c oxlint.config.mjs .",
+    "lint:fix": "oxlint -c oxlint.config.mjs --fix .",
+    "test": "npm run build && node scripts/run-tests.mjs",
+    "test:unit": "npm run build && node scripts/run-tests.mjs unit",
+    "test:integration": "npm run build && node scripts/run-tests.mjs integration"
+  },
+  "dependencies": {
+    "asyncbox": "^7.1.0",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@appium/archward": "^1.2.0",
+    "@appium/fake-driver": "^7.1.0",
+    "@appium/oxc-config": "^2.0.2",
+    "@appium/tsconfig": "^2.0.0",
+    "@appium/types": "^3.1.0",
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "appium": "^4.1.0",
+    "typescript": "^6.0.3"
+  },
+  "peerDependencies": {
+    "appium": "^4.0.0"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0",
+    "npm": ">=10"
+  },
+  "appium": {
+    "pluginName": "flutter",
+    "mainClass": "FlutterPlugin"
+  }
+}

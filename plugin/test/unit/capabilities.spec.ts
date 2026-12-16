@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import {describe, it} from 'node:test';
+
+import {extractFlutterCaps, parseFlutterOptions} from '../../lib/capabilities.js';
+
+describe('parseFlutterOptions', () => {
+  it('applies defaults for `true`', () => {
+    assert.deepEqual(parseFlutterOptions(true), {connectTimeout: 60_000, initialContext: 'FLUTTER'});
+  });
+
+  it('keeps valid options', () => {
+    const raw = {
+      connectTimeout: 5000,
+      initialContext: 'NATIVE_APP',
+      vmServicePort: 8284,
+      isolateId: 'isolates/1',
+      appId: 'io.appium.flutter_test_app',
+      adbPort: 5038,
+      remoteAdbHost: 'adb.example.com',
+    };
+    assert.deepEqual(parseFlutterOptions(raw), raw);
+  });
+
+  it('accepts a VM service URL', () => {
+    const vmServiceUrl = 'ws://127.0.0.1:8283/abc=/ws';
+    assert.equal(parseFlutterOptions({vmServiceUrl}).vmServiceUrl, vmServiceUrl);
+  });
+
+  it('rejects values that are neither true nor an object', () => {
+    for (const raw of [false, 'yes', 1, null, [], undefined]) {
+      assert.throws(() => parseFlutterOptions(raw), /must be true or an object/);
+    }
+  });
+
+  it('rejects unknown options and lists the known ones', () => {
+    assert.throws(
+      () => parseFlutterOptions({dartVmServicePort: 1}),
+      /dartVmServicePort.*Known options: .*vmServicePort/,
+    );
+  });
+
+  it('validates every option', () => {
+    const bad: [Record<string, unknown>, RegExp][] = [
+      [{connectTimeout: 0}, /connectTimeout/],
+      [{connectTimeout: '5'}, /connectTimeout/],
+      [{vmServicePort: 0}, /vmServicePort/],
+      [{vmServicePort: 70000}, /vmServicePort/],
+      [{adbPort: 1.5}, /adbPort/],
+      [{initialContext: 'WEBVIEW_1'}, /initialContext/],
+      [{vmServiceUrl: 'localhost:8283'}, /vmServiceUrl/],
+      [{vmServiceUrl: 'ftp://127.0.0.1/'}, /vmServiceUrl/],
+      [{vmServiceUrl: 7}, /vmServiceUrl/],
+      [{isolateId: ''}, /isolateId/],
+      [{appId: 5}, /appId/],
+      [{remoteAdbHost: ' '}, /remoteAdbHost/],
+    ];
+    for (const [raw, message] of bad) {
+      assert.throws(() => parseFlutterOptions(raw), message, JSON.stringify(raw));
+    }
+  });
+
+  it('rejects a URL together with a port', () => {
+    assert.throws(
+      () => parseFlutterOptions({vmServiceUrl: 'ws://127.0.0.1:1/ws', vmServicePort: 8283}),
+      /cannot be combined/,
+    );
+  });
+});
+
+describe('extractFlutterCaps', () => {
+  it('returns no options and an untouched copy without the capability', () => {
+    const w3c = {alwaysMatch: {platformName: 'Android'}, firstMatch: [{}]};
+    const {options, caps} = extractFlutterCaps(w3c as any);
+    assert.equal(options, undefined);
+    assert.deepEqual(caps, w3c);
+  });
+
+  it('strips the capability from alwaysMatch', () => {
+    const w3c = {alwaysMatch: {platformName: 'Android', 'appium:flutter': {connectTimeout: 100}}};
+    const {options, caps} = extractFlutterCaps(w3c as any);
+    assert.equal(options?.connectTimeout, 100);
+    assert.deepEqual(caps, {alwaysMatch: {platformName: 'Android'}});
+    assert.ok('appium:flutter' in w3c.alwaysMatch, 'the input is not modified');
+  });
+
+  it('finds the capability inside appium:options', () => {
+    const w3c = {alwaysMatch: {platformName: 'iOS', 'appium:options': {flutter: true, udid: 'abc'}}};
+    const {options, caps} = extractFlutterCaps(w3c as any);
+    assert.equal(options?.initialContext, 'FLUTTER');
+    const always = caps.alwaysMatch as Record<string, unknown>;
+    assert.equal('appium:flutter' in always, false);
+    assert.equal(always['appium:udid'], 'abc');
+  });
+
+  it('supports the only firstMatch entry', () => {
+    const w3c = {alwaysMatch: {}, firstMatch: [{'appium:flutter': true}]};
+    const {options, caps} = extractFlutterCaps(w3c as any);
+    assert.ok(options);
+    assert.deepEqual(caps.firstMatch, [{}]);
+  });
+
+  it('rejects the capability in one of several firstMatch entries', () => {
+    const w3c = {alwaysMatch: {}, firstMatch: [{'appium:flutter': true}, {platformName: 'iOS'}]};
+    assert.throws(() => extractFlutterCaps(w3c as any), /alwaysMatch/);
+  });
+
+  it('reports invalid options', () => {
+    assert.throws(() => extractFlutterCaps({alwaysMatch: {'appium:flutter': 'x'}} as any), /must be true or an object/);
+  });
+});

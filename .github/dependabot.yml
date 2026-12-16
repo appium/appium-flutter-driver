@@ -10,6 +10,10 @@ updates:
     schedule:
       interval: "weekly"
   - package-ecosystem: "npm"
+    directory: "/plugin"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "npm"
     directory: "/example/nodejs"
     schedule:
       interval: "weekly"

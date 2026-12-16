@@ -1,0 +1,67 @@
+// Component boundaries of the plugin, checked by `archward` (see AGENTS.md).
+// Each component owns the files in `metadata.paths`; each `a -> b` ALLOWS a to import b.
+// Components for folders that have no code yet are listed so that new files land in the right place;
+// add their edges in the PR that adds the code (unused edges fail the check).
+model {
+  flutter-plugin = container '@appium/flutter-plugin' {
+    bonjour = component 'bonjour' {
+      description 'Own mDNS client for `_dartVmService._tcp`. Knows nothing about Appium, the plugin or sessions.'
+      metadata { paths 'lib/bonjour/**' }
+    }
+    capabilities = component 'capabilities.ts' {
+      description 'Parsing and validation of `appium:flutter`, and stripping it from the capabilities the host driver sees.'
+      metadata { paths 'lib/capabilities.ts' }
+    }
+    commands = component 'commands' {
+      description 'Plugin commands (context switching, element commands for finder ids, `flutter:` scripts) mixed into the plugin class.'
+      metadata { paths 'lib/commands/**' }
+    }
+    constants = component 'constants.ts' {
+      description 'Shared constants, such as the `FLUTTER` context name.'
+      metadata { paths 'lib/constants.ts' }
+    }
+    device = component 'device' {
+      description 'Device-side access (port forwarding, process lookup) per target. Knows nothing about Appium, the plugin or sessions.'
+      metadata { paths 'lib/device/**' }
+    }
+    error-mapping = component 'error-mapping.ts' {
+      description 'Maps Flutter and VM service failures to W3C errors.'
+      metadata { paths 'lib/error-mapping.ts' }
+    }
+    errors = component 'errors.ts' {
+      description 'Typed errors of the VM connection and the Flutter commands.'
+      metadata { paths 'lib/errors.ts' }
+    }
+    finders = component 'finders.ts' {
+      description 'Decodes and validates finder ids (base64url JSON).'
+      metadata { paths 'lib/finders.ts' }
+    }
+    index = component 'index.ts' {
+      description 'Public entry point; re-exports only.'
+      metadata { paths 'lib/index.ts' }
+    }
+    plugin = component 'plugin.ts' {
+      description 'Appium plugin class: session lifecycle and the mixin host for the commands.'
+      metadata { paths 'lib/plugin.ts' }
+    }
+    session = component 'session.ts' {
+      description 'Per-session connection: discovery, connect, identity check, lazy reconnect.'
+      metadata { paths 'lib/session.ts' }
+    }
+    types = component 'types.ts' {
+      description 'Shared types. Depends on nothing.'
+      metadata { paths 'lib/types.ts' }
+    }
+    vm = component 'vm' {
+      description 'Dart VM service JSON-RPC client, isolate selection and `ext.flutter.driver` requests. Knows nothing about Appium, the plugin or sessions.'
+      metadata { paths 'lib/vm/**' }
+    }
+  }
+
+  flutter-plugin.capabilities -> flutter-plugin.constants
+  flutter-plugin.index -> flutter-plugin.capabilities
+  flutter-plugin.index -> flutter-plugin.constants
+  flutter-plugin.index -> flutter-plugin.plugin
+  flutter-plugin.plugin -> flutter-plugin.capabilities
+  flutter-plugin.plugin -> flutter-plugin.types
+}
