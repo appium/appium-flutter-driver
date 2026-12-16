@@ -12,10 +12,13 @@ export type VmParams = Record<string, unknown>;
 
 /** A VM service notification (a message without an id), such as a stream event. */
 export interface VmEvent {
+  /** Name of the notification. */
   method: string;
+  /** Its parameters. */
   params?: VmParams;
 }
 
+/** Time limits of a {@link VmClient}. */
 export interface VmClientOptions {
   /** ms to open the socket. */
   connectTimeout?: number;
@@ -90,6 +93,7 @@ export class VmClient {
     return new VmClient(socket, requestTimeout);
   }
 
+  /** Whether the connection is open. */
   get isConnected(): boolean {
     return !this.closed && this.socket.readyState === WebSocket.OPEN;
   }

@@ -21,3 +21,8 @@
 - `npm test` builds and runs the unit specs (`test/unit`) and the integration specs (`test/integration`, the plugin
   in an Appium server in front of a fake host driver); `test:unit` and `test:integration` run one of them.
 - Run `npm run lint`, `npm run format:check` and `npm run arch:check` before pushing.
+
+## Code style
+
+- Every exported declaration, and every public class member, has a JSDoc comment; functions document non-obvious `@param`s, `@returns` and `@throws`.
+- In a file, exported and public code comes first; private functions, helpers and private class members follow it.

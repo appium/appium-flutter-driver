@@ -8,6 +8,12 @@ export interface FinderArg {
   finder: Finder;
 }
 
+/**
+ * Reads a finder argument of a `flutter:` script.
+ * @param value The finder id or an element object.
+ * @param name The argument's name for the error message.
+ * @throws InvalidArgumentError when the value is no finder.
+ */
 export function finderArg(value: unknown, name = 'finder'): FinderArg {
   const id = elementIdOf(value);
   const finder = decodeFinder(value);
@@ -17,6 +23,12 @@ export function finderArg(value: unknown, name = 'finder'): FinderArg {
   return {id, finder};
 }
 
+/**
+ * Reads an optional timeout argument of a `flutter:` script.
+ * @param value The timeout in ms, or nothing.
+ * @param name The argument's name for the error message.
+ * @throws InvalidArgumentError when the value is not a non-negative number.
+ */
 export function optionalTimeoutArg(value: unknown, name = 'timeout'): number | undefined {
   if (value === undefined || value === null) {
     return undefined;

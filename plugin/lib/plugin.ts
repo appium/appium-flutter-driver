@@ -24,9 +24,13 @@ const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '::1'];
 
 /** What a device bridge is built from. */
 export interface BridgeSpec {
+  /** The platform of the device. */
   platform: 'android';
+  /** Serial of the device, from the driver's session result. */
   udid?: string;
+  /** Port of the adb server. */
   adbPort?: number;
+  /** Host of the adb server. */
   remoteAdbHost?: string;
 }
 

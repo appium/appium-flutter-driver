@@ -16,6 +16,64 @@ export interface ElementCommands {
 }
 
 /**
+ * Taps the element given by a finder id; ids of the host driver go to the host outside the `FLUTTER` context.
+ * @param next Continues with the host driver.
+ * @param driver The host driver.
+ * @param elementId The finder id (or host element id).
+ */
+export async function click(this: CommandHost, next: Next, driver: ExternalDriver, elementId: string) {
+  return await onElement(this, next, driver, elementId, async (ctx, finder) => {
+    await tap(ctx, finder);
+    return null;
+  });
+}
+
+/**
+ * Reads the text of the element given by a finder id.
+ * @param next Continues with the host driver.
+ * @param driver The host driver.
+ * @param elementId The finder id (or host element id).
+ * @returns The text, or `null` when the element has none.
+ */
+export async function getText(this: CommandHost, next: Next, driver: ExternalDriver, elementId: string) {
+  return await onElement(
+    this,
+    next,
+    driver,
+    elementId,
+    async (ctx, finder) => (await ctx.command('get_text', {finder})).text as string | null,
+  );
+}
+
+/**
+ * Focuses the element given by a finder id, then enters the text.
+ * The arguments are named: Appium appends the session id after the element id.
+ * @param next Continues with the host driver.
+ * @param driver The host driver.
+ * @param text The text, a string or a list of strings that are joined.
+ * @param elementId The finder id (or host element id).
+ */
+export async function setValue(
+  this: CommandHost,
+  next: Next,
+  driver: ExternalDriver,
+  text: unknown,
+  elementId: string,
+) {
+  return await onElement(this, next, driver, elementId, (ctx, finder) => enterText(ctx, finder, textOf(text)));
+}
+
+/**
+ * Empties the element given by a finder id: focuses it, then enters an empty text.
+ * @param next Continues with the host driver.
+ * @param driver The host driver.
+ * @param elementId The finder id (or host element id).
+ */
+export async function clear(this: CommandHost, next: Next, driver: ExternalDriver, elementId: string) {
+  return await onElement(this, next, driver, elementId, (ctx, finder) => enterText(ctx, finder, ''));
+}
+
+/**
  * Runs an element command in the app when the id is a finder and the session is in the `FLUTTER` context.
  * Ids of the host driver go to the host; a finder or a host id in the wrong context is an error.
  */
@@ -61,36 +119,4 @@ function textOf(value: unknown): string {
     return value.join('');
   }
   throw new errors.InvalidArgumentError(`Invalid text: ${JSON.stringify(value)}`);
-}
-
-export async function click(this: CommandHost, next: Next, driver: ExternalDriver, elementId: string) {
-  return await onElement(this, next, driver, elementId, async (ctx, finder) => {
-    await tap(ctx, finder);
-    return null;
-  });
-}
-
-export async function getText(this: CommandHost, next: Next, driver: ExternalDriver, elementId: string) {
-  return await onElement(
-    this,
-    next,
-    driver,
-    elementId,
-    async (ctx, finder) => (await ctx.command('get_text', {finder})).text as string | null,
-  );
-}
-
-// The arguments are named: Appium appends the session id after the element id
-export async function setValue(
-  this: CommandHost,
-  next: Next,
-  driver: ExternalDriver,
-  text: unknown,
-  elementId: string,
-) {
-  return await onElement(this, next, driver, elementId, (ctx, finder) => enterText(ctx, finder, textOf(text)));
-}
-
-export async function clear(this: CommandHost, next: Next, driver: ExternalDriver, elementId: string) {
-  return await onElement(this, next, driver, elementId, (ctx, finder) => enterText(ctx, finder, ''));
 }

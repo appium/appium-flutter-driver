@@ -10,6 +10,7 @@ const DEFAULT_DRIVER_TIMEOUT_MS = 5000;
 /** Added to the command's own timeout, so the driver extension reports its timeout before the request expires. */
 const REPLY_SLACK_MS = 10_000;
 
+/** The arguments of a Flutter driver command. */
 export interface DriverCall {
   /** Finder the command applies to. */
   finder?: Finder;
@@ -26,7 +27,12 @@ export interface CommandContext {
   command(name: string, call?: DriverCall): Promise<any>;
 }
 
-/** Runs `run` with the connected session (a context error outside `FLUTTER`); failures become W3C errors. */
+/**
+ * Runs `run` with the connected session (a context error outside `FLUTTER`); failures become W3C errors.
+ * @param host The plugin the command belongs to.
+ * @param driver The host driver, as given to the command.
+ * @param run The work to do with the connected session.
+ */
 export async function withFlutter<T>(
   host: CommandHost,
   driver: ExternalDriver,
