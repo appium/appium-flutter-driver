@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
-import {launchApp} from '../build/lib/ios/app.js';
-import {deviceTools} from '../build/lib/ios/device.js';
+import {launchApp} from '../lib/ios/app.js';
+import {deviceTools} from '../lib/ios/device.js';
 
 type StartDvt = NonNullable<Parameters<typeof deviceTools.launchApp>[4]>;
 

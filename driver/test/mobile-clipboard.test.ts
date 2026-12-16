@@ -3,8 +3,8 @@ import {it} from 'node:test';
 
 import {errors} from 'appium/driver.js';
 
-import {getClipboard, setClipboard} from '../build/lib/commands/clipboard.js';
-import type {FlutterDriver} from '../build/lib/driver.js';
+import {getClipboard, setClipboard} from '../lib/commands/clipboard.js';
+import type {FlutterDriver} from '../lib/driver.js';
 
 it('returns the native clipboard payload, including an empty clipboard', async () => {
   for (const value of ['YQ==', '']) {

@@ -5,11 +5,11 @@ import {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
 import {errors} from 'appium/driver.js';
 
-import {desiredCapConstraints} from '../build/lib/desired-caps.js';
-import {FlutterDriver} from '../build/lib/driver.js';
+import {desiredCapConstraints} from '../lib/desired-caps.js';
+import {FlutterDriver} from '../lib/driver.js';
 
 it('loads the driver entry point as ESM', async () => {
-  const {FlutterDriver: LoadedFlutterDriver} = await import('../build/lib/driver.js');
+  const {FlutterDriver: LoadedFlutterDriver} = await import('../lib/driver.js');
 
   assert.equal(typeof LoadedFlutterDriver, 'function');
 });

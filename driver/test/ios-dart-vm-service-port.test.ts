@@ -7,9 +7,9 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
 import {Server} from 'rpc-websockets';
 
-import {FlutterDriver} from '../build/lib/driver.js';
-import {connectIOSSession, getObservatoryWsUri, startIOSSession} from '../build/lib/sessions/ios.js';
-import {startVmServiceLogMonitor} from '../build/lib/sessions/observatory.js';
+import {FlutterDriver} from '../lib/driver.js';
+import {connectIOSSession, getObservatoryWsUri, startIOSSession} from '../lib/sessions/ios.js';
+import {startVmServiceLogMonitor} from '../lib/sessions/observatory.js';
 import {noopLog, tcpPort} from './server.js';
 
 type Capabilities = Record<string, unknown>;

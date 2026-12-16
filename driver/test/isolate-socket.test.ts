@@ -3,9 +3,9 @@ import {after, before, it} from 'node:test';
 
 import {Server} from 'rpc-websockets';
 
-import {execute} from '../build/lib/commands/execute.js';
-import {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
-import {connectSocket, executeElementCommand} from '../build/lib/sessions/observatory.js';
+import {execute} from '../lib/commands/execute.js';
+import {IsolateSocket} from '../lib/sessions/isolate_socket.js';
+import {connectSocket, executeElementCommand} from '../lib/sessions/observatory.js';
 import {noopLog, tcpPort} from './server.js';
 
 const sockets: IsolateSocket[] = [];

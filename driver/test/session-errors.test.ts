@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {it, mock} from 'node:test';
 
-import {FlutterDriver} from '../build/lib/driver.js';
-import {reConnectFlutterDriver} from '../build/lib/sessions/session.js';
+import {FlutterDriver} from '../lib/driver.js';
+import {reConnectFlutterDriver} from '../lib/sessions/session.js';
 
 const UNSUPPORTED = /Unsupported platformName: Plan9\. Only the following platforms are supported: /;
 

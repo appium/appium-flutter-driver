@@ -5,12 +5,12 @@ import {compileFunction} from 'node:vm';
 import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
 
-import {execute} from '../build/lib/commands/execute.js';
-import {scrollUntilTapable} from '../build/lib/commands/execute/scroll.js';
-import {FlutterDriver} from '../build/lib/driver.js';
-import {DesktopChromium} from '../build/lib/sessions/desktop-chromium.js';
-import {FlutterCommandTimeoutError} from '../build/lib/sessions/errors.js';
-import {executeElementCommand} from '../build/lib/sessions/observatory.js';
+import {execute} from '../lib/commands/execute.js';
+import {scrollUntilTapable} from '../lib/commands/execute/scroll.js';
+import {FlutterDriver} from '../lib/driver.js';
+import {DesktopChromium} from '../lib/sessions/desktop-chromium.js';
+import {FlutterCommandTimeoutError} from '../lib/sessions/errors.js';
+import {executeElementCommand} from '../lib/sessions/observatory.js';
 
 it('applies the server checksum policy to the desktop browser driver', async (t) => {
   const allowUnverified: boolean[] = [];

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {it, mock} from 'node:test';
 
-import {FlutterDriver} from '../build/lib/driver.js';
+import {FlutterDriver} from '../lib/driver.js';
 
 // An Android session that forwarded a port for the Dart VM service.
 function androidSession(removePortForward: () => Promise<void>) {
