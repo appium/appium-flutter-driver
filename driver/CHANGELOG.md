@@ -1,3 +1,9 @@
+## [6.0.1](https://github.com/appium/appium-flutter-driver/compare/v6.0.0...v6.0.1) (2026-12-16)
+
+### Bug Fixes
+
+* **driver:** replace appium-ios-device with appium-ios-remotexpc and fix the release publish ([#1025](https://github.com/appium/appium-flutter-driver/issues/1025)) ([f1f3da7](https://github.com/appium/appium-flutter-driver/commit/f1f3da7a13e34e3ac8a5e9dfdebcaff3723838ad))
+
 ## [6.0.0](https://github.com/appium/appium-flutter-driver/compare/v5.0.3...v6.0.0) (2026-12-16)
 
 ### ⚠ BREAKING CHANGES
