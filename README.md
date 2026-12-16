@@ -589,6 +589,7 @@ Changes to the driver on `main` trigger `release.yml`. After approval of the
 `Release` environment, the workflow builds and lints the driver, runs
 semantic-release to bump the version, and publishes a bundled package to npm.
 You can also run **Release** manually on `main`.
+Keep the workflow filename in sync with the trusted publisher configured on npm.
 
 Use Conventional Commits for the commits merged into `main`. For example,
 `fix(driver): ...` and `chore(driver): ...` produce a patch, `feat(driver): ...`
