@@ -2,11 +2,13 @@ import type {ExternalDriver} from '@appium/types';
 import {errors} from 'appium/driver.js';
 
 import type {Next} from '../types.js';
+import {activateApp} from './app.js';
 import {withFlutter} from './call.js';
 import type {CommandHost} from './host.js';
 import {type Handler, table} from './table/index.js';
 
 const FLUTTER_SCRIPT = /^\s*flutter\s*:(.+)/;
+const ACTIVATE_APP_SCRIPT = /^\s*mobile\s*:\s*activateApp\s*$/;
 
 /** The script commands as the plugin exposes them. */
 export interface ExecuteCommands {
@@ -14,7 +16,10 @@ export interface ExecuteCommands {
   executeAsync(next: Next, driver: ExternalDriver, script: string, args?: unknown[]): Promise<unknown>;
 }
 
-/** Serves `flutter:<command>` scripts in the `FLUTTER` context; every other script goes on to the driver. */
+/**
+ * Serves `flutter:<command>` scripts in the `FLUTTER` context and `mobile: activateApp` for the app under test;
+ * every other script goes on to the driver.
+ */
 export async function execute(
   this: CommandHost,
   next: Next,
@@ -22,6 +27,9 @@ export async function execute(
   script: string,
   args: unknown[] = [],
 ): Promise<unknown> {
+  if (ACTIVATE_APP_SCRIPT.test(script)) {
+    return await activateApp(this, next, driver, args);
+  }
   const name = FLUTTER_SCRIPT.exec(script)?.[1].trim();
   if (name === undefined || !this._session) {
     return await next();

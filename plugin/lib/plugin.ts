@@ -44,6 +44,8 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
   _session?: FlutterSession;
   /** @internal Whether the session is in the `FLUTTER` context. */
   _inFlutterContext = false;
+  /** @internal The launch arguments of the driver session, with the pinned VM service port. */
+  _intentArguments?: string;
   private resultAppId?: string;
 
   /** Opts the session in when `appium:flutter` is set; otherwise passes through. */
@@ -86,6 +88,7 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
       remoteAdbHost,
     });
     this.resultAppId = resultCap(resultCaps, 'appPackage');
+    this._intentArguments = resultCap(resultCaps, 'optionalIntentArguments');
     this._options = options;
     this._session = new FlutterSession({
       bridge,
@@ -162,6 +165,7 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
     this._session = undefined;
     this._options = undefined;
     this._inFlutterContext = false;
+    this._intentArguments = undefined;
     this.resultAppId = undefined;
     await session?.close().catch((err) => this.log.warn(`Could not stop the Flutter session cleanly: ${err}`));
   }

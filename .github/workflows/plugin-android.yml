@@ -1,0 +1,139 @@
+name: Plugin Android e2e
+
+# Runs example/nodejs/src/plugin-android.test.mts on an Android emulator against @appium/flutter-plugin.
+# The app comes from its GitHub release, or from a build when that version is not released yet.
+on:
+  workflow_dispatch:
+  push:
+    paths: &plugin_e2e_paths
+      - 'plugin/**'
+      - 'example/flutter_test_app/**'
+      - 'example/dart/**'
+      - 'example/nodejs/package.json'
+      - 'example/nodejs/src/plugin-android.test.mts'
+      - 'example/nodejs/src/scenarios.mts'
+      - '.github/actions/*test-app*/**'
+      - '.github/workflows/plugin-android.yml'
+      - '.github/workflows/test-app-build.yml'
+    branches: [ main ]
+  pull_request:
+    paths: *plugin_e2e_paths
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Find the test app
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      exists: ${{ steps.release.outputs.exists }}
+    steps:
+    - uses: actions/checkout@v7
+    - id: release
+      uses: ./.github/actions/test-app-release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+
+  app_build:
+    name: Build the unreleased test app
+    needs: app
+    if: needs.app.outputs.exists == 'false'
+    uses: ./.github/workflows/test-app-build.yml
+
+  android_test:
+    needs: [app, app_build]
+    if: ${{ !cancelled() && needs.app.result == 'success' && needs.app_build.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      API_LEVEL: 34
+      ARCH: x86_64
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: actions/setup-java@v6
+      with:
+        distribution: 'temurin'
+        java-version: '17'
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+
+    - name: Fetch the test app
+      id: app
+      uses: ./.github/actions/fetch-test-app
+      with:
+        asset: flutter_test_app-android.apk
+        exists: ${{ needs.app.outputs.exists }}
+        tag: ${{ needs.app.outputs.tag }}
+
+    # Start Appium with the plugin
+    - run: npm install -g appium@4
+    - run: |
+        npm install
+        npm run build
+      working-directory: plugin
+    - run: |
+        appium driver install uiautomator2
+        appium plugin install --source=local "$GITHUB_WORKSPACE/plugin"
+        nohup appium --use-plugins=flutter --log-timestamp --log-no-colors > appium.log &
+        curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:4723/status --output /dev/null
+    - run: npm install
+      working-directory: example/nodejs
+
+    - name: Enable KVM group perms
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+
+    - name: AVD cache
+      uses: actions/cache@v6
+      id: avd-cache
+      with:
+        path: |
+          ~/.android/avd/*
+          ~/.android/adb*
+        key: avd-${{ env.API_LEVEL }}
+    - name: create AVD and generate snapshot for caching
+      if: steps.avd-cache.outputs.cache-hit != 'true'
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: ${{ env.API_LEVEL }}
+        arch: ${{ env.ARCH }}
+        target: google_apis
+        force-avd-creation: false
+        emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+        disable-animations: false
+        script: echo "Generated AVD snapshot for caching."
+
+    - name: Run tests
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: ${{ env.API_LEVEL }}
+        arch: ${{ env.ARCH }}
+        script: node --test --test-force-exit example/nodejs/src/plugin-android.test.mts
+        target: google_apis
+        profile: Nexus 5X
+        disable-spellchecker: true
+        disable-animations: true
+      env:
+        FLUTTER_TEST_APP: ${{ steps.app.outputs.path }}
+
+    - name: Save server output
+      if: ${{ always() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: appium-plugin-android.log
+        path: appium.log

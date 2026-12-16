@@ -14,6 +14,7 @@ class LoopbackBridge implements DeviceBridge {
   async appPids(): Promise<number[]> {
     return [VM_PID];
   }
+  async launch(): Promise<void> {}
   async release(): Promise<void> {}
 }
 

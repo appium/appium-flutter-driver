@@ -32,6 +32,15 @@ class FakeAdb {
   async listAppProcessIds(): Promise<number[]> {
     return this.pids;
   }
+
+  async resolveLaunchableActivity(pkg: string): Promise<string> {
+    return `${pkg}/.MainActivity`;
+  }
+
+  async startApp(options: object): Promise<string> {
+    this.calls.push(`start ${JSON.stringify(options)}`);
+    return '';
+  }
 }
 
 describe('AndroidBridge', () => {
@@ -52,6 +61,19 @@ describe('AndroidBridge', () => {
     assert.equal(await bridge.forward(8283), 5000);
     assert.deepEqual([...adb.active], ['5000->8283']);
     assert.deepEqual(await bridge.appPids('io.example.app'), [100]);
+  });
+
+  it('launches the app through its launcher activity with the arguments', async () => {
+    await bridge.launch('io.example.app', '--ei vm-service-port 8283');
+    assert.deepEqual(adb.calls, [
+      `start ${JSON.stringify({
+        pkg: 'io.example.app',
+        activity: 'io.example.app/.MainActivity',
+        waitActivity: '*',
+        stopApp: false,
+        optionalIntentArguments: '--ei vm-service-port 8283',
+      })}`,
+    ]);
   });
 
   it('issues the same forward again with the same local port', async () => {

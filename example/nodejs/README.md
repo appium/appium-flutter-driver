@@ -6,6 +6,7 @@ the driver with `webdriverio`. `src/scenarios.mts` holds the checks shared by ev
 | Test | Target | Environment |
 |---|---|---|
 | `src/mobile.test.mts` | Android emulator or iOS simulator | `FLUTTER_TEST_PLATFORM` (`android` or `ios`), `FLUTTER_TEST_APP` (the `.apk` or the simulator `.zip` from the `flutter-test-app-v*` release) |
+| `src/plugin-android.test.mts` | Android emulator, through the UiAutomator2 driver and the `plugin/` | `FLUTTER_TEST_APP` (the `.apk`), `ANDROID_UDID`; start Appium with `--use-plugins=flutter` after `appium plugin install --source=local plugin` |
 | `src/desktop-chrome.test.mts` | Flutter web in Chrome or Edge | see `.github/workflows/desktop-chrome.yml` |
 | `src/native-desktop.test.mts` | macOS and Windows desktop app | see `.github/workflows/native-desktop.yml` |
 

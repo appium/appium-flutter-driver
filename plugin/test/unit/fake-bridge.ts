@@ -5,6 +5,8 @@ import type {FakeVm} from './fake-vm.js';
 export class FakeBridge implements DeviceBridge {
   readonly forwards: number[] = [];
   releases = 0;
+  /** The launches asked for, as `[appId, intentArguments]`. */
+  readonly launches: Array<[string, string]> = [];
   /** Process ids of the app; `undefined` follows the fake VM's pid. */
   pids?: number[];
   readonly pidQueries: string[] = [];
@@ -25,6 +27,10 @@ export class FakeBridge implements DeviceBridge {
   async appPids(appId: string): Promise<number[]> {
     this.pidQueries.push(appId);
     return this.pids ?? [this.vm.pid];
+  }
+
+  async launch(appId: string, intentArguments: string): Promise<void> {
+    this.launches.push([appId, intentArguments]);
   }
 
   async release(): Promise<void> {

@@ -14,6 +14,7 @@ const failure = (response: unknown) => ({isError: true, response});
 describe('commands in the FLUTTER context', () => {
   let vm: FakeVm;
   let plugin: TestPlugin;
+  let bridge: FakeBridge;
   const driver: any = {setContext: async () => null, deleteSession: async () => null};
   const noNext = async () => {
     throw new Error('next() must not be called');
@@ -23,9 +24,12 @@ describe('commands in the FLUTTER context', () => {
   const driverRequests = () =>
     vm.received('ext.flutter.driver').map(({params: {isolateId: _isolate, ...rest}}) => rest);
 
-  const start = async (flutter: object = {connectTimeout: 300}) => {
+  const start = async (flutter: object = {connectTimeout: 300}, resultCaps: object = {}) => {
     await plugin.createSession(
-      async () => ({protocol: 'W3C', value: ['sid', {udid: 'emulator-5554', appPackage: 'io.example.app'}, 'W3C']}),
+      async () => ({
+        protocol: 'W3C',
+        value: ['sid', {udid: 'emulator-5554', appPackage: 'io.example.app', ...resultCaps}, 'W3C'],
+      }),
       driver,
       {alwaysMatch: {platformName: 'Android', 'appium:flutter': flutter}} as any,
     );
@@ -33,7 +37,8 @@ describe('commands in the FLUTTER context', () => {
 
   beforeEach(async () => {
     vm = await new FakeVm({pid: 321}).start();
-    plugin = new TestPlugin('flutter', new FakeBridge(vm));
+    bridge = new FakeBridge(vm);
+    plugin = new TestPlugin('flutter', bridge);
   });
   afterEach(async () => {
     await plugin.deleteSession(async () => null);
@@ -187,6 +192,55 @@ describe('commands in the FLUTTER context', () => {
       vm.onDriver('tap', () => reply({})).onDriver('enter_text', () => reply({}));
       await plugin.clear(noNext, driver, field);
       assert.equal(driverRequests().at(-1)!.text, '');
+    });
+  });
+
+  describe('mobile: activateApp', () => {
+    const activate = (appId?: string) => plugin.execute(next, driver, 'mobile: activateApp', [{appId}]);
+    const extras = '--ei vm-service-port 48000 --ez disable-service-auth-codes true';
+
+    it('starts the app with the pinned VM service port', async () => {
+      await start();
+      assert.equal(await activate('io.example.app'), null);
+      assert.deepEqual(bridge.launches, [['io.example.app', extras]]);
+    });
+
+    it('keeps the other launch arguments of the session', async () => {
+      await start({connectTimeout: 300}, {optionalIntentArguments: `${extras} --es mode test`});
+      await activate('io.example.app');
+      assert.deepEqual(bridge.launches, [['io.example.app', `${extras} --es mode test`]]);
+    });
+
+    it('works outside the FLUTTER context', async () => {
+      await start({connectTimeout: 300, initialContext: 'NATIVE_APP'});
+      await activate('io.example.app');
+      assert.equal(bridge.launches.length, 1);
+    });
+
+    it('leaves other apps, other sessions and other pins to the driver', async () => {
+      assert.equal(await activate('io.example.app'), 'host', 'no capability');
+      await start();
+      assert.equal(await activate('com.other.app'), 'host');
+      assert.equal(await activate(), 'host');
+      assert.deepEqual(bridge.launches, []);
+    });
+
+    it('leaves a session attached to a VM service URL to the driver', async () => {
+      await start({connectTimeout: 300, vmServiceUrl: vm.url});
+      assert.equal(await activate('io.example.app'), 'host');
+      assert.deepEqual(bridge.launches, []);
+    });
+
+    it('fails with the launch error, and the next command reconnects to the app', async () => {
+      await start();
+      bridge.launch = async () => {
+        throw new Error('no activity');
+      };
+      await assert.rejects(activate('io.example.app'), /no activity/);
+      vm.drop();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      vm.onDriver('get_health', () => reply({status: 'ok'}));
+      assert.equal(await run('flutter:checkHealth'), 'ok');
     });
   });
 

@@ -30,6 +30,10 @@ Called with `driver.execute('flutter:<name>', ...args)`. Unknown names fail with
 
 The other commands of the [driver](../../driver) are ported next.
 
+## Other scripts
+
+`mobile: activateApp` for the app under test starts it again with the pinned VM service port, which the host driver's own activation leaves out. Without that, the app comes back without a reachable VM service after `mobile: terminateApp`. The next `flutter:` command or element command reconnects by itself. Other apps, and sessions attached through `vmServiceUrl`, are left to the host driver.
+
 ## Errors
 
 | Cause | W3C error |
