@@ -37,7 +37,7 @@
     "release": "semantic-release",
     "prepare": "npm run clean && npm run build",
     "test": "npm run build && node --enable-source-maps --test \"build/test/*.test.js\"",
-    "test:coverage": "c8 --all --src build/lib --include \"build/lib/**/*.js\" --reporter=text --reporter=lcov npm test",
+    "test:coverage": "npm run build && mkdir -p coverage && node --experimental-test-coverage --test-coverage-include=\"build/lib/**/*.js\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test \"build/test/*.test.js\"",
     "clean-dependency": "rm -rf node_modules && rm -f package-lock.json"
   },
   "dependencies": {
@@ -50,14 +50,14 @@
     "asyncbox": "^6.0.1",
     "lodash": "^4.0.0",
     "portscanner": "^2.2.0",
-    "rpc-websockets": "^10.0.0"
+    "ws": "^8.18.0"
   },
   "devDependencies": {
     "@appium/oxc-config": "^2.0.2",
     "@appium/semantic-release-config": "^2.0.0",
     "@appium/tsconfig": "^2.0.0",
     "@appium/types": "^3.0.0",
-    "c8": "^10.1.3"
+    "@types/ws": "^8.18.1"
   },
   "peerDependencies": {
     "appium": "^4.0.0"

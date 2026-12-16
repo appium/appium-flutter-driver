@@ -60,5 +60,4 @@ jobs:
         name: driver-coverage
         path: |
           driver/coverage/lcov.info
-          driver/coverage/lcov-report/
         if-no-files-found: error

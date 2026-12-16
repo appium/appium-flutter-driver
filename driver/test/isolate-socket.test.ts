@@ -1,46 +1,34 @@
 import assert from 'node:assert/strict';
 import {after, before, it} from 'node:test';
 
-import {Server} from 'rpc-websockets';
-
 import {execute} from '../lib/commands/execute.js';
 import {IsolateSocket} from '../lib/sessions/isolate_socket.js';
 import {connectSocket, executeElementCommand} from '../lib/sessions/observatory.js';
-import {noopLog, tcpPort} from './server.js';
+import {FakeVmService, noopLog, tcpPort} from './server.js';
 
 const sockets: IsolateSocket[] = [];
-let server: Server;
+let server: FakeVmService;
 let url: string;
 
 // A fake Dart VM service that drops the connection while a Flutter Driver command is pending,
 // like an app that crashes or relaunches in the middle of `waitForAbsent`.
 before(async () => {
-  server = new Server({host: '127.0.0.1', port: 0});
+  server = new FakeVmService({host: '127.0.0.1', port: 0});
   await new Promise<void>((resolve) => server.on('listening', resolve));
   url = `ws://127.0.0.1:${tcpPort(server.wss)}/ws`;
-  server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
-  // Drop the caller's connection during the initial VM lookup. By default rpc-websockets would
+  server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}));
+  // Drop the caller's connection during the initial VM lookup. By default the client would
   // reconnect the dropped socket after 1 s.
-  server.register(
-    'getVM',
-    (_params, socketId) => {
-      const caller = server.of('/ws').clients().clients.get(socketId);
-      assert.ok(caller);
-      caller.terminate();
-      return new Promise(() => {});
-    },
-    '/ws',
-  );
-  server.register(
-    'ext.flutter.driver',
-    () => {
-      for (const client of server.wss.clients) {
-        client.terminate();
-      }
-      return new Promise(() => {});
-    },
-    '/ws',
-  );
+  server.register('getVM', (_params, caller) => {
+    caller.terminate();
+    return new Promise(() => {});
+  });
+  server.register('ext.flutter.driver', () => {
+    for (const client of server.wss.clients) {
+      client.terminate();
+    }
+    return new Promise(() => {});
+  });
 });
 
 after(async () => {
@@ -70,8 +58,8 @@ it('fails to connect instead of hanging when the Dart VM connection closes durin
   }
   assert.deepEqual(unhandled, []);
   assert.match(errors.join('\n'), /Cannot set up the connection to .+: The Dart VM connection was closed/);
-  // The abandoned socket must not reconnect. Wait longer than the rpc-websockets reconnect
-  // interval (1 s) and check that the server sees no new connection.
+  // The abandoned socket must not reconnect. Wait longer than the reconnect
+  // interval of the client (1 s) and check that the server sees no new connection.
   let reconnects = 0;
   const onConnection = () => reconnects++;
   server.on('connection', onConnection);

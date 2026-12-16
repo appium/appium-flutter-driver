@@ -5,12 +5,11 @@ import {afterEach, beforeEach, it, mock} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 
 import {XCUITestDriver} from 'appium-xcuitest-driver';
-import {Server} from 'rpc-websockets';
 
 import {FlutterDriver} from '../lib/driver.js';
 import {connectIOSSession, getObservatoryWsUri, startIOSSession} from '../lib/sessions/ios.js';
 import {startVmServiceLogMonitor} from '../lib/sessions/observatory.js';
-import {noopLog, tcpPort} from './server.js';
+import {FakeVmService, noopLog, tcpPort} from './server.js';
 
 type Capabilities = Record<string, unknown>;
 const w3cCaps = (alwaysMatch: Capabilities = {}, firstMatch: Capabilities[] = [{}]) => ({alwaysMatch, firstMatch});
@@ -174,14 +173,14 @@ it('waits for a pinned port the engine has not opened yet', async () => {
   const vmService = (async () => {
     // The app is launched, but Flutter opens its VM service a moment later
     await delay(400);
-    const server = new Server({host: '127.0.0.1', port});
+    const server = new FakeVmService({host: '127.0.0.1', port});
     await new Promise<void>((resolve) => server.on('listening', resolve));
-    server.register('getVM', () => ({isolates: [{id: 'isolates/ui', name: 'main'}]}), '/ws');
-    server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
+    server.register('getVM', () => ({isolates: [{id: 'isolates/ui', name: 'main'}]}));
+    server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}));
     return server;
   })();
   const caps = {dartVmServicePort: port, maxRetryCount: 20, retryBackoffTime: 100};
-  let server: Server | undefined;
+  let server: FakeVmService | undefined;
 
   try {
     const socket = await connectIOSSession.call({log: noopLog}, {isRealDevice: () => false}, caps);
@@ -207,11 +206,11 @@ it('gives up on a pinned port that never opens after the retry budget', async ()
 });
 
 it('bounds the whole pinned-port startup by the retry budget when the Flutter driver never shows up', async () => {
-  const server = new Server({host: '127.0.0.1', port: 0});
+  const server = new FakeVmService({host: '127.0.0.1', port: 0});
   await new Promise<void>((resolve) => server.on('listening', resolve));
-  server.register('getVM', () => ({isolates: [{id: 'isolates/ui', name: 'main'}]}), '/ws');
+  server.register('getVM', () => ({isolates: [{id: 'isolates/ui', name: 'main'}]}));
   // The VM service is up, but the app has no ext.flutter.driver: isolate discovery alone retries for 15 s
-  server.register('getIsolate', () => ({extensionRPCs: []}), '/ws');
+  server.register('getIsolate', () => ({extensionRPCs: []}));
   const caps = {dartVmServicePort: tcpPort(server.wss), maxRetryCount: 4, retryBackoffTime: 150};
   const started = Date.now();
 

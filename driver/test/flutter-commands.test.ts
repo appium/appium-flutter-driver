@@ -5,7 +5,6 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 import {errors} from 'appium/driver.js';
 import {util} from 'appium/support.js';
-import {Server} from 'rpc-websockets';
 
 import {assertNotVisible, assertTappable, assertVisible, type FinderInput} from '../lib/commands/assertions.js';
 import {
@@ -33,7 +32,7 @@ import type {IsolateSocket} from '../lib/sessions/isolate_socket.js';
 import type {LogEntry} from '../lib/sessions/log-monitor.js';
 import {nativeDesktopEndpoint} from '../lib/sessions/native-desktop.js';
 import {connectSocket, executeElementCommand, startVmServiceLogMonitor} from '../lib/sessions/observatory.js';
-import {noopLog, tcpPort} from './server.js';
+import {FakeVmService, noopLog, tcpPort} from './server.js';
 
 function recordElementCommands(response: unknown) {
   const calls: unknown[][] = [];
@@ -47,10 +46,10 @@ function recordElementCommands(response: unknown) {
 }
 
 async function startVmServer(isolateIds = ['isolates/1']) {
-  const server = new Server({host: '127.0.0.1', port: 0});
+  const server = new FakeVmService({host: '127.0.0.1', port: 0});
   await new Promise<void>((resolve) => server.once('listening', resolve));
-  server.register('getVM', () => ({isolates: isolateIds.map((id) => ({name: 'main', id}))}), '/ws');
-  server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
+  server.register('getVM', () => ({isolates: isolateIds.map((id) => ({name: 'main', id}))}));
+  server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}));
   return server;
 }
 
@@ -385,10 +384,10 @@ describe('Flutter commands', () => {
     });
 
     it('disposes a connection when VM discovery never replies', async (t) => {
-      const server = new Server({host: '127.0.0.1', port: 0});
+      const server = new FakeVmService({host: '127.0.0.1', port: 0});
       await new Promise<void>((resolve) => server.once('listening', resolve));
       t.after(() => server.close());
-      server.register('getVM', () => new Promise(() => {}), '/ws');
+      server.register('getVM', () => new Promise(() => {}));
       const closed = new Promise<void>((resolve) =>
         server.wss.once('connection', (socket) => socket.once('close', resolve)),
       );
@@ -583,14 +582,10 @@ describe('Flutter commands', () => {
     ) {
       const server = await startVmServer();
       const receivedCommands: unknown[] = [];
-      server.register(
-        'ext.flutter.driver',
-        (params) => {
-          receivedCommands.push(params);
-          return reply();
-        },
-        '/ws',
-      );
+      server.register('ext.flutter.driver', (params) => {
+        receivedCommands.push(params);
+        return reply();
+      });
       const driver = {log: noopLog, executeElementCommand, socket: null as IsolateSocket | null};
       t.after(async () => {
         driver.socket?.dispose();
@@ -751,12 +746,12 @@ describe('Flutter commands', () => {
       );
       // The caller's deadline and the transport timers can expire on successive event-loop turns.
       const socket = driver.socket!;
-      const queue = (socket as unknown as {queue: Record<string, unknown>}).queue;
+      const pending = (socket as unknown as {pending: Map<number, unknown>}).pending;
       const deadline = performance.now() + 1000;
-      while (Object.keys(queue).length && performance.now() < deadline) {
+      while (pending.size && performance.now() < deadline) {
         await delay(5);
       }
-      assert.deepEqual(Object.keys(queue), []);
+      assert.equal(pending.size, 0);
       assert.ok(socket.isConnected);
     });
   });

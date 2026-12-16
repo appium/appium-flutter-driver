@@ -4,13 +4,12 @@ import net from 'node:net';
 import {it, mock} from 'node:test';
 
 import {errors} from 'appium/driver.js';
-import {Server} from 'rpc-websockets';
 
 import {FlutterDriver} from '../lib/driver.js';
 import {deviceTools} from '../lib/ios/device.js';
 import type {LogMonitor} from '../lib/sessions/log-monitor.js';
 import {startVmServiceLogMonitor} from '../lib/sessions/observatory.js';
-import {tcpPort} from './server.js';
+import {FakeVmService, tcpPort} from './server.js';
 
 // Records the order of proxy calls and newCommandTimeout changes.
 function fakeDriver() {
@@ -90,11 +89,11 @@ it('pauses newCommandTimeout while launching and reconnecting', async () => {
 });
 
 it('pauses newCommandTimeout during activateApp and reuses the active Dart VM Service URL when resuming from background', async () => {
-  const server = new Server({host: '127.0.0.1', port: 0});
+  const server = new FakeVmService({host: '127.0.0.1', port: 0});
   await new Promise<void>((resolve) => server.on('listening', resolve));
   const port = tcpPort(server.wss);
-  server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}), '/ws');
-  server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
+  server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}));
+  server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}));
 
   const driver = fakeDriver();
   const {emitter, logmon} = createLogMonitor();
@@ -174,11 +173,11 @@ it('captures a new Dart VM Service URL emitted while mobile: launchApp is execut
 });
 
 it('closes existing socket and forwarding connections before restarting localServer on real iOS device activateApp', async () => {
-  const server = new Server({host: '127.0.0.1', port: 0});
+  const server = new FakeVmService({host: '127.0.0.1', port: 0});
   await new Promise<void>((resolve) => server.on('listening', resolve));
   const remotePort = tcpPort(server.wss);
-  server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}), '/ws');
-  server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}), '/ws');
+  server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}));
+  server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}));
 
   const probe = net.createServer();
   await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));

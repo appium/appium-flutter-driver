@@ -126,7 +126,6 @@ class ConnectionAttempt {
   start() {
     this.socket.on('open', this.onOpen);
     this.socket.on('error', this.onError);
-    this.socket.on('timeout', this.onTimeout);
     const {driver, host, socket} = this;
     socket.on('close', () => driver.log.info(`Connection to ${host} closed${socket.disconnectDetails}`));
     if (this.options.setupTimeoutMs) {
@@ -168,7 +167,6 @@ class ConnectionAttempt {
     clearTimeout(this.deadline);
     this.socket.removeListener('open', this.onOpen);
     this.socket.removeListener('error', this.onError);
-    this.socket.removeListener('timeout', this.onTimeout);
     if (!result) {
       this.socket.dispose();
     }
