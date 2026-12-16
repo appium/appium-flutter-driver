@@ -2,6 +2,8 @@ import type {Socket} from 'node:net';
 
 import {connectViaUsbmux, Services} from 'appium-ios-remotexpc';
 
+type StartDvt = (udid: string) => ReturnType<typeof Services.startDVTService>;
+
 /** Real iOS device operations, behind an object so tests can replace them. */
 export const deviceTools = {
   /** Opens a connection to a port of the device over usbmux; the caller closes it. */
@@ -15,8 +17,9 @@ export const deviceTools = {
     bundleId: string,
     args: string[] = [],
     env: Record<string, string> = {},
+    startDvt: StartDvt = (id) => Services.startDVTService(id),
   ): Promise<void> {
-    const {dvtService, processControl} = await Services.startDVTService(udid);
+    const {dvtService, processControl} = await startDvt(udid);
     try {
       await processControl.launch({
         bundleId,
