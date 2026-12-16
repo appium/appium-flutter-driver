@@ -7,7 +7,7 @@ import {finderArg, optionalTimeoutArg, optionsArg} from './args.js';
 export const gestureCommands = {
   clickElement: (ctx: CommandContext, [finder, options]: unknown[]) =>
     ctx.command('tap', {
-      finder: finderArg(finder).finder,
+      finder: finderArg(finder),
       timeout: optionalTimeoutArg(optionsArg(options).timeout) ?? 1000,
     }),
   // A tap that is held: a scroll of no distance for the duration, whose unit is microseconds
@@ -17,7 +17,7 @@ export const gestureCommands = {
       throw new errors.InvalidArgumentError('durationMilliseconds and frequency must be numbers');
     }
     return ctx.command('scroll', {
-      finder: finderArg(finder).finder,
+      finder: finderArg(finder),
       args: {dx: 0, dy: 0, duration: durationMilliseconds * 1000, frequency},
       duration: durationMilliseconds,
     });

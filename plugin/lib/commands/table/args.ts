@@ -2,25 +2,18 @@ import {errors} from 'appium/driver.js';
 
 import {decodeFinder, elementIdOf, type Finder} from '../../finders.js';
 
-/** A finder argument: the id as the client sent it, and what it decodes to. */
-export interface FinderArg {
-  id: string;
-  finder: Finder;
-}
-
 /**
  * Reads a finder argument of a `flutter:` script.
  * @param value The finder id or an element object.
  * @param name The argument's name for the error message.
  * @throws InvalidArgumentError when the value is no finder.
  */
-export function finderArg(value: unknown, name = 'finder'): FinderArg {
-  const id = elementIdOf(value);
+export function finderArg(value: unknown, name = 'finder'): Finder {
   const finder = decodeFinder(value);
-  if (!id || !finder) {
+  if (!finder) {
     throw new errors.InvalidArgumentError(`${name} must be a finder created by an appium-flutter-finder library`);
   }
-  return {id, finder};
+  return finder;
 }
 
 /**
@@ -46,12 +39,12 @@ export function optionalTimeoutArg(value: unknown, name = 'timeout'): number | u
  * @param name The argument's name for the error message.
  * @throws InvalidArgumentError when the value is no finder.
  */
-export function finderInputArg(value: unknown, name = 'finder'): FinderArg {
+export function finderInputArg(value: unknown, name = 'finder'): Finder {
   if (value && typeof value === 'object' && !elementIdOf(value)) {
     const input = value as Record<string, unknown>;
     const finder = rawFinder(input);
     if (finder) {
-      return {id: Buffer.from(JSON.stringify(finder)).toString('base64url'), finder};
+      return finder;
     }
   }
   return finderArg(value, name);

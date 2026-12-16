@@ -86,12 +86,11 @@ describe('FlutterSession', () => {
   });
 
   it('retries until the engine listens', async () => {
-    const port = vm.listeningPort;
-    await vm.stop();
+    vm.refusing = true;
     open({connectTimeout: 3000});
     const connected = session.ensureConnected('io.example.app');
     await new Promise((resolve) => setTimeout(resolve, 150));
-    vm = await new FakeVm({pid: 77}).start(port);
+    vm.refusing = false;
     await connected;
     assert.equal(session.isConnected, true);
   });

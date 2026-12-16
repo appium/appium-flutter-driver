@@ -37,7 +37,6 @@ export async function checkCondition(ctx: CommandContext, [condition, finder, ti
 }
 
 async function wait(ctx: CommandContext, command: Wait, [finder, timeout]: unknown[]): Promise<unknown> {
-  const {finder: target} = finderArg(finder);
-  await ctx.command(command, {finder: target, timeout: optionalTimeoutArg(timeout)});
+  await ctx.command(command, {finder: finderArg(finder), timeout: optionalTimeoutArg(timeout)});
   return finder;
 }

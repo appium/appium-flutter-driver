@@ -6,7 +6,7 @@ import {booleanArg, finderArg, optionalTimeoutArg, optionsArg} from './args.js';
 const OFFSETS = ['bottomLeft', 'bottomRight', 'center', 'topLeft', 'topRight'] as const;
 
 const offset = (type: (typeof OFFSETS)[number]) => (ctx: CommandContext, args: unknown[]) =>
-  ctx.command('get_offset', {finder: finderArg(args[0]).finder, args: {offsetType: type}});
+  ctx.command('get_offset', {finder: finderArg(args[0]), args: {offsetType: type}});
 
 /** Geometry, render trees, diagnostics and semantics scripts. */
 export const geometryCommands = {
@@ -20,7 +20,7 @@ export const geometryCommands = {
     if (!(OFFSETS as readonly unknown[]).includes(offsetType)) {
       throw new errors.InvalidArgumentError(`offsetType must be one of: ${OFFSETS.join(', ')}`);
     }
-    return ctx.command('get_offset', {finder: finderArg(finder).finder, args: {offsetType}});
+    return ctx.command('get_offset', {finder: finderArg(finder), args: {offsetType}});
   },
   getLayerTree: async (ctx: CommandContext, [timeout]: unknown[]) =>
     (await ctx.command('get_layer_tree', {timeout: optionalTimeoutArg(timeout)})).tree,
@@ -35,13 +35,13 @@ export const geometryCommands = {
       })
     ).changedState,
   getSemanticsId: async (ctx: CommandContext, [finder]: unknown[]) =>
-    (await ctx.command('get_semantics_id', {finder: finderArg(finder).finder})).id,
+    (await ctx.command('get_semantics_id', {finder: finderArg(finder)})).id,
 };
 
 function diagnostics(ctx: CommandContext, diagnosticsType: string, [finder, options]: unknown[]) {
   const {subtreeDepth = 0, includeProperties = true} = optionsArg(options);
   return ctx.command('get_diagnostics_tree', {
-    finder: finderArg(finder).finder,
+    finder: finderArg(finder),
     args: {diagnosticsType, includeProperties, subtreeDepth},
   });
 }

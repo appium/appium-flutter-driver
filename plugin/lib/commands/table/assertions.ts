@@ -19,7 +19,7 @@ async function assert(
   [input, timeout]: unknown[],
   extra: Record<string, unknown> = {},
 ): Promise<null> {
-  const {finder} = finderInputArg(input);
+  const finder = finderInputArg(input);
   const limit = optionalTimeoutArg(timeout) ?? DEFAULT_ASSERT_TIMEOUT_MS;
   try {
     await ctx.command(command, {finder, args: extra, timeout: limit});
