@@ -67,19 +67,18 @@ export class LogMonitor {
       return this;
     }
 
-    this._outputListener = this._onOutput.bind(this);
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-    this._logsEmitter.on('output', this._outputListener!);
+    const listener = this._onOutput.bind(this);
+    this._outputListener = listener;
+    this._logsEmitter.on('output', listener);
     return this;
   }
 
   stop(): this {
-    if (!this.started) {
+    if (!this._outputListener) {
       return this;
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-    this._logsEmitter.off('output', this._outputListener!);
+    this._logsEmitter.off('output', this._outputListener);
     this._outputListener = null;
     return this;
   }

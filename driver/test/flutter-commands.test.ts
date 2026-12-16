@@ -28,7 +28,6 @@ import {
 } from '../build/lib/commands/execute/scroll.js';
 import {getScreenshot} from '../build/lib/commands/screen.js';
 import {FlutterDriver} from '../build/lib/driver.js';
-import {getObservatoryWsUri} from '../build/lib/sessions/android.js';
 import {FlutterCommandTimeoutError} from '../build/lib/sessions/errors.js';
 import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
 import {LogMonitor, type LogEntry} from '../build/lib/sessions/log-monitor.js';
@@ -800,6 +799,7 @@ describe('Flutter commands', () => {
       const {driver, monitor, entry, port} = await fixture(t);
       monitor.restoreLastMatch(entry(4321, port));
       await assert.rejects(execute.call(driver, 'flutter:connectObservatoryWsUrl', []), /No Dart VM Service URL/);
+      assert.equal(monitor.lastMatch, null);
     });
 
     it('keeps a new announcement received while trying the cached endpoint', async (t) => {
@@ -814,16 +814,6 @@ describe('Flutter commands', () => {
       };
       await execute.call(driver, 'flutter:connectObservatoryWsUrl', []);
       assert.equal(driver.connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
-    });
-
-    it('clears a buffered announcement when direct URL discovery requests fresh logs', async (t) => {
-      const {driver, monitor, entry, port} = await fixture(t);
-      monitor.restoreLastMatch(entry(1234, port));
-      await assert.rejects(
-        getObservatoryWsUri.call(driver, driver.proxydriver, driver.internalCaps, true),
-        /No Dart VM Service URL/,
-      );
-      assert.equal(monitor.lastMatch, null);
     });
   });
 

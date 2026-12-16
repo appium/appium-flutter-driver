@@ -239,26 +239,11 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     if (this.desktopChromium) {
       return this.desktopChromium.getOrientation();
     }
-    if (!this.proxydriver) {
-      return null;
-    }
-    switch (_.toLower(this.internalCaps.platformName)) {
-      case PLATFORM.IOS:
-        return await (this.proxydriver as XCUITestDriver).proxyCommand('/orientation', 'GET');
-      default:
-        return await (this.proxydriver as AndroidUiautomator2Driver).getOrientation();
-    }
+    return this.proxydriver?.getOrientation() ?? null;
   }
 
   public async setOrientation(orientation: string) {
-    switch (_.toLower(this.internalCaps.platformName)) {
-      case PLATFORM.IOS:
-        return await (this.proxydriver as XCUITestDriver).proxyCommand('/orientation', 'POST', {
-          orientation,
-        });
-      default:
-        return await (this.proxydriver as AndroidUiautomator2Driver).setOrientation(orientation as Orientation);
-    }
+    return this.proxydriver!.setOrientation(orientation as Orientation);
   }
 
   public validateLocatorStrategy(strategy: string) {
@@ -308,10 +293,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
       // to make the behavior as same as this.terminateApp
       return await runWithCommandTimeout(this, async () => await this.proxydriver?.executeCommand(cmd, ...args));
     } else if ([`setOrientation`, `getOrientation`, `back`].includes(cmd)) {
-      // The `setOrientation` and `getOrientation` commands are handled differently
-      // for iOS and Android platforms. These commands are deferred to the base driver's
-      // implementation (`super.executeCommand`) to ensure compatibility with both platforms
-      // and to leverage the platform-specific logic already implemented in the base driver.
+      // Use the same native driver methods in every mobile context.
       logger.debug(`Executing FlutterDriver command '${cmd}'`);
       return await super.executeCommand(cmd, ...args);
     }

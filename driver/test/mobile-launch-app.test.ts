@@ -212,6 +212,7 @@ it('closes existing socket and forwarding connections before restarting localSer
   });
   await new Promise((resolve) => setImmediate(resolve));
 
+  const beforeExitListeners = process.listenerCount('beforeExit');
   try {
     // Initial connection sets up driver.localServer and a live WebSocket through it
     await FlutterDriver.prototype.activateApp.call(driver, 'com.example.app');
@@ -235,6 +236,7 @@ it('closes existing socket and forwarding connections before restarting localSer
     driver.localServer?.close();
     await server.close();
   }
+  assert.equal(process.listenerCount('beforeExit'), beforeExitListeners);
 });
 
 it('normalizes mobile extension names for lifecycle and other native commands', async () => {

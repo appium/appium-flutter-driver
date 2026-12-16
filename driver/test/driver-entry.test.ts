@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
+import {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
+import {XCUITestDriver} from 'appium-xcuitest-driver';
 import {errors} from 'appium/driver.js';
 
 import {desiredCapConstraints} from '../build/lib/desired-caps.js';
@@ -13,6 +15,40 @@ it('loads the driver entry point as ESM', async () => {
 });
 
 describe('FlutterDriver capabilities and proxy state', () => {
+  for (const [platformName, NativeDriver] of [
+    ['iOS', XCUITestDriver],
+    ['Android', AndroidUiautomator2Driver],
+  ] as const) {
+    it(`forwards security settings and orientation commands to the ${platformName} driver`, async (t) => {
+      t.mock.method(NativeDriver.prototype, 'createSession', async () => {});
+      t.mock.method(NativeDriver.prototype, 'deleteSession', async () => {});
+      const driver = new FlutterDriver({}, false);
+      driver.relaxedSecurityEnabled = true;
+      driver.allowInsecure = ['*:allowed'];
+      driver.denyInsecure = ['*:denied'];
+      await driver.createSession({alwaysMatch: {platformName}, firstMatch: [{}]});
+      t.after(() => driver.deleteSession());
+      const proxy = driver.proxydriver;
+      assert.ok(proxy);
+      assert.equal(proxy.relaxedSecurityEnabled, true);
+      assert.deepEqual(proxy.allowInsecure, driver.allowInsecure);
+      assert.deepEqual(proxy.denyInsecure, driver.denyInsecure);
+
+      t.mock.method(proxy, 'setContext', async () => {});
+      t.mock.method(proxy, 'getOrientation', async () => 'PORTRAIT');
+      const set = t.mock.method(proxy, 'setOrientation', async () => {});
+      for (const context of ['FLUTTER', 'NATIVE_APP']) {
+        await driver.setContext(context);
+        assert.equal(await driver.executeCommand('getOrientation'), 'PORTRAIT');
+        await driver.executeCommand('setOrientation', 'LANDSCAPE');
+      }
+      assert.deepEqual(
+        set.mock.calls.map((call) => call.arguments),
+        [['LANDSCAPE'], ['LANDSCAPE']],
+      );
+    });
+  }
+
   it('defines expected constraint types and supported platforms', () => {
     assert.deepEqual(Object.keys(desiredCapConstraints).sort(), [
       'adbPort',

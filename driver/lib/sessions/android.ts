@@ -105,12 +105,7 @@ export async function getObservatoryWsUri(
   this: FlutterDriver,
   proxydriver: AndroidUiautomator2Driver,
   caps: StringRecord,
-  clearLog: boolean = false,
 ): Promise<string> {
-  if (clearLog) {
-    this._logmon?.reset();
-  }
-
   let urlObject: URL;
   if (caps.observatoryWsUri) {
     urlObject = new URL(caps.observatoryWsUri);

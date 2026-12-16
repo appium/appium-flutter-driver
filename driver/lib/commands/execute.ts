@@ -1,6 +1,5 @@
 import {errors} from 'appium/driver.js';
 
-/* eslint-disable @typescript-eslint/no-non-null-assertion */
 import type {FlutterDriver} from '../driver.js';
 import {reconnectAfterAppLaunch} from '../sessions/app-launch.js';
 import {normalizeIsolateId} from '../sessions/isolate_socket.js';

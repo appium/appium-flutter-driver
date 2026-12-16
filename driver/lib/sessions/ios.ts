@@ -179,10 +179,6 @@ export async function getObservatoryWsUri(
 
   this.log.info(`Forwarding the remote port ${remotePort} to the local port ${localPort}`);
 
-  process.on(`beforeExit`, () => {
-    this.localServer?.close();
-    this.localServer = null;
-  });
   return urlObject.toJSON();
 }
 
