@@ -47,7 +47,7 @@
     "appium-ios-remotexpc": "6.2.5",
     "appium-uiautomator2-driver": "^10.4.1",
     "appium-xcuitest-driver": "^13.8.2",
-    "asyncbox": "^6.0.1",
+    "asyncbox": "^7.1.0",
     "lodash": "^4.0.0",
     "portscanner": "^2.2.0",
     "rpc-websockets": "^10.0.0"
