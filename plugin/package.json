@@ -49,9 +49,9 @@
     "format:check": "oxfmt -c oxfmt.config.mjs --check .",
     "lint": "oxlint -c oxlint.config.mjs .",
     "lint:fix": "oxlint -c oxlint.config.mjs --fix .",
-    "test": "npm run build && node scripts/run-tests.mjs",
-    "test:unit": "npm run build && node scripts/run-tests.mjs unit",
-    "test:integration": "npm run build && node scripts/run-tests.mjs integration"
+    "test": "npm run build && node --enable-source-maps --test --test-timeout=120000 \"build/test/**/*.spec.js\"",
+    "test:unit": "npm run build && node --enable-source-maps --test --test-timeout=120000 \"build/test/unit/**/*.spec.js\"",
+    "test:integration": "npm run build && node --enable-source-maps --test --test-timeout=120000 \"build/test/integration/**/*.spec.js\""
   },
   "dependencies": {
     "asyncbox": "^7.1.0",
