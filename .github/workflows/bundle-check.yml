@@ -1,6 +1,6 @@
 name: Bundle check
 
-# Stages the npm bundle exactly like release.yml does, without publishing,
+# Stages the npm bundle exactly like publish.yml does, without publishing,
 # so packaging mistakes surface in the PR rather than in an approved release.
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ on:
       - 'LICENSE'
       - '.github/workflows/bundle-check.yml'
       - '.github/scripts/verify-bundle.mjs'
-      - '.github/workflows/release.yml'
+      - '.github/workflows/publish.yml'
 
 permissions:
   contents: read
@@ -37,7 +37,7 @@ jobs:
       name: Install dependencies
     - run: cp ../README.md ../LICENSE ./
       name: Copy README and LICENSE
-    # Keep UNBUNDLED_PACKAGES in sync with release.yml
+    # Keep UNBUNDLED_PACKAGES in sync with publish.yml
     - name: Stage the bundle
       env:
         UNBUNDLED_PACKAGES: sharp
