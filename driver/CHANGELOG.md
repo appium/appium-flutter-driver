@@ -1,3 +1,13 @@
+## [6.1.1](https://github.com/appium/appium-flutter-driver/compare/v6.1.0...v6.1.1) (2026-12-16)
+
+### Reverts
+
+* Revert "ci: restore the driver workflow filename trusted by npm" [skip ci] ([5fa8b3c](https://github.com/appium/appium-flutter-driver/commit/5fa8b3cf952a9b3f2bd17829193fb8265dc9755a))
+
+### Miscellaneous Chores
+
+* **driver:** note the npm trusted publisher workflow filename ([99be07f](https://github.com/appium/appium-flutter-driver/commit/99be07f4747be38c186edb568cf3522436043735))
+
 ## [6.1.0](https://github.com/appium/appium-flutter-driver/compare/v6.0.7...v6.1.0) (2026-12-16)
 
 ### Features
