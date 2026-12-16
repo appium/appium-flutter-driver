@@ -64,12 +64,9 @@
     "@appium/semantic-release-config": "^1.1.0",
     "@appium/tsconfig": "^2.0.0",
     "@appium/types": "^3.1.0",
-    "@semantic-release/commit-analyzer": "^13.0.1",
-    "@semantic-release/release-notes-generator": "^14.1.1",
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
-    "appium": "^4.1.0",
-    "semantic-release": "^25.0.9"
+    "appium": "^4.1.0"
   },
   "peerDependencies": {
     "appium": "^4.0.0"
