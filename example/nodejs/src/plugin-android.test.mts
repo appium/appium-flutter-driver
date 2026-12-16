@@ -71,6 +71,14 @@ test('android Flutter plugin commands', {timeout: 15 * 60_000}, async (t) => {
       assert.equal(await driver.execute('flutter:checkHealth'), 'ok');
     });
 
+    await step('keeps the state of a running app that is brought back', async () => {
+      assert.equal(await driver.getElementText(count), '1');
+      await driver.execute('mobile: pressKey', {keycode: 3}); // HOME
+      await driver.execute('mobile: activateApp', {appId});
+      await driver.execute('flutter:waitFor', button, 30000);
+      assert.equal(await driver.getElementText(count), '1');
+    });
+
     await step('reconnects after the app is terminated and activated again', async () => {
       await driver.execute('mobile: terminateApp', {appId});
       await driver.execute('mobile: activateApp', {appId});
