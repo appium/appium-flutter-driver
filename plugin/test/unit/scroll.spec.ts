@@ -119,6 +119,18 @@ describe('scroll scripts', () => {
       assert.equal(drags, 2);
     });
 
+    it('looks again when a gesture gets no reply, instead of waiting for the deadline', async () => {
+      let drags = 0;
+      let moved = false;
+      vm.onDriver('waitFor', () => (moved ? reply() : timedOut('waitFor')))
+        .onDriver('scroll', () => ((moved = true), ++drags === 1 ? never() : reply()))
+        .onDriver('scrollIntoView', () => reply());
+      const started = Date.now();
+      await run('scrollUntilVisible', list, {...options, waitTimeoutMilliseconds: 10_000});
+      assert.equal(drags, 1);
+      assert.ok(Date.now() - started < 6000, `took ${Date.now() - started} ms`);
+    });
+
     it('ends with a timeout when the item never shows up', async () => {
       vm.onDriver('waitFor', () => timedOut('waitFor')).onDriver('scroll', () => reply());
       const started = Date.now();

@@ -11,6 +11,8 @@ const MAX_TIMER_MS = 2_147_483_647;
 const PROBE_MS = 300;
 /** The reply to a look at the item may take this much longer than the look. */
 const REPLY_GRACE_MS = 1000;
+/** A gesture may take this much longer than its duration to be answered; then the next look comes. */
+const GESTURE_GRACE_MS = 3000;
 /** Without a `waitTimeoutMilliseconds`, `scrollUntil*` gives up after this long. */
 const DEFAULT_WAIT_TIMEOUT_MS = 60_000;
 
@@ -98,8 +100,10 @@ async function scrollUntil(
     if (ms <= gesture.durationMilliseconds) {
       throw new errors.TimeoutError(`Stop scrolling as timeout ${budget} ms`);
     }
+    // A gesture that stalls must leave time for another look, which may find the item
+    const step = Math.min(ms, gesture.durationMilliseconds + GESTURE_GRACE_MS);
     try {
-      await within(ms, scrollBy(ctx, list, gesture, ms));
+      await within(step, scrollBy(ctx, list, gesture, step));
     } catch (err) {
       // A list that stays busy for the whole step is not an error: look again until the deadline
       if (!(err instanceof DriverCommandTimeoutError)) {
