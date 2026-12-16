@@ -1,11 +1,13 @@
 import {type ChildProcess, execFileSync, spawn} from 'node:child_process';
-import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
+import {pathToFileURL} from 'node:url';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
 const APPIUM = path.join(ROOT, 'node_modules/.bin/appium');
+const FIXTURE_PLUGIN = path.join(import.meta.dirname, 'fixture-plugin.js');
 const FAKE_DRIVER = path.join(ROOT, 'node_modules/@appium/fake-driver');
 const FAKE_APP = '<AppiumAUT><App><title>Fake</title></App></AppiumAUT>';
 
@@ -33,7 +35,24 @@ export class AppiumHost {
     const home = mkdtempSync(path.join(tmpdir(), 'flutter-plugin-host-'));
     const env = {...process.env, APPIUM_HOME: home};
     execFileSync(APPIUM, ['driver', 'install', '--source=local', FAKE_DRIVER], {env, stdio: 'pipe'});
-    execFileSync(APPIUM, ['plugin', 'install', '--source=local', ROOT], {env, stdio: 'pipe'});
+    // The plugin under test is a fixture subclass with a fake VM and device, installed as a local package
+    const fixture = path.join(home, 'fixture-plugin');
+    mkdirSync(fixture);
+    writeFileSync(
+      path.join(fixture, 'package.json'),
+      JSON.stringify({
+        name: 'flutter-fixture-plugin',
+        version: '0.0.0',
+        type: 'module',
+        main: 'index.js',
+        appium: {pluginName: 'flutter', mainClass: 'FixturePlugin'},
+      }),
+    );
+    writeFileSync(
+      path.join(fixture, 'index.js'),
+      `export {FixturePlugin} from ${JSON.stringify(pathToFileURL(FIXTURE_PLUGIN).href)};\n`,
+    );
+    execFileSync(APPIUM, ['plugin', 'install', '--source=local', fixture], {env, stdio: 'pipe'});
     writeFileSync(path.join(home, 'app.xml'), FAKE_APP);
     const port = await freePort();
     const proc = spawn(

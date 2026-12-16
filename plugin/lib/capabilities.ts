@@ -44,12 +44,17 @@ export type W3CCaps = W3CCapabilities<Constraints>;
 /** Entries are inspected by arbitrary `appium:*` keys, which the typed capability maps do not model. */
 type LooseW3CCaps = {alwaysMatch?: CapsRecord; firstMatch?: CapsRecord[]};
 
+/** Entry that carried `appium:flutter`: `'alwaysMatch'` or an index into `firstMatch`. */
+export type CapsSource = 'alwaysMatch' | number;
+
 /** Result of {@link extractFlutterCaps}. */
 export interface FlutterCapsExtraction {
   /** Present only when the `appium:flutter` capability was requested. */
   options?: FlutterOptions;
   /** Copy of the input without `appium:flutter` (and with `appium:options` promoted where needed). */
   caps: W3CCaps;
+  /** Where the capability was; present together with `options`. */
+  source?: CapsSource;
 }
 
 /** Validates the value of `appium:flutter` (`true` or an object) and applies defaults. */
@@ -139,7 +144,7 @@ export function extractFlutterCaps(w3c: W3CCaps): FlutterCapsExtraction {
   }
 
   let options: FlutterOptions | undefined;
-  let source: number | 'alwaysMatch' | undefined;
+  let source: CapsSource | undefined;
   for (const [entrySource, entry] of entries) {
     if (!(FLUTTER_CAP in entry)) {
       continue;
@@ -157,7 +162,73 @@ export function extractFlutterCaps(w3c: W3CCaps): FlutterCapsExtraction {
       `'${FLUTTER_CAP}' must be in alwaysMatch (or the only firstMatch entry), not one of several firstMatch entries`,
     );
   }
-  return {options, caps: caps as W3CCaps};
+  return {options, caps: caps as W3CCaps, source};
+}
+
+/** Lower-cased `platformName` of the first capability set that has one. */
+export function platformOf(w3c: W3CCaps): string | undefined {
+  const {alwaysMatch, firstMatch} = w3c as LooseW3CCaps;
+  const candidates = [alwaysMatch, ...(firstMatch ?? [])];
+  const name = candidates.map((c) => (util.isPlainObject(c) ? c.platformName : undefined)).find(Boolean);
+  return typeof name === 'string' ? name.toLowerCase() : undefined;
+}
+
+const OPTIONAL_INTENT_ARGUMENTS_CAP = 'appium:optionalIntentArguments';
+
+/**
+ * Makes the app serve its Dart VM service on `port` without an auth code, by adding intent extras to
+ * `appium:optionalIntentArguments` (UiAutomator2). Extras for the same flags that the caller set are replaced.
+ * Goes to the entry that carried the capability, or to every `firstMatch` candidate when `alwaysMatch` requested
+ * Flutter but a candidate has its own `appium:optionalIntentArguments` (Appium rejects the same key in both).
+ */
+export function pinAndroidVmServicePort(caps: W3CCaps, source: CapsSource, port: number): W3CCaps {
+  const result = structuredClone(caps) as LooseW3CCaps;
+  const candidates = (result.firstMatch ?? []).filter((e) => util.isPlainObject(e));
+  let targets: CapsRecord[];
+  if (source === 'alwaysMatch') {
+    if (!util.isPlainObject(result.alwaysMatch)) {
+      throw new errors.InvalidArgumentError(`Cannot find the capability set that requested '${FLUTTER_CAP}'`);
+    }
+    targets = candidates.some((e) => OPTIONAL_INTENT_ARGUMENTS_CAP in e) ? candidates : [result.alwaysMatch];
+  } else {
+    const target = result.firstMatch?.[source];
+    if (!util.isPlainObject(target)) {
+      throw new errors.InvalidArgumentError(`Cannot find the capability set that requested '${FLUTTER_CAP}'`);
+    }
+    if (util.isPlainObject(result.alwaysMatch) && OPTIONAL_INTENT_ARGUMENTS_CAP in result.alwaysMatch) {
+      throw new errors.InvalidArgumentError(
+        `'${OPTIONAL_INTENT_ARGUMENTS_CAP}' is in alwaysMatch, so '${FLUTTER_CAP}' must be in alwaysMatch too`,
+      );
+    }
+    targets = [target];
+  }
+  for (const target of targets) {
+    const current = target[OPTIONAL_INTENT_ARGUMENTS_CAP];
+    if (current !== undefined && typeof current !== 'string') {
+      throw new errors.InvalidArgumentError(`'${OPTIONAL_INTENT_ARGUMENTS_CAP}' must be a string`);
+    }
+    target[OPTIONAL_INTENT_ARGUMENTS_CAP] = withVmServiceExtras(current ?? '', port);
+  }
+  return result as W3CCaps;
+}
+
+/** Puts the VM service extras in front of `args`, dropping earlier ones for the same flags. */
+export function withVmServiceExtras(args: string, port: number): string {
+  const kept = args
+    .replace(/--ei\s+vm-service-port\s+\S+/g, '')
+    .replace(/--ez\s+disable-service-auth-codes\s+\S+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return `--ei vm-service-port ${port} --ez disable-service-auth-codes true${kept ? ` ${kept}` : ''}`;
+}
+
+/** Reads a value from the capabilities a host driver returned, with or without the `appium:` prefix. */
+export function resultCap(caps: unknown, name: string): string | undefined {
+  if (!util.isPlainObject(caps)) {
+    return undefined;
+  }
+  const value = caps[`appium:${name}`] ?? caps[name];
+  return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
 function assertVmServiceUrl(value: unknown): asserts value is string {

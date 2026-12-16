@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
-import {extractFlutterCaps, parseFlutterOptions} from '../../lib/capabilities.js';
+import {
+  extractFlutterCaps,
+  parseFlutterOptions,
+  pinAndroidVmServicePort,
+  platformOf,
+  resultCap,
+  withVmServiceExtras,
+} from '../../lib/capabilities.js';
 
 describe('parseFlutterOptions', () => {
   it('applies defaults for `true`', () => {
@@ -111,5 +118,74 @@ describe('extractFlutterCaps', () => {
 
   it('reports invalid options', () => {
     assert.throws(() => extractFlutterCaps({alwaysMatch: {'appium:flutter': 'x'}} as any), /must be true or an object/);
+  });
+});
+
+describe('platformOf', () => {
+  it('reads the platform from alwaysMatch or the first firstMatch entry that has one', () => {
+    assert.equal(platformOf({alwaysMatch: {platformName: 'Android'}} as any), 'android');
+    assert.equal(platformOf({alwaysMatch: {}, firstMatch: [{}, {platformName: 'iOS'}]} as any), 'ios');
+    assert.equal(platformOf({alwaysMatch: {}} as any), undefined);
+  });
+});
+
+describe('withVmServiceExtras', () => {
+  it('puts the extras in front of the arguments', () => {
+    assert.equal(withVmServiceExtras('', 8283), '--ei vm-service-port 8283 --ez disable-service-auth-codes true');
+    assert.equal(
+      withVmServiceExtras('--es mode test', 8283),
+      '--ei vm-service-port 8283 --ez disable-service-auth-codes true --es mode test',
+    );
+  });
+
+  it('replaces extras for the same flags', () => {
+    assert.equal(
+      withVmServiceExtras('--ei vm-service-port 1 --es a b --ez disable-service-auth-codes false', 2),
+      '--ei vm-service-port 2 --ez disable-service-auth-codes true --es a b',
+    );
+  });
+});
+
+describe('pinAndroidVmServicePort', () => {
+  const extras = '--ei vm-service-port 8283 --ez disable-service-auth-codes true';
+
+  it('patches alwaysMatch without modifying the input', () => {
+    const w3c = {alwaysMatch: {platformName: 'Android'}};
+    const patched = pinAndroidVmServicePort(w3c as any, 'alwaysMatch', 8283) as any;
+    assert.equal(patched.alwaysMatch['appium:optionalIntentArguments'], extras);
+    assert.deepEqual(w3c, {alwaysMatch: {platformName: 'Android'}});
+  });
+
+  it('patches the only firstMatch entry', () => {
+    const patched = pinAndroidVmServicePort({alwaysMatch: {}, firstMatch: [{platformName: 'Android'}]} as any, 0, 8283);
+    assert.equal((patched as any).firstMatch[0]['appium:optionalIntentArguments'], extras);
+  });
+
+  it('patches every candidate when one has its own arguments (Appium rejects the key in both places)', () => {
+    const w3c = {alwaysMatch: {}, firstMatch: [{'appium:optionalIntentArguments': '--es a b'}, {}]};
+    const patched = pinAndroidVmServicePort(w3c as any, 'alwaysMatch', 8283) as any;
+    assert.equal(patched.firstMatch[0]['appium:optionalIntentArguments'], `${extras} --es a b`);
+    assert.equal(patched.firstMatch[1]['appium:optionalIntentArguments'], extras);
+    assert.equal('appium:optionalIntentArguments' in patched.alwaysMatch, false);
+  });
+
+  it('refuses a firstMatch request when alwaysMatch has arguments', () => {
+    const w3c = {alwaysMatch: {'appium:optionalIntentArguments': ''}, firstMatch: [{}]};
+    assert.throws(() => pinAndroidVmServicePort(w3c as any, 0, 8283), /must be in alwaysMatch too/);
+  });
+
+  it('rejects arguments that are not a string', () => {
+    const w3c = {alwaysMatch: {'appium:optionalIntentArguments': ['--es']}};
+    assert.throws(() => pinAndroidVmServicePort(w3c as any, 'alwaysMatch', 8283), /must be a string/);
+  });
+});
+
+describe('resultCap', () => {
+  it('reads values with or without the prefix and ignores empty or non-string ones', () => {
+    assert.equal(resultCap({udid: 'a'}, 'udid'), 'a');
+    assert.equal(resultCap({'appium:udid': 'b'}, 'udid'), 'b');
+    assert.equal(resultCap({udid: ''}, 'udid'), undefined);
+    assert.equal(resultCap({udid: 5}, 'udid'), undefined);
+    assert.equal(resultCap(null, 'udid'), undefined);
   });
 });
