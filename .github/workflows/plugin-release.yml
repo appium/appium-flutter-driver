@@ -1,0 +1,64 @@
+name: Release plugin
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'plugin/**'
+      - '.github/workflows/plugin-release.yml'
+
+# A newer push cancels the older run that still waits for the Release environment's approval;
+# a run that is already publishing is never cancelled.
+concurrency:
+  group: plugin-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write # npm trusted publishing (OIDC) and provenance
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: Release
+    defaults:
+      run:
+        working-directory: plugin
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Fetch all tags
+      run: git fetch --tags --force
+    - name: Use Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: lts/*
+        check-latest: true
+    - run: npm install --no-package-lock
+      name: Install dependencies
+    - run: npm run lint
+      name: Lint
+    - run: npm run arch:check
+      name: Check architecture
+    - run: npm test
+      name: Unit and integration tests
+    - run: echo "PREV_VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+      name: Record current version
+    - run: npx semantic-release
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      name: Release
+    - run: echo "NEW_VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+      name: Record released version
+    # semantic-release only bumps package.json (npmPublish: false in release.config.mjs); the package
+    # is published from a staged copy with pinned dependencies. Skipped when there was no release.
+    - uses: appium/appium-workflows/.github/actions/publish-npm-bundle@main
+      if: env.PREV_VERSION != env.NEW_VERSION
+      with:
+        working-directory: plugin
+        # Loaded on demand and platform-specific: left for the consumer's install
+        unbundled-packages: '@appium/coresim appium-adb appium-ios-remotexpc'
