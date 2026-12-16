@@ -1,3 +1,9 @@
+## [6.0.2](https://github.com/appium/appium-flutter-driver/compare/v6.0.1...v6.0.2) (2026-12-16)
+
+### Miscellaneous Chores
+
+* **driver:** replace rpc-websockets with a client on ws and c8 with the Node coverage ([#1027](https://github.com/appium/appium-flutter-driver/issues/1027)) ([f658b3d](https://github.com/appium/appium-flutter-driver/commit/f658b3d95c5214b898b861dac32e6c844cd55209))
+
 ## [6.0.1](https://github.com/appium/appium-flutter-driver/compare/v6.0.0...v6.0.1) (2026-12-16)
 
 ### Bug Fixes
