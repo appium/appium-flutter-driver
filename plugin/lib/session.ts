@@ -37,11 +37,17 @@ export class FlutterSession {
   private client?: VmClient;
   private isolateId?: string;
   private lastIsolateId?: string;
+  /** The isolate the options require, until a command chooses another. */
+  private requiredIsolateId?: string;
+  /** The app id of the latest connection, kept for reconnects that do not name it. */
+  private appId?: string;
   private localPort?: number;
   private connecting?: Promise<void>;
   private closed = false;
 
-  constructor(private readonly options: FlutterSessionOptions) {}
+  constructor(private readonly options: FlutterSessionOptions) {
+    this.requiredIsolateId = options.isolateId;
+  }
 
   /** The VM service URL in use, once connected. */
   get vmServiceUrl(): string | undefined {
@@ -61,7 +67,8 @@ export class FlutterSession {
     if (this.client?.isConnected && this.isolateId) {
       return;
     }
-    this.connecting ??= this.connect(appId);
+    this.appId = appId ?? this.appId;
+    this.connecting ??= this.connect(this.appId);
     try {
       await this.connecting;
     } finally {
@@ -100,12 +107,13 @@ export class FlutterSession {
   }
 
   /**
-   * Sends the driver commands to this isolate from now on, also after a reconnect.
+   * Sends the driver commands to this isolate from now on, also after a reconnect (it replaces the `isolateId` option).
    * @param isolateId The isolate's id.
    */
   useIsolate(isolateId: string): void {
     this.isolateId = isolateId;
     this.lastIsolateId = isolateId;
+    this.requiredIsolateId = undefined;
   }
 
   /** The VM service port the app is launched with (pinned at session start), if the plugin pinned one. */
@@ -187,7 +195,7 @@ export class FlutterSession {
       this.options.log.warn('The app id is unknown, so the Dart VM service cannot be checked to belong to the app');
     }
     this.isolateId = await selectDriverIsolate(client, {
-      required: this.options.isolateId,
+      required: this.requiredIsolateId,
       preferred: this.lastIsolateId,
       deadline,
       vm,

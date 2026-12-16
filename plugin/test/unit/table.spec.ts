@@ -53,6 +53,8 @@ describe('flutter: scripts', () => {
       vm.onDriver('waitFor', () => reply());
       await run('assertVisible', {key: 'increment'});
       assert.deepEqual(last(), {...BUTTON, visible: true, timeout: 5000, command: 'waitFor'});
+      await run('assertVisible', {key: 42});
+      assert.deepEqual([last()?.keyValueString, last()?.keyValueType], [42, 'int']);
       await run('assertVisible', {text: '0'});
       assert.equal(last()?.finderType, 'ByText');
       await run('assertVisible', {label: 'Tip'});

@@ -88,8 +88,12 @@ function rawFinder(input: Record<string, unknown>): Finder | undefined {
   if (typeof input.finderType === 'string') {
     return input as Finder;
   }
-  if (typeof input.key === 'string') {
-    return {finderType: 'ByValueKey', keyValueString: input.key, keyValueType: 'String'};
+  if (typeof input.key === 'string' || typeof input.key === 'number') {
+    return {
+      finderType: 'ByValueKey',
+      keyValueString: input.key,
+      keyValueType: typeof input.key === 'string' ? 'String' : 'int',
+    };
   }
   if (typeof input.text === 'string') {
     return {finderType: 'ByText', text: input.text};

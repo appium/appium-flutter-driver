@@ -212,6 +212,28 @@ describe('FlutterSession', () => {
       assert.deepEqual(bridge.forwards, [8283, 8283], 'the forward is issued again, which restores a lost one');
     });
 
+    it('keeps the isolate chosen by the user over the required one', async () => {
+      await vm.stop();
+      vm = await new FakeVm({pid: 77, isolates: ['isolates/1', 'isolates/2']}).start();
+      bridge = new FakeBridge(vm);
+      open({isolateId: '2'});
+      await session.ensureConnected('io.example.app');
+      session.useIsolate('isolates/1');
+      vm.drop();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await session.ensureConnected('io.example.app');
+      assert.equal(session.currentIsolateId, 'isolates/1');
+    });
+
+    it('checks the app again when asked to reconnect without naming it', async () => {
+      open();
+      await session.ensureConnected('io.example.app');
+      await session.reconnect();
+      assert.deepEqual(bridge.pidQueries, ['io.example.app', 'io.example.app']);
+      bridge.pids = [999];
+      await assert.rejects(session.reconnect(), AppProcessMismatchError);
+    });
+
     it('follows an app restart: new process, new isolate', async () => {
       open();
       await session.ensureConnected('io.example.app');
