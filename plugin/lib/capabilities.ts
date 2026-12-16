@@ -175,7 +175,7 @@ export function platformOf(w3c: W3CCaps): string | undefined {
 }
 
 /** Value of a request capability (`appium:<name>`) from `alwaysMatch`, else from the first `firstMatch` entry that has it. */
-export function requestCap(w3c: W3CCaps, name: string): unknown {
+export function getRequestCap(w3c: W3CCaps, name: string): unknown {
   const {alwaysMatch, firstMatch} = w3c as LooseW3CCaps;
   for (const entry of [alwaysMatch, ...(firstMatch ?? [])]) {
     if (util.isPlainObject(entry) && `appium:${name}` in entry) {
@@ -240,7 +240,7 @@ export function getGuaranteedCap(w3c: W3CCaps, name: string): unknown {
 }
 
 /** Reads a value from the capabilities a host driver returned, with or without the `appium:` prefix. */
-export function resultCap(caps: unknown, name: string): string | undefined {
+export function getResultCap(caps: unknown, name: string): string | undefined {
   if (!util.isPlainObject(caps)) {
     return undefined;
   }

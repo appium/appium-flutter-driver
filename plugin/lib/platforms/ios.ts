@@ -6,7 +6,7 @@ import {
   type CapsSource,
   patchCapability,
   getGuaranteedCap,
-  resultCap,
+  getResultCap,
   type W3CCaps,
 } from '../capabilities.js';
 import {FLUTTER_CAP} from '../constants.js';
@@ -61,7 +61,7 @@ export class IosPlatform implements Platform {
     return {
       pinVmServicePort: pinIosVmServicePort,
       attach: async ({resultCaps}: PlatformAttachment): Promise<PlatformDevice> => {
-        const udid = resultCap(resultCaps, 'udid');
+        const udid = getResultCap(resultCaps, 'udid');
         if (!udid) {
           throw new Error('The XCUITest driver did not report the UDID of the device');
         }

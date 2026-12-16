@@ -6,8 +6,8 @@ import {
   assertNonEmptyString,
   type CapsSource,
   patchCapability,
-  requestCap,
-  resultCap,
+  getRequestCap,
+  getResultCap,
   type W3CCaps,
 } from '../capabilities.js';
 import {FLUTTER_CAP} from '../constants.js';
@@ -71,8 +71,8 @@ export class AndroidPlatform implements Platform {
     if (optionHost !== undefined) {
       assertNonEmptyString('remoteAdbHost', optionHost);
     }
-    const adbPort = (optionPort as number | undefined) ?? numberOrUndefined(requestCap(caps, 'adbPort'));
-    const remoteAdbHost = (optionHost as string | undefined) ?? stringOrUndefined(requestCap(caps, 'remoteAdbHost'));
+    const adbPort = (optionPort as number | undefined) ?? numberOrUndefined(getRequestCap(caps, 'adbPort'));
+    const remoteAdbHost = (optionHost as string | undefined) ?? stringOrUndefined(getRequestCap(caps, 'remoteAdbHost'));
     if (remoteAdbHost && !LOCAL_HOSTS.includes(remoteAdbHost) && !options.vmServiceUrl) {
       // adb opens the forward on the machine of its server, which this host cannot reach
       throw new errors.SessionNotCreatedError(
@@ -83,13 +83,13 @@ export class AndroidPlatform implements Platform {
     return {
       pinVmServicePort: pinAndroidVmServicePort,
       attach: async ({resultCaps, requestCaps}: PlatformAttachment): Promise<PlatformDevice> => {
-        const spec = {udid: resultCap(resultCaps, 'udid'), adbPort, remoteAdbHost};
+        const spec = {udid: getResultCap(resultCaps, 'udid'), adbPort, remoteAdbHost};
         const bridge =
           this.options.createBridge?.(spec) ?? new AndroidBridge({...spec, allocatePort: this.options.allocatePort});
         // The driver echoes what it was given; fall back to the request (pinned port included) if it does not
         const intentArguments =
-          resultCap(resultCaps, 'optionalIntentArguments') ??
-          stringOrUndefined(requestCap(requestCaps, 'optionalIntentArguments'));
+          getResultCap(resultCaps, 'optionalIntentArguments') ??
+          stringOrUndefined(getRequestCap(requestCaps, 'optionalIntentArguments'));
         return {
           bridge,
           appIdCap: 'appPackage',

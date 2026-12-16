@@ -7,8 +7,8 @@ import {
   getGuaranteedCap,
   parseFlutterOptions,
   platformOf,
-  requestCap,
-  resultCap,
+  getRequestCap,
+  getResultCap,
 } from '../../lib/capabilities.js';
 
 describe('parseFlutterOptions', () => {
@@ -148,11 +148,11 @@ describe('platformOf', () => {
   });
 });
 
-describe('requestCap', () => {
+describe('getRequestCap', () => {
   it('reads a prefixed capability from alwaysMatch or the first firstMatch entry that has it', () => {
-    assert.equal(requestCap({alwaysMatch: {'appium:adbPort': 5038}} as any, 'adbPort'), 5038);
-    assert.equal(requestCap({alwaysMatch: {}, firstMatch: [{}, {'appium:adbPort': 1}]} as any, 'adbPort'), 1);
-    assert.equal(requestCap({alwaysMatch: {}} as any, 'adbPort'), undefined);
+    assert.equal(getRequestCap({alwaysMatch: {'appium:adbPort': 5038}} as any, 'adbPort'), 5038);
+    assert.equal(getRequestCap({alwaysMatch: {}, firstMatch: [{}, {'appium:adbPort': 1}]} as any, 'adbPort'), 1);
+    assert.equal(getRequestCap({alwaysMatch: {}} as any, 'adbPort'), undefined);
   });
 });
 
@@ -173,12 +173,12 @@ describe('getGuaranteedCap', () => {
   });
 });
 
-describe('resultCap', () => {
+describe('getResultCap', () => {
   it('reads values with or without the prefix and ignores empty or non-string ones', () => {
-    assert.equal(resultCap({udid: 'a'}, 'udid'), 'a');
-    assert.equal(resultCap({'appium:udid': 'b'}, 'udid'), 'b');
-    assert.equal(resultCap({udid: ''}, 'udid'), undefined);
-    assert.equal(resultCap({udid: 5}, 'udid'), undefined);
-    assert.equal(resultCap(null, 'udid'), undefined);
+    assert.equal(getResultCap({udid: 'a'}, 'udid'), 'a');
+    assert.equal(getResultCap({'appium:udid': 'b'}, 'udid'), 'b');
+    assert.equal(getResultCap({udid: ''}, 'udid'), undefined);
+    assert.equal(getResultCap({udid: 5}, 'udid'), undefined);
+    assert.equal(getResultCap(null, 'udid'), undefined);
   });
 });

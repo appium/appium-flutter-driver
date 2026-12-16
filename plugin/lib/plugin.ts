@@ -3,7 +3,7 @@ import {errors} from 'appium/driver.js';
 import {BasePlugin} from 'appium/plugin.js';
 import {net} from 'appium/support.js';
 
-import {extractFlutterCaps, type FlutterOptions, platformOf, resultCap, type W3CCaps} from './capabilities.js';
+import {extractFlutterCaps, type FlutterOptions, platformOf, getResultCap, type W3CCaps} from './capabilities.js';
 import type {CommandHost} from './commands/host.js';
 import {type Commands, commands} from './commands/index.js';
 import {FLUTTER_CAP, FLUTTER_CONTEXT} from './constants.js';
@@ -65,7 +65,7 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
       throw err instanceof Error ? new errors.SessionNotCreatedError(err.message) : err;
     }
     this._device = device;
-    this.resultAppId = resultCap(resultCaps, device.appIdCap);
+    this.resultAppId = getResultCap(resultCaps, device.appIdCap);
     this._options = options;
     this._session = new FlutterSession({
       bridge: device.bridge,
