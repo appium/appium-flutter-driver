@@ -175,7 +175,7 @@ describe('commands in the FLUTTER context', () => {
     it('setValue focuses the field, then enters the text', async () => {
       await start();
       vm.onDriver('tap', () => reply({})).onDriver('enter_text', () => reply({}));
-      await plugin.setValue(noNext, driver, ['ab', 'c'], field);
+      await plugin.setValue(noNext, driver, 'abc', field);
       assert.deepEqual(
         driverRequests().map((r) => [r.command, r.text]),
         [
@@ -184,7 +184,7 @@ describe('commands in the FLUTTER context', () => {
         ],
       );
       await assert.rejects(plugin.setValue(noNext, driver, 5, field), {name: 'InvalidArgumentError'});
-      await assert.rejects(plugin.setValue(noNext, driver, [1], field), {name: 'InvalidArgumentError'});
+      await assert.rejects(plugin.setValue(noNext, driver, ['a', 'b'], field), {name: 'InvalidArgumentError'});
     });
 
     it('clear enters an empty text', async () => {

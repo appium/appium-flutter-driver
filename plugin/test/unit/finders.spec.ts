@@ -19,11 +19,12 @@ describe('finders', () => {
     assert.deepEqual(decodeFinder(Buffer.from(JSON.stringify(value)).toString('base64')), value);
   });
 
-  it('read W3C and legacy element objects', () => {
+  it('read W3C element objects, but not legacy ones', () => {
     const id = encode({finderType: 'ByType', type: 'Text'});
     assert.equal(elementIdOf({'element-6066-11e4-a52e-4f735466cecf': id}), id);
-    assert.equal(elementIdOf({ELEMENT: id}), id);
-    assert.equal(decodeFinder({ELEMENT: id})?.finderType, 'ByType');
+    assert.equal(decodeFinder({'element-6066-11e4-a52e-4f735466cecf': id})?.finderType, 'ByType');
+    assert.equal(elementIdOf({ELEMENT: id}), undefined);
+    assert.equal(decodeFinder({ELEMENT: id}), undefined);
     assert.equal(elementIdOf({other: id}), undefined);
   });
 

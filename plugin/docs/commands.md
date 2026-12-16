@@ -10,18 +10,18 @@ A finder created by an `appium-flutter-finder` library is the element id; there 
 |---|---|
 | `click` | Taps the element. |
 | `getText` | Reads its text. |
-| `setValue` | Taps the element to focus it, then enters the text (a string or a list of strings). |
+| `setValue` | Taps the element to focus it, then enters the text, which must be one string. |
 | `clear` | Taps the element, then enters an empty text. |
 
 ## Screenshot
 
-`getScreenshot` renders the Flutter view as PNG through the driver extension, and falls back to the engine's screenshot for Flutter versions without that command.
+`getScreenshot` renders the Flutter view as PNG through the driver extension, and falls back to the engine's screenshot for Flutter 3.10 to 3.27, which lack that command.
 
 ## `flutter:` scripts
 
-Called with `driver.execute('flutter:<name>', ...args)`. Unknown names fail with `unsupported operation`. A finder argument is the finder id or an element object.
+Called with `driver.execute('flutter:<name>', ...args)`. Unknown names fail with `unsupported operation`.
 
-A finder argument is a finder id, an element object, or (for the assertions) `{key}`, `{text}`, `{label}` or a raw finder object. Timeouts are in ms. "Reply" means the extension's own `{isError, response}`, returned even when it reports a failure, as the old driver did.
+A finder argument is a finder id, a W3C element object (not the legacy `{ELEMENT}`), or (for the assertions) `{key}`, `{text}`, `{label}` or a raw finder object. Timeouts are in ms. "Reply" means the extension's own `{isError, response}`, returned even when it reports a failure, as the old driver did.
 
 **Waiting and assertions**
 
@@ -43,7 +43,7 @@ A finder argument is a finder id, an element object, or (for the assertions) `{k
 | `longTap` | finder, `{durationMilliseconds, frequency}` | |
 | `enterText` | text | Reply. |
 | `setTextEntryEmulation` | enabled | Reply. |
-| `sendTextInputAction` | one of Flutter's `TextInputAction` names | |
+| `sendTextInputAction` | one of Flutter's `TextInputAction` names | Needs Flutter 3.19. |
 
 **Geometry and diagnostics**
 

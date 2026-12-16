@@ -16,14 +16,8 @@ export const vmCommands = {
     ctx.session.useIsolate(id);
     return isolate;
   },
-  // Which of the two names the VM knows depends on its version
   clearTimeline: async (ctx: CommandContext) => {
-    const reply = await Promise.any([ctx.session.call('_clearVMTimeline'), ctx.session.call('clearVMTimeline')]).catch(
-      (err: AggregateError) => {
-        throw err.errors[0];
-      },
-    );
-    expectSuccess(reply, 'clear the timeline');
+    expectSuccess(await ctx.session.call('clearVMTimeline'), 'clear the timeline');
     return null;
   },
   forceGC: async (ctx: CommandContext) => {

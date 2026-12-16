@@ -50,7 +50,7 @@ export async function getText(this: CommandHost, next: Next, driver: ExternalDri
  * The arguments are named: Appium appends the session id after the element id.
  * @param next Continues with the host driver.
  * @param driver The host driver.
- * @param text The text, a string or a list of strings that are joined.
+ * @param text The text, one string.
  * @param elementId The finder id (or host element id).
  */
 export async function setValue(
@@ -110,13 +110,10 @@ async function enterText(ctx: CommandContext, finder: Finder, text: string): Pro
   return null;
 }
 
-/** Joins the text of a `setValue` call, which is a string or a list of strings. */
+/** The text of a `setValue` call, which must be one string. */
 function textOf(value: unknown): string {
   if (typeof value === 'string') {
     return value;
-  }
-  if (Array.isArray(value) && value.every((part) => typeof part === 'string')) {
-    return value.join('');
   }
   throw new errors.InvalidArgumentError(`Invalid text: ${JSON.stringify(value)}`);
 }
