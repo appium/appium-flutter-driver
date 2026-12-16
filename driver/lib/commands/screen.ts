@@ -20,7 +20,7 @@ export const getScreenshot = async function (this: FlutterDriver) {
   } catch (e) {
     this.log.debug(`The Flutter driver screenshot command failed: ${(e as Error).message}`);
   }
-  // Flutter versions without the driver command
+  // Flutter 3.10–3.27 lack the driver extension screenshot command.
   const response = (await socket.call(`_flutter.screenshot`)) as any;
   return response.screenshot;
 };

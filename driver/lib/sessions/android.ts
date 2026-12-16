@@ -3,15 +3,14 @@ import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 
 import type {FlutterDriver} from '../driver.js';
 import type {IsolateSocket} from './isolate_socket.js';
-import {LogMonitor} from './log-monitor.js';
-import type {LogEntry} from './log-monitor.js';
-import {connectSocket, extractObservatoryUrl, OBSERVATORY_URL_PATTERN} from './observatory.js';
+import type {LogMonitor} from './log-monitor.js';
+import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from './observatory.js';
 
 const VM_SERVICE_PORT_EXTRA = `vm-service-port`;
 const DISABLE_SERVICE_AUTH_CODES_EXTRA = `disable-service-auth-codes`;
 
 /**
- * Starts the Android proxy driver and connects to the Flutter observatory.
+ * Starts the Android proxy driver and connects to the Dart VM Service.
  */
 export async function startAndroidSession(
   this: FlutterDriver,
@@ -29,14 +28,7 @@ export async function startAndroidSession(
   const androiddriver = new AndroidUiautomator2Driver();
   if (!caps.observatoryWsUri) {
     androiddriver.eventEmitter.once('syslogStarted', (syslog) => {
-      this._logmon = new LogMonitor(syslog, async (entry: LogEntry) => {
-        if (extractObservatoryUrl(entry)) {
-          this.log.debug(`Matched the syslog line '${entry.message}'`);
-          return true;
-        }
-        return false;
-      });
-      this._logmon.start();
+      this._logmon = startVmServiceLogMonitor(syslog);
     });
   }
   await androiddriver.createSession(w3cCaps);
@@ -50,7 +42,7 @@ export async function startAndroidSession(
 }
 
 /**
- * Connects an Android session to the Flutter observatory socket.
+ * Connects an Android session to the Dart VM Service.
  */
 export async function connectAndroidSession(
   this: FlutterDriver,
@@ -107,7 +99,7 @@ async function tryPreviousVmAnnouncement(
 }
 
 /**
- * Reads Android device logs until the Flutter observatory WebSocket URL is found.
+ * Resolves the Dart VM Service WebSocket URL and configures ADB port forwarding.
  */
 export async function getObservatoryWsUri(
   this: FlutterDriver,
@@ -136,20 +128,7 @@ export async function getObservatoryWsUri(
       );
     }
 
-    let lastMatch: LogEntry | null = null;
-    try {
-      lastMatch = await this._logmon.waitForLastMatchExist(caps.maxRetryCount, caps.retryBackoffTime);
-    } catch (e) {
-      this.log.error(e);
-    }
-    if (!lastMatch) {
-      throw new Error(
-        `No observatory URL matching to '${OBSERVATORY_URL_PATTERN}' was found in the device log. ` +
-          `Please make sure the application under test is configured properly according to ` +
-          `https://github.com/appium/appium-flutter-driver#usage and that it does not crash on startup.`,
-      );
-    }
-    urlObject = extractObservatoryUrl(lastMatch) as URL;
+    urlObject = await waitForVmServiceUrl(this._logmon, caps.maxRetryCount, caps.retryBackoffTime);
   }
   const remotePort = urlObject.port;
   this.portForwardLocalPort = caps.forwardingPort ?? remotePort;

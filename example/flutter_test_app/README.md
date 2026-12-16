@@ -8,7 +8,7 @@ command extensions from [`../dart`](../dart). All widgets have stable `ValueKey`
 - `integration_main.dart`: the entry point the tests build; it registers the command extensions.
 - `test/`: widget tests (`flutter test`).
 
-Flutter is pinned to **3.41.6** in the workflows; use the same version locally.
+Use **Flutter 3.41.6** to match the workflows. This test app requires Dart `^3.11.0` in its [pubspec.yaml](pubspec.yaml). The [driver’s SDK minimums](../../README.md#supported-platforms-and-versions) apply to the apps you automate.
 
 ## Builds
 

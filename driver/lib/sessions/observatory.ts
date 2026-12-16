@@ -1,3 +1,4 @@
+import type {EventEmitter} from 'node:events';
 import {URL} from 'node:url';
 
 import {retryInterval} from 'asyncbox';
@@ -7,19 +8,11 @@ import type {FlutterDriver} from '../driver.js';
 import {decode} from './base64url.js';
 import {FlutterCommandTimeoutError} from './errors.js';
 import {DartVmConnectionClosedError, IsolateSocket, normalizeIsolateId} from './isolate_socket.js';
-import type {LogEntry} from './log-monitor.js';
+import {LogMonitor, type LogEntry} from './log-monitor.js';
 
 const truncateLength = 500;
-// https://github.com/flutter/flutter/blob/f90b019c68edf4541a4c8273865a2b40c2c01eb3/dev/devicelab/lib/framework/runner.dart#L183
-//  e.g. 'Observatory listening on http://127.0.0.1:52817/_w_SwaKs9-g=/'
-// https://github.com/flutter/flutter/blob/52ae102f182afaa0524d0d01d21b2d86d15a11dc/packages/flutter_tools/lib/src/resident_runner.dart#L1386-L1389
-//  e.g. 'An Observatory debugger and profiler on ${device.device.name} is available at: http://127.0.0.1:52817/_w_SwaKs9-g=/'
-export const OBSERVATORY_URL_PATTERN = new RegExp(
-  `(Observatory listening on |` +
-    `An Observatory debugger and profiler on\\s.+\\sis available at: |` +
-    `The Dart VM service is listening on )` +
-    `((http|//)[a-zA-Z0-9:/=_\\-.\\[\\]]+)`,
-);
+// Dart 3 VM service announcement in Android logcat and iOS syslog.
+const VM_SERVICE_URL_PATTERN = /The Dart VM service is listening on (http:\/\/[\w:/=.[\]-]+)/;
 
 const moduleCheckIntervalCount = 30;
 const moduleCheckIntervalMs = 500;
@@ -151,7 +144,7 @@ class ConnectionAttempt {
   private onTimeout = () => this.fail(`Connection to ${this.host} timed out`);
   private onOpen = async () => {
     try {
-      this.driver.log.info(`Connecting to Dart Observatory at ${this.host}`);
+      this.driver.log.info(`Connecting to the Dart VM Service at ${this.host}`);
       instrumentSocketCall(this.driver, this.socket);
       await waitForDriverIsolate(this.driver, this.socket, this.isolateId, this.options);
       this.resolve(this.socket);
@@ -189,15 +182,15 @@ class ConnectionAttempt {
  */
 export async function connectSocket(
   this: FlutterDriver,
-  dartObservatoryURL: string,
+  vmServiceUrl: string,
   caps: Record<string, any>,
   options: ConnectionOptions = {},
 ): Promise<IsolateSocket> {
-  const host = URL.canParse(dartObservatoryURL) ? new URL(dartObservatoryURL).host : '(invalid endpoint)';
-  const failure = `Cannot connect to the Dart Observatory URL at ${host}. Check the server log for more details`;
+  const host = URL.canParse(vmServiceUrl) ? new URL(vmServiceUrl).host : '(invalid endpoint)';
+  const failure = `Cannot connect to the Dart VM Service URL at ${host}. Check the server log for more details`;
   let socket: IsolateSocket;
   try {
-    socket = new IsolateSocket(dartObservatoryURL);
+    socket = new IsolateSocket(vmServiceUrl);
   } catch {
     throw new Error(failure);
   }
@@ -271,20 +264,35 @@ export async function executeElementCommand(
   return data.response;
 }
 
-/**
- * Extracts the Flutter observatory URL from a device log entry.
- */
+export function startVmServiceLogMonitor(logs: EventEmitter): LogMonitor {
+  return new LogMonitor(logs, async (entry) => extractObservatoryUrl(entry) !== null).start();
+}
+
+export async function waitForVmServiceUrl(
+  monitor: LogMonitor,
+  maxRetryCount?: number,
+  retryBackoffTime?: number,
+): Promise<URL> {
+  const entry = await monitor.waitForLastMatchExist(maxRetryCount, retryBackoffTime);
+  const url = entry && extractObservatoryUrl(entry);
+  if (!url) {
+    throw new Error('No valid Dart VM Service URL was found in the device log.');
+  }
+  return url;
+}
+
+/** Convert the Dart VM Service HTTP endpoint to its WebSocket URL, preserving the auth token. */
 export function extractObservatoryUrl(logEntry: LogEntry): URL | null {
-  const match = logEntry.message.match(OBSERVATORY_URL_PATTERN);
+  const match = logEntry.message.match(VM_SERVICE_URL_PATTERN);
   if (!match) {
     return null;
   }
 
   try {
-    const result = new URL(match[2]);
-    result.protocol = `ws`;
-    result.pathname += `ws`;
-    return result;
+    const url = new URL(match[1]);
+    url.protocol = 'ws:';
+    url.pathname += 'ws';
+    return url;
   } catch {
     return null;
   }

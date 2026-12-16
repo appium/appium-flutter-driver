@@ -8,8 +8,8 @@ import {errors} from 'appium/driver.js';
 import {Server} from 'rpc-websockets';
 
 import {FlutterDriver} from '../build/lib/driver.js';
-import {LogMonitor} from '../build/lib/sessions/log-monitor.js';
-import {extractObservatoryUrl} from '../build/lib/sessions/observatory.js';
+import type {LogMonitor} from '../build/lib/sessions/log-monitor.js';
+import {startVmServiceLogMonitor} from '../build/lib/sessions/observatory.js';
 import {tcpPort} from './server.js';
 
 // Records the order of proxy calls and newCommandTimeout changes.
@@ -43,9 +43,7 @@ function fakeDriver() {
 }
 
 function createLogMonitor(emitter = new EventEmitter()) {
-  const logmon = new LogMonitor(emitter, async (entry) => Boolean(extractObservatoryUrl(entry)));
-  logmon.start();
-  return {emitter, logmon};
+  return {emitter, logmon: startVmServiceLogMonitor(emitter)};
 }
 
 // The reconnect that follows the launch fails right away here because no device-log monitor
@@ -76,7 +74,7 @@ it('skips the reconnect for mobile: launchApp when skipAttachObservatoryUrl is s
   assert.equal(driver.proxydriver.executeCommand.mock.callCount(), 1);
 });
 
-// The reconnect can wait for the observatory URL far longer than newCommandTimeout, so the
+// The reconnect can wait for the Dart VM Service URL far longer than newCommandTimeout, so the
 // timeout must be paused for the whole command and restarted even when the reconnect fails.
 it('pauses newCommandTimeout while launching and reconnecting', async () => {
   const driver = fakeDriver();
@@ -91,7 +89,7 @@ it('pauses newCommandTimeout while launching and reconnecting', async () => {
   assert.deepEqual(driver.events, ['clearTimeout', 'proxy', 'startTimeout']);
 });
 
-it('pauses newCommandTimeout during activateApp and reuses the active observatory URL when resuming from background', async () => {
+it('pauses newCommandTimeout during activateApp and reuses the active Dart VM Service URL when resuming from background', async () => {
   const server = new Server({host: '127.0.0.1', port: 0});
   await new Promise<void>((resolve) => server.on('listening', resolve));
   const port = tcpPort(server.wss);
@@ -142,13 +140,13 @@ it('falls back to waiting for a new observatory log when the previous URL is dea
 
   await assert.rejects(
     FlutterDriver.prototype.activateApp.call(driver, 'com.example.app'),
-    /Cannot connect to the Dart Observatory URL at 127\.0\.0\.1:2\./,
+    /Cannot connect to the Dart VM Service URL at 127\.0\.0\.1:2\./,
   );
 
   assert.equal(driver.connectedVmServiceUrl, 'ws://127.0.0.1:2/fresh=/ws');
 });
 
-it('captures a new observatory URL emitted while mobile: launchApp is executing', async () => {
+it('captures a new Dart VM Service URL emitted while mobile: launchApp is executing', async () => {
   const driver = fakeDriver();
   const {emitter, logmon} = createLogMonitor();
   driver._logmon = logmon;
@@ -173,7 +171,7 @@ it('captures a new observatory URL emitted while mobile: launchApp is executing'
     FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: launchApp', [
       {bundleId: 'com.example.app'},
     ]),
-    /Cannot connect to the Dart Observatory URL at 127\.0\.0\.1:2\./,
+    /Cannot connect to the Dart VM Service URL at 127\.0\.0\.1:2\./,
   );
 
   assert.equal(driver.connectedVmServiceUrl, 'ws://127.0.0.1:2/new=/ws');

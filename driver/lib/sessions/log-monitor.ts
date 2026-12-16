@@ -55,9 +55,9 @@ export class LogMonitor {
         return this._lastMatch;
       }
       throw new Error(
-        `No matched log found with ${retryBackoffTime} ms interval ` +
-          `up to ${maxRetryCount} times. Increasing appium:retryBackoffTime ` +
-          `and appium:maxRetryCount would help.`,
+        `No Dart VM Service URL found in the device log after ${maxRetryCount} attempts ` +
+          `at ${retryBackoffTime} ms intervals. Check that the app starts with the Flutter driver extension ` +
+          `enabled or increase appium:retryBackoffTime and appium:maxRetryCount.`,
       );
     });
   }

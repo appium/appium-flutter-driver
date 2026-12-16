@@ -33,7 +33,7 @@ import {FlutterCommandTimeoutError} from '../build/lib/sessions/errors.js';
 import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
 import {LogMonitor, type LogEntry} from '../build/lib/sessions/log-monitor.js';
 import {nativeDesktopEndpoint} from '../build/lib/sessions/native-desktop.js';
-import {connectSocket, executeElementCommand, extractObservatoryUrl} from '../build/lib/sessions/observatory.js';
+import {connectSocket, executeElementCommand, startVmServiceLogMonitor} from '../build/lib/sessions/observatory.js';
 import {noopLog, tcpPort} from './server.js';
 
 function recordElementCommands(response: unknown) {
@@ -250,21 +250,15 @@ describe('Flutter commands', () => {
       await assert.rejects(execute.call(driver, 'flutter:forceGC', []), /Could not forceGC/);
     });
 
-    for (const supported of ['clearVMTimeline', '_clearVMTimeline']) {
-      it(`clearTimeline succeeds when only ${supported} is available`, async () => {
-        const driver = {
-          socket: {
-            call: async (name: string) => {
-              if (name !== supported) {
-                throw new Error('Method not found');
-              }
-              return {type: 'Success'};
-            },
-          },
-        };
-        await execute.call(driver, 'flutter:clearTimeline', []);
-      });
-    }
+    it('clears the timeline with a single public Dart VM Service call', async (t) => {
+      const call = t.mock.fn(async (_method: string) => ({type: 'Success'}));
+      await execute.call({socket: {call}}, 'flutter:clearTimeline', []);
+      assert.deepEqual(
+        call.mock.calls.map((entry) => entry.arguments),
+        [['clearVMTimeline']],
+      );
+    });
+
     it('clearTimeline rejects an unsuccessful VM response', async () => {
       await assert.rejects(
         execute.call({socket: {call: async () => ({type: 'Error'})}}, 'flutter:clearTimeline', []),
@@ -805,7 +799,7 @@ describe('Flutter commands', () => {
     it('ignores a buffered announcement from a different Android process', async (t) => {
       const {driver, monitor, entry, port} = await fixture(t);
       monitor.restoreLastMatch(entry(4321, port));
-      await assert.rejects(execute.call(driver, 'flutter:connectObservatoryWsUrl', []), /No observatory URL/);
+      await assert.rejects(execute.call(driver, 'flutter:connectObservatoryWsUrl', []), /No Dart VM Service URL/);
     });
 
     it('keeps a new announcement received while trying the cached endpoint', async (t) => {
@@ -827,7 +821,7 @@ describe('Flutter commands', () => {
       monitor.restoreLastMatch(entry(1234, port));
       await assert.rejects(
         getObservatoryWsUri.call(driver, driver.proxydriver, driver.internalCaps, true),
-        /No observatory URL/,
+        /No Dart VM Service URL/,
       );
       assert.equal(monitor.lastMatch, null);
     });
@@ -842,7 +836,7 @@ describe('Flutter commands', () => {
         const port = tcpPort(server.wss);
 
         const emitter = new EventEmitter();
-        const logmon = new LogMonitor(emitter, async (entry) => Boolean(extractObservatoryUrl(entry))).start();
+        const logmon = startVmServiceLogMonitor(emitter);
         const emitUrl = (url: string) =>
           emitter.emit('output', {
             timestamp: Date.now(),

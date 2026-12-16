@@ -10,6 +10,7 @@ import {Server} from 'rpc-websockets';
 import {FlutterDriver} from '../build/lib/driver.js';
 import {connectIOSSession, getObservatoryWsUri, startIOSSession} from '../build/lib/sessions/ios.js';
 import {LogMonitor} from '../build/lib/sessions/log-monitor.js';
+import {startVmServiceLogMonitor} from '../build/lib/sessions/observatory.js';
 import {noopLog, tcpPort} from './server.js';
 
 type Capabilities = Record<string, unknown>;
@@ -92,6 +93,23 @@ const vmServiceLine = (url: string) => ({
   message: `flutter: The Dart VM service is listening on ${url}`,
 });
 
+it('keeps the Dart 3 VM service URL when unrelated or obsolete log lines follow it', async () => {
+  const logs = new EventEmitter();
+  const monitor = startVmServiceLogMonitor(logs);
+  logs.emit('output', vmServiceLine('http://[::1]:51234/_token-1=/'));
+  for (const message of [
+    'Observatory listening on http://127.0.0.1:1234/',
+    'An Observatory debugger and profiler on iPhone is available at: http://127.0.0.1:5678/',
+    'The Dart VM service is listening on http://localhost:99999/',
+  ]) {
+    logs.emit('output', {timestamp: 0, level: 'INFO', message});
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const url = await getObservatoryWsUri.call({log: noopLog, _logmon: monitor}, simulator, {maxRetryCount: 1});
+  assert.equal(url, 'ws://[::1]:51234/_token-1=/ws');
+});
+
 it('does not wait for the device log when dartVmServicePort is pinned', async () => {
   const logmon = new LogMonitor(new EventEmitter(), async () => false).start();
   const waitForLastMatchExist = mock.method(logmon, 'waitForLastMatchExist');
@@ -111,7 +129,7 @@ it('pins the port even when the device log has no VM service line and no log mon
 
 it('reads the VM service URL from the device log when the port is not pinned', async () => {
   const logs = new EventEmitter();
-  const logmon = new LogMonitor(logs, async (entry) => entry.message.includes('VM service')).start();
+  const logmon = startVmServiceLogMonitor(logs);
   logs.emit('output', vmServiceLine('http://127.0.0.1:50123/abc=/'));
   await new Promise((resolve) => setImmediate(resolve));
 
@@ -128,7 +146,7 @@ it('fails when the port is not pinned and the device log has no VM service line'
 
   await assert.rejects(
     getObservatoryWsUri.call({log: noopLog, _logmon: logmon}, simulator, {maxRetryCount: 1, retryBackoffTime: 1}),
-    /No observatory URL matching/,
+    /No Dart VM Service URL/,
   );
 });
 
@@ -173,7 +191,7 @@ it('gives up on a pinned port that never opens after the retry budget', async ()
 
   await assert.rejects(
     connectIOSSession.call({log: noopLog}, {isRealDevice: () => false}, caps),
-    /Cannot connect to the Dart Observatory/,
+    /Cannot connect to the Dart VM Service/,
   );
 });
 
@@ -189,7 +207,7 @@ it('bounds the whole pinned-port startup by the retry budget when the Flutter dr
   try {
     await assert.rejects(
       connectIOSSession.call({log: noopLog}, {isRealDevice: () => false}, caps),
-      /Cannot connect to the Dart Observatory/,
+      /Cannot connect to the Dart VM Service/,
     );
     assert.ok(Date.now() - started < 3000, `took ${Date.now() - started} ms`);
   } finally {

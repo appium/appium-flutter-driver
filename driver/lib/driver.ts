@@ -95,7 +95,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
 
   public portForwardLocalPort: string | null;
   public localServer: Server | null;
-  // The observatory WS URL (ws://host:port/[auth-code]/ws) the driver discovered, forwarded, and
+  // The Dart VM Service WebSocket URL (ws://host:port/[auth-code]/ws) the driver discovered, forwarded, and
   // connected to. Exposed via the `flutter:getVMServiceUrl` command so an external client (e.g. a
   // test harness wanting its own Dart VM Service connection for `evaluate` / service extensions) can
   // attach to the same VM Service instead of trying to rediscover or pin the port itself.
