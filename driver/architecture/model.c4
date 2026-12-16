@@ -4,7 +4,7 @@
 model {
   appium-flutter-driver = container 'appium-flutter-driver' {
     platform = component 'platform' {
-      description 'Supported platform names and their normalization; imports nothing.'
+      description 'Normalization of the platform name of the capabilities; imports nothing.'
       metadata { paths 'lib/platform.ts' }
     }
     desired-caps = component 'desired-caps' {
@@ -16,11 +16,11 @@ model {
       metadata { paths 'lib/driver-host.ts' }
     }
     platforms = component 'platforms' {
-      description 'What differs between Android and iOS: the native driver, pinning and finding the Dart VM Service port, port forwarding, app launch. The driver knows only the `Platform` and `PlatformSession` interfaces and the registry.'
+      description 'What differs between Android, iOS, native desktop and desktop Chromium: the native driver or browser, pinning and finding the Dart VM Service port, port forwarding, app launch. The driver knows only the `Platform` and `PlatformSession` interfaces and the registry.'
       metadata { paths 'lib/platforms/**' }
     }
     sessions = component 'sessions' {
-      description 'Session setup per platform, the Dart VM Service connection and the desktop Chromium transport.'
+      description 'The Dart VM Service connection and its isolates, the device log monitor, and the session creation and reconnect that go through the platforms.'
       metadata { paths 'lib/sessions/**' }
     }
     commands = component 'commands' {
