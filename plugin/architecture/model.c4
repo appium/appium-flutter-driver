@@ -39,7 +39,7 @@ model {
       metadata { paths 'lib/index.ts' }
     }
     platforms = component 'platforms' {
-      description 'What differs between Android, iOS simulators and further platforms: port pinning, device bridge, `mobile:` scripts that keep the pinned port. The plugin and the commands know only its interfaces.'
+      description 'What differs between Android, iOS and further platforms: port pinning, device bridge, `mobile:` scripts that keep the pinned port. The plugin and the commands know only its interfaces.'
       metadata { paths 'lib/platforms/**' }
     }
     plugin = component 'plugin.ts' {

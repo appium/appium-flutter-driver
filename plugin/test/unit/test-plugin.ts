@@ -40,7 +40,7 @@ export class TestPlugin extends FlutterPlugin {
       }),
       new IosPlatform({
         allocatePort: () => this.allocatePort(),
-        isSimulator: async () => this.simulator,
+        isSimulator: () => this.simulator,
         createBridge: (spec) => (this.bridgeSpecs.push({platform: 'ios', ...spec}), this.bridge),
       }),
     ];

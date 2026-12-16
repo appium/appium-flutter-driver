@@ -168,6 +168,15 @@ describe('FlutterSession', () => {
     assert.match(warnings[0], /cannot list processes/);
   });
 
+  it('warns about the missing process check once per session, not at every connection', async () => {
+    bridge.canListProcesses = false;
+    const warnings: string[] = [];
+    open({log: {...silent, warn: (message: string) => void warnings.push(message)}});
+    await session.ensureConnected('io.example.app');
+    await session.reconnect();
+    assert.equal(warnings.length, 1);
+  });
+
   it('names what to do about the missing process check, when the bridge knows', async () => {
     bridge.canListProcesses = false;
     bridge.processCheckHint = 'start a tunnel';

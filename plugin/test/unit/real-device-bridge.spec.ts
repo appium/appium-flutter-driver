@@ -8,6 +8,7 @@ class FakeTools implements RealDeviceTools {
   readonly forwards: Array<[string, number, number]> = [];
   readonly stopped: number[] = [];
   tunnel = true;
+  tunnelChecks = 0;
   processes = [
     {pid: 10, bundleIdentifier: 'com.apple.mobilesafari'},
     {pid: 4713, bundleIdentifier: 'io.example.App'},
@@ -34,6 +35,7 @@ class FakeTools implements RealDeviceTools {
   }
 
   async hasTunnel(): Promise<boolean> {
+    this.tunnelChecks++;
     return this.tunnel;
   }
 
@@ -77,7 +79,10 @@ describe('RealDeviceBridge', () => {
   it('has no answer without a tunnel', async () => {
     const tools = new FakeTools();
     tools.tunnel = false;
-    assert.equal(await make(tools).bridge.appPids('io.example.App'), undefined);
+    const {bridge} = make(tools);
+    assert.equal(await bridge.appPids('io.example.App'), undefined);
+    assert.equal(await bridge.appPids('io.example.App'), undefined);
+    assert.equal(tools.tunnelChecks, 1, 'the missing tunnel is not looked for again in the session');
   });
 
   it('stops the forwards on release, also more than once, and refuses new ones', async () => {

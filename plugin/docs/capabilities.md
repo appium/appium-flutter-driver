@@ -28,6 +28,7 @@ Set `appium:flutter` to `true` or to an object. Unknown options are rejected, an
 
 - **Build:** iOS refuses debug builds that Flutter tooling or Xcode did not launch, so use a **profile** build, signed for the device. The commands that need a debug build (`getLayerTree`, `getRenderTree`, `getWidgetDiagnostics`, `getRenderObjectDiagnostics`) return nothing there.
 - **First launch:** iOS asks the app for the local network permission (the Dart VM service uses it); allow it once per install.
+- **Device or simulator:** the plugin takes a UDID that is a UUID for a simulator and any other UDID for a real device.
 - **Host driver:** the usual real-device setup of the XCUITest driver: signing (`appium:xcodeOrgId`, `appium:xcodeSigningId`, `appium:updatedWDABundleId`) or a preinstalled WebDriverAgent.
 - **Process check:** the plugin finds the app's process through the device's DVT service (through the tunnel), by the bundle id or by the folder of the app's bundle, and checks that the VM service belongs to it.
 - **Port forward:** the VM service listens on the device's loopback only, which the tunnel cannot reach, so the plugin forwards its port over usbmux (the way `iproxy` does).

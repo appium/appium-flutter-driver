@@ -1,6 +1,6 @@
 # @appium/flutter-plugin
 
-> Work in progress: the plugin is private (not published) and is not released yet; it serves every `flutter:` command (see [commands](docs/commands.md)) on Android and iOS simulators. The old [`appium-flutter-driver`](../driver) stays the supported way to automate Flutter apps until the first release.
+> Work in progress: the plugin is private (not published) and is not released yet; it serves every `flutter:` command (see [commands](docs/commands.md)) on Android, iOS simulators and real iOS devices. The old [`appium-flutter-driver`](../driver) stays the supported way to automate Flutter apps until the first release.
 
 An [Appium](https://appium.io) plugin that adds a `FLUTTER` context to [UiAutomator2](https://github.com/appium/appium-uiautomator2-driver) and [XCUITest](https://github.com/appium/appium-xcuitest-driver) sessions. In that context, `flutter:` scripts and Flutter finder ids are served by the app's Flutter driver extension through the Dart VM service; everything else goes to the host driver.
 

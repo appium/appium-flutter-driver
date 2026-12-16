@@ -10,7 +10,7 @@ import {
 } from '../capabilities.js';
 import type {DeviceBridge} from '../device/bridge.js';
 import {RealDeviceBridge} from '../device/real-device.js';
-import {isSimulator, SimulatorBridge} from '../device/simulator.js';
+import {isSimulatorUdid, SimulatorBridge} from '../device/simulator.js';
 import type {
   Platform,
   PlatformAttachment,
@@ -28,8 +28,8 @@ const DISABLE_SERVICE_AUTH_CODES_FLAG = '--disable-service-auth-codes';
 export interface IosPlatformOptions {
   /** A free port on this host. */
   allocatePort: () => Promise<number>;
-  /** Whether the UDID belongs to a simulator of this host; the installed simulators decide by default. */
-  isSimulator?: (udid: string) => Promise<boolean>;
+  /** Whether the UDID is a simulator's; by default the shape of the UDID decides. */
+  isSimulator?: (udid: string) => boolean;
   /** Creates the device bridge; the simulator or the real device one by default. */
   createBridge?: (spec: {udid: string; simulator: boolean}) => DeviceBridge;
 }
@@ -60,7 +60,7 @@ export class IosPlatform implements Platform {
         if (!udid) {
           throw new Error('The XCUITest driver did not report the UDID of the device');
         }
-        const simulator = await (this.options.isSimulator ?? isSimulator)(udid);
+        const simulator = (this.options.isSimulator ?? isSimulatorUdid)(udid);
         const bridge =
           this.options.createBridge?.({udid, simulator}) ??
           (simulator

@@ -13,7 +13,7 @@ import {FlutterSession} from './session.js';
 import type {Next} from './types.js';
 
 /**
- * Adds a `FLUTTER` context to the sessions of the supported platforms (Android, iOS simulators);
+ * Adds a `FLUTTER` context to the sessions of the supported platforms (Android, iOS);
  * commands there go to the app's Flutter driver extension.
  */
 // Merged with an interface that types the mixed-in commands (see the end of the file)

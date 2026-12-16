@@ -66,7 +66,7 @@ export interface PlatformPlan {
   attach(attachment: PlatformAttachment): Promise<PlatformDevice>;
 }
 
-/** A platform the plugin works on (Android, iOS simulators, ...): everything that differs between them. */
+/** A platform the plugin works on (Android, iOS, ...): everything that differs between them. */
 export interface Platform {
   /** What the platform is called in messages. */
   readonly label: string;

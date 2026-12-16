@@ -2,8 +2,6 @@ import type {DeviceBridge} from './bridge.js';
 
 /** The simulator operations the bridge uses; `@appium/coresim` provides them. */
 export interface SimulatorTools {
-  /** Every simulator of this host. */
-  getDevices(): Promise<Array<{udid: string}>>;
   /** The running processes of a booted simulator, with the bundle id of an app as `name` and its `group`. */
   listProcesses(udid: string): Promise<Array<{pid: number; group: string | null; name: string}>>;
 }
@@ -38,13 +36,12 @@ export class SimulatorBridge implements DeviceBridge {
 }
 
 /**
- * Whether the UDID belongs to an iOS simulator known to this host.
+ * Whether the UDID is a simulator's: those are UUIDs, whichever device set they live in, while the UDID of a device is
+ * not (`00008030-0000000000000000`, or 40 hex digits on older ones).
  * @param udid The device's UDID.
- * @param tools The simulator operations; `@appium/coresim` by default.
  */
-export async function isSimulator(udid: string, tools?: SimulatorTools): Promise<boolean> {
-  const devices = await (tools ?? (await loadSimulatorTools())).getDevices();
-  return devices.some((device) => device.udid === udid);
+export function isSimulatorUdid(udid: string): boolean {
+  return /^[0-9A-F]{8}-(?:[0-9A-F]{4}-){3}[0-9A-F]{12}$/i.test(udid);
 }
 
 /** Loads `@appium/coresim`, which is an optional dependency: it is needed for iOS simulators only. */

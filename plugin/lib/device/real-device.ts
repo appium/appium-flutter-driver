@@ -33,16 +33,14 @@ interface RealDeviceBridgeOptions {
   tools?: RealDeviceTools;
 }
 
-/**
- * Real iOS device access through `appium-ios-remotexpc`. The app's process is looked up through the device's RemoteXPC
- * tunnel, which is the supported setup. The VM service listens on the device's loopback only, which the tunnel cannot
- * reach, so its port is forwarded over usbmux (as `iproxy` does).
- */
+/** Real iOS device access through `appium-ios-remotexpc`: the port goes over usbmux, the process lookup through the tunnel. */
 export class RealDeviceBridge implements DeviceBridge {
   /** The local port and its forward, per device port. */
   private readonly forwards = new Map<number, {localPort: number; forward: {stop(): Promise<void>}}>();
   private tools?: RealDeviceTools;
   private released = false;
+  /** Set once the device turned out to have no tunnel: the lookup is not tried again in this session. */
+  private noTunnel = false;
   /** Ends when the forward in progress is done: forwards run one at a time. */
   private tail: Promise<void> = Promise.resolve();
 
@@ -70,8 +68,12 @@ export class RealDeviceBridge implements DeviceBridge {
    * @returns `undefined` when the device has no tunnel, so the processes cannot be listed.
    */
   async appPids(appId: string): Promise<number[] | undefined> {
+    if (this.noTunnel) {
+      return undefined;
+    }
     const tools = await this.getTools();
     if (!(await tools.hasTunnel(this.options.udid))) {
+      this.noTunnel = true;
       return undefined;
     }
     const {processes, apps} = await tools.listProcesses(this.options.udid);
@@ -157,7 +159,7 @@ async function loadRealDeviceTools(): Promise<RealDeviceTools> {
           apps: apps.map((a) => ({bundleId: a.CFBundleIdentifier, path: a.BundlePath})),
         };
       } finally {
-        await dvt.dvtService.close();
+        await dvt.dvtService.close().catch(() => {});
       }
     },
   };
