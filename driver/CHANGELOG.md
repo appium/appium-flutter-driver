@@ -1,3 +1,9 @@
+## [6.0.7](https://github.com/appium/appium-flutter-driver/compare/v6.0.6...v6.0.7) (2026-12-16)
+
+### Miscellaneous Chores
+
+* **driver:** check the architecture with @appium/archward ([#1032](https://github.com/appium/appium-flutter-driver/issues/1032)) ([47c337f](https://github.com/appium/appium-flutter-driver/commit/47c337f8d06f0862781fa874d80b1a5fc5eb9209))
+
 ## [6.0.6](https://github.com/appium/appium-flutter-driver/compare/v6.0.5...v6.0.6) (2026-12-16)
 
 ### Miscellaneous Chores
