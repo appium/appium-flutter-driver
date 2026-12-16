@@ -135,6 +135,15 @@ describe('VmClient', () => {
     assert.ok(error instanceof VmConnectionClosedError);
   });
 
+  it('does not call a late close listener that was removed', async () => {
+    const c = await connect();
+    await c.close();
+    let called = false;
+    c.onClose(() => (called = true))();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(called, false);
+  });
+
   it('leaves nothing behind when the parameters cannot be serialized', async () => {
     const c = await connect({requestTimeout: 60_000});
     const circular: Record<string, unknown> = {};

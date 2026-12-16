@@ -129,8 +129,12 @@ export class VmClient {
   onClose(listener: (error: VmConnectionClosedError) => void): () => void {
     if (this.closed) {
       const error = this.closed;
-      queueMicrotask(() => safely(() => listener(error)));
-      return () => false;
+      let cancelled = false;
+      queueMicrotask(() => cancelled || safely(() => listener(error)));
+      return () => {
+        cancelled = true;
+        return true;
+      };
     }
     this.closeListeners.add(listener);
     return () => this.closeListeners.delete(listener);
