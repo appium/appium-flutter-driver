@@ -34,9 +34,7 @@ describe('commands in the FLUTTER context', () => {
       {alwaysMatch: {platformName: 'Android', 'appium:flutter': flutter, ...requestCaps}} as any,
     );
   };
-  // The simulator bridge cannot start apps: the host's own launch keeps the pinned flags
   const startIos = async (flutter: object = {connectTimeout: 300}) => {
-    (bridge as {launch?: unknown}).launch = undefined;
     await plugin.createSession(
       async () => ({protocol: 'W3C', value: ['sid', {udid: 'SIM-1', bundleId: 'io.example.App'}, 'W3C']}),
       driver,

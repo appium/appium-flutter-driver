@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {afterEach, beforeEach, describe, it} from 'node:test';
 
+import type {Platform} from '../../lib/platforms/platform.js';
+import {FlutterPlugin} from '../../lib/plugin.js';
 import {FakeBridge} from './fake-bridge.js';
 import {FakeVm} from './fake-vm.js';
 import {TestPlugin} from './test-plugin.js';
@@ -65,6 +67,45 @@ describe('FlutterPlugin', () => {
     assert.deepEqual(seen, []);
   });
 
+  it('works with any platform that implements the interface', async () => {
+    const calls: unknown[][] = [];
+    const tv: Platform = {
+      label: 'TV',
+      matches: (name) => name === 'tvos',
+      plan: () => ({
+        pinVmServicePort: (caps, _source, port) => ({
+          ...caps,
+          alwaysMatch: {...(caps as any).alwaysMatch, pinned: port},
+        }),
+        attach: async () => ({
+          bridge,
+          appIdCap: 'tvApp',
+          scripts: {focus: async ({args, appId}) => (calls.push([args, appId]), 'served')},
+        }),
+      }),
+    };
+    class TvPlugin extends FlutterPlugin {
+      protected override async allocatePort() {
+        return 48100;
+      }
+      protected override platforms() {
+        return [tv];
+      }
+    }
+    const tvPlugin = new TvPlugin('flutter');
+    const caps = {alwaysMatch: {platformName: 'tvOS', 'appium:flutter': {connectTimeout: 300}}};
+    await tvPlugin.createSession(
+      async () => (seen.push(structuredClone(caps)), result({udid: 'x', tvApp: 'io.tv.app'})),
+      driver,
+      caps as any,
+    );
+    assert.equal(seen[0].alwaysMatch.pinned, 48100);
+    assert.equal(await tvPlugin.execute(noNext, driver, 'mobile: focus', [1]), 'served');
+    assert.equal(await tvPlugin.execute(async () => 'host', driver, 'mobile: other', []), 'host');
+    assert.deepEqual(calls, [[[1], 'io.tv.app']]);
+    await tvPlugin.deleteSession(async () => null);
+  });
+
   describe('on iOS', () => {
     const ios = (flutter: unknown = {connectTimeout: 300}, extra: Record<string, unknown> = {}) => ({
       alwaysMatch: {platformName: 'iOS', 'appium:flutter': flutter, ...extra},
@@ -84,13 +125,9 @@ describe('FlutterPlugin', () => {
         env: {A: '1'},
       });
       assert.equal('appium:optionalIntentArguments' in seen[0].alwaysMatch, false);
-      assert.deepEqual(plugin.bridgeSpecs, [
-        {platform: 'ios', udid: 'SIM-1', adbPort: undefined, remoteAdbHost: undefined},
-      ]);
+      assert.deepEqual(plugin.bridgeSpecs, [{platform: 'ios', udid: 'SIM-1'}]);
       assert.deepEqual(bridge.forwards, [48000]);
       assert.deepEqual(bridge.pidQueries, ['io.example.App']);
-      assert.equal(plugin._platform, 'ios');
-      assert.equal(plugin._intentArguments, undefined);
       assert.equal(plugin._appId(), 'io.example.App');
     });
 
@@ -119,10 +156,10 @@ describe('FlutterPlugin', () => {
     });
 
     it('ends the host session when the device cannot be used', async () => {
-      plugin.iosError = 'iOS simulators only';
+      plugin.simulator = false;
       await assert.rejects(create(ios(), iosResult()), {
         name: 'SessionNotCreatedError',
-        message: /iOS simulators only/,
+        message: /iOS simulators only for now \(device SIM-1\)/,
       });
       assert.deepEqual(deleted, ['sid']);
       assert.equal(plugin._session, undefined);

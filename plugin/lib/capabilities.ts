@@ -45,7 +45,7 @@ export type W3CCaps = W3CCapabilities<Constraints>;
 type LooseW3CCaps = {alwaysMatch?: CapsRecord; firstMatch?: CapsRecord[]};
 
 /** Entry that carried `appium:flutter`: `'alwaysMatch'` or an index into `firstMatch`. */
-type CapsSource = 'alwaysMatch' | number;
+export type CapsSource = 'alwaysMatch' | number;
 
 /** Result of {@link extractFlutterCaps}. */
 interface FlutterCapsExtraction {
@@ -193,46 +193,20 @@ export function requestCap(w3c: W3CCaps, name: string): unknown {
   return undefined;
 }
 
-const OPTIONAL_INTENT_ARGUMENTS_CAP = 'appium:optionalIntentArguments';
-const PROCESS_ARGUMENTS_CAP = 'appium:processArguments';
-const VM_SERVICE_PORT_FLAG = '--vm-service-port';
-const DISABLE_SERVICE_AUTH_CODES_FLAG = '--disable-service-auth-codes';
-
-/**
- * Adds the VM service extras to `appium:optionalIntentArguments` (Android).
- * @see patchCapability for where the value is set.
- */
-export function pinAndroidVmServicePort(caps: W3CCaps, source: CapsSource, port: number): W3CCaps {
-  return patchCapability(caps, source, OPTIONAL_INTENT_ARGUMENTS_CAP, (current) => {
-    if (current !== undefined && typeof current !== 'string') {
-      throw new errors.InvalidArgumentError(`'${OPTIONAL_INTENT_ARGUMENTS_CAP}' must be a string`);
-    }
-    return withVmServiceExtras(current ?? '', port);
-  });
-}
-
-/**
- * Adds the VM service flags to the `args` of `appium:processArguments` (iOS), keeping the other arguments and
- * the environment.
- * @see patchCapability for where the value is set.
- */
-export function pinIosVmServicePort(caps: W3CCaps, source: CapsSource, port: number): W3CCaps {
-  return patchCapability(caps, source, PROCESS_ARGUMENTS_CAP, (current) => {
-    if (current !== undefined && !util.isPlainObject(current)) {
-      throw new errors.InvalidArgumentError(`'${PROCESS_ARGUMENTS_CAP}' must be an object`);
-    }
-    if (current?.args !== undefined && !Array.isArray(current.args)) {
-      throw new errors.InvalidArgumentError(`'${PROCESS_ARGUMENTS_CAP}.args' must be an array`);
-    }
-    return {...current, args: withVmServiceFlags(current?.args ?? [], port)};
-  });
-}
-
 /**
  * Sets a capability in the entry that carried `appium:flutter` (every `firstMatch` candidate if one has its own
  * value: Appium rejects the key in both places).
+ * @param caps The requested capabilities.
+ * @param source Where `appium:flutter` was requested.
+ * @param name The capability, with its `appium:` prefix.
+ * @param patch Returns the new value for the current one.
  */
-function patchCapability(caps: W3CCaps, source: CapsSource, name: string, patch: (current: any) => unknown): W3CCaps {
+export function patchCapability(
+  caps: W3CCaps,
+  source: CapsSource,
+  name: string,
+  patch: (current: any) => unknown,
+): W3CCaps {
   const result = structuredClone(caps) as LooseW3CCaps;
   const candidates = (result.firstMatch ?? []).filter((e) => util.isPlainObject(e));
   let targets: CapsRecord[];
@@ -257,35 +231,6 @@ function patchCapability(caps: W3CCaps, source: CapsSource, name: string, patch:
     target[name] = patch(target[name]);
   }
   return result as W3CCaps;
-}
-
-/** Puts the VM service extras in front of `args`, dropping earlier ones for the same flags. */
-export function withVmServiceExtras(args: string, port: number): string {
-  // Split into shell-like words (quoted text stays in one word) and drop only the flags that really are flags
-  const words = args.match(/(?:"(?:[^"\\]|\\.)*"|'[^']*'|\S)+/g) ?? [];
-  const kept: string[] = [];
-  for (let i = 0; i < words.length; i++) {
-    const [flag, name] = [words[i], words[i + 1]];
-    if ((flag === '--ei' && name === 'vm-service-port') || (flag === '--ez' && name === 'disable-service-auth-codes')) {
-      i += 2;
-    } else {
-      kept.push(flag);
-    }
-  }
-  return ['--ei vm-service-port', String(port), '--ez disable-service-auth-codes true', ...kept].join(' ');
-}
-
-/**
- * The launch arguments with the VM service flags first (the engine stops reading flags at the first argument that
- * is not one), dropping earlier ones for the same flags.
- */
-export function withVmServiceFlags(args: unknown[], port: number): unknown[] {
-  const kept = args.filter(
-    (arg) =>
-      typeof arg !== 'string' ||
-      !(arg.startsWith(`${VM_SERVICE_PORT_FLAG}=`) || arg === DISABLE_SERVICE_AUTH_CODES_FLAG),
-  );
-  return [`${VM_SERVICE_PORT_FLAG}=${port}`, DISABLE_SERVICE_AUTH_CODES_FLAG, ...kept];
 }
 
 /** Reads a value from the capabilities a host driver returned, with or without the `appium:` prefix. */

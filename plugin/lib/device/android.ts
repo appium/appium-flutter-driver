@@ -1,6 +1,6 @@
 import {ADB} from 'appium-adb';
 
-import type {DeviceBridge} from './bridge.js';
+import type {LaunchableBridge} from './bridge.js';
 
 const ADB_EXEC_TIMEOUT_MS = 20_000;
 
@@ -34,7 +34,7 @@ interface AndroidBridgeOptions {
 }
 
 /** Android device access through its own `appium-adb` instance, independent of the host driver's. */
-export class AndroidBridge implements DeviceBridge {
+export class AndroidBridge implements LaunchableBridge {
   private adb?: AdbTools;
   /** Local port per device port. */
   private readonly forwards = new Map<number, number>();

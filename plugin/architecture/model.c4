@@ -38,6 +38,10 @@ model {
       description 'Public entry point; re-exports only.'
       metadata { paths 'lib/index.ts' }
     }
+    platforms = component 'platforms' {
+      description 'What differs between Android, iOS simulators and further platforms: port pinning, device bridge, `mobile:` scripts that keep the pinned port. The plugin and the commands know only its interfaces.'
+      metadata { paths 'lib/platforms/**' }
+    }
     plugin = component 'plugin.ts' {
       description 'Appium plugin class: session lifecycle and the mixin host for the commands.'
       metadata { paths 'lib/plugin.ts' }
@@ -58,14 +62,20 @@ model {
 
   flutter-plugin.capabilities -> flutter-plugin.constants
   flutter-plugin.commands -> flutter-plugin.constants
-  flutter-plugin.commands -> flutter-plugin.capabilities
   flutter-plugin.commands -> flutter-plugin.error-mapping
   flutter-plugin.commands -> flutter-plugin.errors
   flutter-plugin.commands -> flutter-plugin.finders
   flutter-plugin.commands -> flutter-plugin.session
   flutter-plugin.commands -> flutter-plugin.types
   flutter-plugin.commands -> flutter-plugin.vm
+  flutter-plugin.commands -> flutter-plugin.platforms
   flutter-plugin.error-mapping -> flutter-plugin.errors
+  flutter-plugin.platforms -> flutter-plugin.capabilities
+  flutter-plugin.platforms -> flutter-plugin.constants
+  flutter-plugin.platforms -> flutter-plugin.device
+  flutter-plugin.platforms -> flutter-plugin.error-mapping
+  flutter-plugin.platforms -> flutter-plugin.session
+  flutter-plugin.platforms -> flutter-plugin.types
   flutter-plugin.session -> flutter-plugin.device
   flutter-plugin.session -> flutter-plugin.errors
   flutter-plugin.session -> flutter-plugin.types
@@ -77,7 +87,7 @@ model {
   flutter-plugin.plugin -> flutter-plugin.capabilities
   flutter-plugin.plugin -> flutter-plugin.commands
   flutter-plugin.plugin -> flutter-plugin.constants
-  flutter-plugin.plugin -> flutter-plugin.device
+  flutter-plugin.plugin -> flutter-plugin.platforms
   flutter-plugin.plugin -> flutter-plugin.session
   flutter-plugin.plugin -> flutter-plugin.types
 }

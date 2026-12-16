@@ -1,17 +1,23 @@
-import type {DeviceBridge} from '../../lib/device/bridge.js';
-import {type BridgeSpec, FlutterPlugin} from '../../lib/plugin.js';
+import type {LaunchableBridge} from '../../lib/device/bridge.js';
+import {AndroidPlatform} from '../../lib/platforms/android.js';
+import {IosPlatform} from '../../lib/platforms/ios.js';
+import type {Platform} from '../../lib/platforms/platform.js';
+import {FlutterPlugin} from '../../lib/plugin.js';
+
+/** What a platform asked its device bridge to be made for. */
+type BridgeSpec = {platform: 'android' | 'ios'; udid?: string; adbPort?: number; remoteAdbHost?: string};
 
 /** The plugin with the device-dependent hooks stubbed out. */
 export class TestPlugin extends FlutterPlugin {
   /** Ports handed out by `allocatePort`, in order. */
   ports = [48000, 48001];
   readonly bridgeSpecs: BridgeSpec[] = [];
-  /** Why the iOS device cannot be used, when it should not be. */
-  iosError?: string;
+  /** Whether iOS devices count as simulators. */
+  simulator = true;
 
   constructor(
     name: string,
-    private readonly bridge: DeviceBridge,
+    private readonly bridge: LaunchableBridge,
   ) {
     super(name);
   }
@@ -20,12 +26,16 @@ export class TestPlugin extends FlutterPlugin {
     return this.ports.shift() ?? 49000;
   }
 
-  protected override async iosProblem(): Promise<string | undefined> {
-    return this.iosError;
-  }
-
-  protected override createBridge(spec: BridgeSpec): DeviceBridge {
-    this.bridgeSpecs.push(spec);
-    return this.bridge;
+  protected override platforms(): Platform[] {
+    return [
+      new AndroidPlatform({
+        allocatePort: () => this.allocatePort(),
+        createBridge: (spec) => (this.bridgeSpecs.push({platform: 'android', ...spec}), this.bridge),
+      }),
+      new IosPlatform({
+        isSimulator: async () => this.simulator,
+        createBridge: (spec) => (this.bridgeSpecs.push({platform: 'ios', ...spec}), this.bridge),
+      }),
+    ];
   }
 }
