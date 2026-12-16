@@ -46,18 +46,18 @@ jobs:
       name: Check architecture
     - run: npm test
       name: Unit and integration tests
-    - run: echo "PREV_VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
-      name: Record current version
     - run: npx semantic-release
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       name: Release
-    - run: echo "NEW_VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
-      name: Record released version
+    # A release leaves its tag on the checked out commit (the version in package.json cannot tell: the first
+    # release does not change it)
+    - run: echo "RELEASED=$(git tag --points-at HEAD | grep -c '^plugin-v' || true)" >> "$GITHUB_ENV"
+      name: Check for a release
     # semantic-release only bumps package.json (npmPublish: false in release.config.mjs); the package
     # is published from a staged copy with pinned dependencies. Skipped when there was no release.
     - uses: appium/appium-workflows/.github/actions/publish-npm-bundle@main
-      if: env.PREV_VERSION != env.NEW_VERSION
+      if: env.RELEASED != '0'
       with:
         working-directory: plugin
         # Loaded on demand and platform-specific: left for the consumer's install
