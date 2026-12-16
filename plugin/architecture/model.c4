@@ -57,6 +57,7 @@ model {
   }
 
   flutter-plugin.capabilities -> flutter-plugin.constants
+  flutter-plugin.vm -> flutter-plugin.errors
   flutter-plugin.index -> flutter-plugin.capabilities
   flutter-plugin.index -> flutter-plugin.constants
   flutter-plugin.index -> flutter-plugin.plugin
