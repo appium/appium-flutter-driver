@@ -1,3 +1,9 @@
+## [6.0.3](https://github.com/appium/appium-flutter-driver/compare/v6.0.2...v6.0.3) (2026-12-16)
+
+### Miscellaneous Chores
+
+* **driver:** allow newer versions of appium-ios-remotexpc ([#1029](https://github.com/appium/appium-flutter-driver/issues/1029)) ([daa684e](https://github.com/appium/appium-flutter-driver/commit/daa684ef365566d18ee78ac5435bc37cf0cf28fa))
+
 ## [6.0.2](https://github.com/appium/appium-flutter-driver/compare/v6.0.1...v6.0.2) (2026-12-16)
 
 ### Miscellaneous Chores
