@@ -4,7 +4,6 @@ import type {DefaultCreateSessionResult, DriverCaps, W3CDriverCaps, RouteMatcher
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
 import {BaseDriver, errors, runWithCommandTimeout} from 'appium/driver.js';
-// @ts-ignore: no 'errors' export module
 import _ from 'lodash';
 
 import {getClipboard, setClipboard, prepareClipboardContent} from './commands/clipboard.js';
@@ -91,7 +90,6 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   public locatorStrategies = [`key`, `css selector`];
   public proxydriver: XCUITestDriver | AndroidUiautomator2Driver | null;
   public desktopChromium?: DesktopChromium;
-  public device: any;
 
   public portForwardLocalPort: string | null;
   public localServer: Server | null;
@@ -143,7 +141,6 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   constructor(opts, shouldValidateCaps: boolean) {
     super(opts, shouldValidateCaps);
     this.socket = null;
-    this.device = null;
     this._logmon = null;
     this.desiredCapConstraints = desiredCapConstraints;
 
@@ -279,17 +276,6 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
       return this.proxydriver?.validateLocatorStrategy(strategy);
     }
     super.validateLocatorStrategy(strategy, false);
-  }
-
-  validateDesiredCaps(caps: DriverCaps<FluttertDriverConstraints>): caps is DriverCaps<FluttertDriverConstraints> {
-    // check with the base class, and return if it fails
-    const res = super.validateDesiredCaps(caps);
-    if (!res) {
-      return res;
-    }
-
-    // finally, return true since the superclass check passed, as did this
-    return true;
   }
 
   public async proxyCommand(url: string, method: string, body = null) {
