@@ -6,10 +6,10 @@ import {it, mock} from 'node:test';
 import {errors} from 'appium/driver.js';
 import {Server} from 'rpc-websockets';
 
-import {FlutterDriver} from '../build/lib/driver.js';
-import {deviceTools} from '../build/lib/ios/device.js';
-import type {LogMonitor} from '../build/lib/sessions/log-monitor.js';
-import {startVmServiceLogMonitor} from '../build/lib/sessions/observatory.js';
+import {FlutterDriver} from '../lib/driver.js';
+import {deviceTools} from '../lib/ios/device.js';
+import type {LogMonitor} from '../lib/sessions/log-monitor.js';
+import {startVmServiceLogMonitor} from '../lib/sessions/observatory.js';
 import {tcpPort} from './server.js';
 
 // Records the order of proxy calls and newCommandTimeout changes.

@@ -7,7 +7,7 @@ import {errors} from 'appium/driver.js';
 import {util} from 'appium/support.js';
 import {Server} from 'rpc-websockets';
 
-import {assertNotVisible, assertTappable, assertVisible, type FinderInput} from '../build/lib/commands/assertions.js';
+import {assertNotVisible, assertTappable, assertVisible, type FinderInput} from '../lib/commands/assertions.js';
 import {
   driverShouldDoProxyCmd,
   FLUTTER_CONTEXT_NAME,
@@ -15,24 +15,24 @@ import {
   getCurrentContext,
   NATIVE_CONTEXT_NAME,
   setContext,
-} from '../build/lib/commands/context.js';
-import {clear, click, getText, setValue} from '../build/lib/commands/element.js';
-import {execute, TEXT_INPUT_ACTIONS} from '../build/lib/commands/execute.js';
+} from '../lib/commands/context.js';
+import {clear, click, getText, setValue} from '../lib/commands/element.js';
+import {execute, TEXT_INPUT_ACTIONS} from '../lib/commands/execute.js';
 import {
   longTap as executeLongTap,
   scroll,
   scrollIntoView,
   scrollUntilTapable,
   scrollUntilVisible,
-} from '../build/lib/commands/execute/scroll.js';
-import {getScreenshot} from '../build/lib/commands/screen.js';
-import {FlutterDriver} from '../build/lib/driver.js';
-import {deviceTools} from '../build/lib/ios/device.js';
-import {FlutterCommandTimeoutError} from '../build/lib/sessions/errors.js';
-import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
-import type {LogEntry} from '../build/lib/sessions/log-monitor.js';
-import {nativeDesktopEndpoint} from '../build/lib/sessions/native-desktop.js';
-import {connectSocket, executeElementCommand, startVmServiceLogMonitor} from '../build/lib/sessions/observatory.js';
+} from '../lib/commands/execute/scroll.js';
+import {getScreenshot} from '../lib/commands/screen.js';
+import {FlutterDriver} from '../lib/driver.js';
+import {deviceTools} from '../lib/ios/device.js';
+import {FlutterCommandTimeoutError} from '../lib/sessions/errors.js';
+import type {IsolateSocket} from '../lib/sessions/isolate_socket.js';
+import type {LogEntry} from '../lib/sessions/log-monitor.js';
+import {nativeDesktopEndpoint} from '../lib/sessions/native-desktop.js';
+import {connectSocket, executeElementCommand, startVmServiceLogMonitor} from '../lib/sessions/observatory.js';
 import {noopLog, tcpPort} from './server.js';
 
 function recordElementCommands(response: unknown) {

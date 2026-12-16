@@ -4,9 +4,9 @@ import {afterEach, beforeEach, it} from 'node:test';
 
 import {Server} from 'rpc-websockets';
 
-import {connectIOSSession} from '../build/lib/sessions/ios.js';
-import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
-import {connectSocket} from '../build/lib/sessions/observatory.js';
+import {connectIOSSession} from '../lib/sessions/ios.js';
+import type {IsolateSocket} from '../lib/sessions/isolate_socket.js';
+import {connectSocket} from '../lib/sessions/observatory.js';
 import {noopLog, tcpPort} from './server.js';
 
 let server: Server;
