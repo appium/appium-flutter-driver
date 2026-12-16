@@ -9,27 +9,27 @@ import type {DesktopChromium} from './sessions/desktop-chromium.js';
 import type {IsolateSocket} from './sessions/isolate_socket.js';
 import type {LogMonitor} from './sessions/log-monitor.js';
 
-/** The driver members that the session and command helpers use. The driver implements it. */
+/** The driver members that the session and command helpers use, documented on `FlutterDriver`. */
 export interface FlutterDriverHost {
   log: AppiumLogger;
   opts: Record<string, any>;
-  internalCaps: DriverCaps<typeof desiredCapConstraints>;
-  socket: IsolateSocket | null;
-  proxydriver: XCUITestDriver | AndroidUiautomator2Driver | null;
-  desktopChromium?: DesktopChromium;
-  nativeDesktop: boolean;
-  currentContext: string;
-  proxyWebViewActive: boolean;
-  portForwardLocalPort: string | null;
-  localServer: Server | null;
-  connectedVmServiceUrl: string | null;
+  _internalCaps: DriverCaps<typeof desiredCapConstraints>;
+  _socket: IsolateSocket | null;
+  _proxydriver: XCUITestDriver | AndroidUiautomator2Driver | null;
+  _desktopChromium?: DesktopChromium;
+  _nativeDesktop: boolean;
+  _currentContext: string;
+  _proxyWebViewActive: boolean;
+  _portForwardLocalPort: string | null;
+  _localServer: Server | null;
+  _connectedVmServiceUrl: string | null;
   _logmon: LogMonitor | null;
   relaxedSecurityEnabled: boolean;
   denyInsecure: string[];
   allowInsecure: string[];
   isFeatureEnabled(name: string): boolean;
   deleteSession(): Promise<void>;
-  executeElementCommand(
+  _executeElementCommand(
     command: string,
     elementBase64?: string,
     extraArgs?: object,
@@ -37,6 +37,6 @@ export interface FlutterDriverHost {
   ): Promise<any>;
   click(el: string): Promise<any>;
   setValue(text: string, el: string): Promise<void>;
-  executeGetVMCommand(): Promise<any>;
-  executeGetIsolateCommand(isolateId: string | number): Promise<any>;
+  _executeGetVMCommand(): Promise<any>;
+  _executeGetIsolateCommand(isolateId: string | number): Promise<any>;
 }

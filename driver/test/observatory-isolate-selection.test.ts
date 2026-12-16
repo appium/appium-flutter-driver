@@ -83,7 +83,7 @@ it('passes the configured isolate through the iOS session connection', async () 
 
 it('discovers the new UI isolate when an iOS relaunch replaces the pinned isolate', async () => {
   const messages: string[] = [];
-  const driver = {log: {...noopLog, info: (message: string) => messages.push(message)}, connectedVmServiceUrl: url};
+  const driver = {log: {...noopLog, info: (message: string) => messages.push(message)}, _connectedVmServiceUrl: url};
   socket = await connectIOSSession.call(driver, {}, {observatoryWsUri: url, isolateId: 'isolates/old'});
   assert.equal(socket?.isolateId, 'isolates/ui');
   assert.deepEqual(isolateRequests, ['isolates/background', 'isolates/ui']);

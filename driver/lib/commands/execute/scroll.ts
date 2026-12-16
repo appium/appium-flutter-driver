@@ -35,7 +35,7 @@ export const scroll = async (
     throw new errors.InvalidArgumentError('At least one of dx and dy must be nonzero');
   }
 
-  return await self.executeElementCommand(
+  return await self._executeElementCommand(
     `scroll`,
     elementBase64,
     {
@@ -65,7 +65,7 @@ export const longTap = async (
     throw new errors.InvalidArgumentError('durationMilliseconds and frequency must be numbers');
   }
 
-  return await self.executeElementCommand('scroll', elementBase64, {
+  return await self._executeElementCommand('scroll', elementBase64, {
     dx: 0,
     dy: 0,
     duration: durationMilliseconds * 1000,
@@ -284,8 +284,8 @@ const scrollUntil =
     const {item, alignment, timeout} = options;
     // FIXME: Introduce a shared finite default for mobile and Chromium in a future breaking release.
     const deadline = createScrollDeadline(timeout);
-    if (self.desktopChromium) {
-      const center = await self.executeElementCommand(
+    if (self._desktopChromium) {
+      const center = await self._executeElementCommand(
         'get_offset',
         element,
         {
@@ -294,10 +294,10 @@ const scrollUntil =
         },
         null,
       );
-      await scrollUntilInBrowser(self.desktopChromium, command, center, opts, deadline.remainingMs);
+      await scrollUntilInBrowser(self._desktopChromium, command, center, opts, deadline.remainingMs);
       return scrollIntoView(self, item, {alignment, timeout: deadline.remainingMs()}, null);
     }
-    if (self.nativeDesktop) {
+    if (self._nativeDesktop) {
       await scrollUntilOnNativeDesktop(self, element, wait, options, deadline);
     } else {
       await scrollUntilOnMobile(self, element, wait, options, deadline);
@@ -325,5 +325,5 @@ export const scrollIntoView = async (
 
   const args = typeof timeout === `number` ? {alignment, timeout} : {alignment};
 
-  return await self.executeElementCommand(`scrollIntoView`, elementBase64, args, replyTimeout);
+  return await self._executeElementCommand(`scrollIntoView`, elementBase64, args, replyTimeout);
 };

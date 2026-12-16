@@ -58,9 +58,9 @@ export async function connectIOSSession(
   clearLog: boolean = false,
   previousIsolateId?: string | number,
 ): Promise<IsolateSocket> {
-  const preferredIsolateId = previousIsolateId ?? (this.connectedVmServiceUrl ? caps.isolateId : undefined);
+  const preferredIsolateId = previousIsolateId ?? (this._connectedVmServiceUrl ? caps.isolateId : undefined);
   const observatoryWsUri = await getObservatoryWsUri.bind(this)(iosdriver, caps, clearLog);
-  this.connectedVmServiceUrl = observatoryWsUri;
+  this._connectedVmServiceUrl = observatoryWsUri;
   if (!isPortPinned(caps)) {
     return await connectSocket.bind(this)(observatoryWsUri, caps, {preferredIsolateId});
   }
@@ -136,7 +136,7 @@ export async function getObservatoryWsUri(
   const udid = proxydriver.opts.udid!;
   await requireFreePort.bind(this)(localPort);
   const openSockets = new Set<net.Socket>();
-  this.localServer = net.createServer(async (localSocket) => {
+  this._localServer = net.createServer(async (localSocket) => {
     openSockets.add(localSocket);
     localSocket.once(`close`, () => openSockets.delete(localSocket));
     let remoteSocket;
@@ -166,13 +166,13 @@ export async function getObservatoryWsUri(
     localSocket.pipe(remoteSocket);
     remoteSocket.pipe(localSocket);
   });
-  const listeningPromise = once(this.localServer, 'listening');
-  activeForwardingSockets.set(this.localServer, openSockets);
-  this.localServer.listen(localPort);
+  const listeningPromise = once(this._localServer, 'listening');
+  activeForwardingSockets.set(this._localServer, openSockets);
+  this._localServer.listen(localPort);
   try {
     await listeningPromise;
   } catch (e) {
-    this.localServer = null;
+    this._localServer = null;
     throw new Error(`Cannot listen on the local port ${localPort}. Original error: ${e.message}`, {
       cause: e,
     });
@@ -241,15 +241,15 @@ function injectDartVmServicePortFlags(caps: Record<string, any>, w3cCaps: W3CDri
 
 async function requireFreePort(this: FlutterDriverHost, port: number) {
   // Try to close existing local server if it exists
-  if (this.localServer) {
+  if (this._localServer) {
     this.log.info(`Closing existing local server on port ${port}`);
-    const serverToClose = this.localServer;
-    this.localServer = null;
-    if (this.socket) {
+    const serverToClose = this._localServer;
+    this._localServer = null;
+    if (this._socket) {
       try {
-        this.socket.close();
+        this._socket.close();
       } catch {}
-      this.socket = null;
+      this._socket = null;
     }
     for (const sock of activeForwardingSockets.get(serverToClose) ?? []) {
       sock.destroy();

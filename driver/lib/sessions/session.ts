@@ -18,25 +18,25 @@ export const reConnectFlutterDriver = async function (
     throw this.log.errorWithException(new Error(`No platformName was given`));
   }
 
-  if (this.nativeDesktop) {
+  if (this._nativeDesktop) {
     await reconnectNativeDesktop.call(this, caps);
     return;
   }
 
-  const previousIsolateId = this.socket?.isolateId;
-  if (this.socket) {
+  const previousIsolateId = this._socket?.isolateId;
+  if (this._socket) {
     try {
-      this.socket.close();
+      this._socket.close();
     } catch {}
-    this.socket = null;
+    this._socket = null;
   }
 
   switch (normalizePlatformName(caps.platformName)) {
     case PLATFORM.IOS:
-      this.socket = await connectIOSSession.bind(this)(this.proxydriver, caps, clearLog, previousIsolateId);
+      this._socket = await connectIOSSession.bind(this)(this._proxydriver, caps, clearLog, previousIsolateId);
       break;
     case PLATFORM.ANDROID:
-      this.socket = await connectAndroidSession.bind(this)(this.proxydriver, caps, clearLog);
+      this._socket = await connectAndroidSession.bind(this)(this._proxydriver, caps, clearLog);
       break;
     default:
       throw this.log.errorWithException(
@@ -59,7 +59,7 @@ export const createSession: any = async function (
       await startNativeDesktopSession.call(this, caps);
       return [sessionId, this.opts];
     }
-    let proxy: NonNullable<FlutterDriverHost['proxydriver']>;
+    let proxy: NonNullable<FlutterDriverHost['_proxydriver']>;
     switch (normalizePlatformName(caps.platformName)) {
       case 'mac':
       case 'linux':
@@ -71,19 +71,19 @@ export const createSession: any = async function (
             'Desktop Flutter sessions require browserName "chrome" or, on Windows, "MicrosoftEdge"',
           );
         }
-        this.desktopChromium = new DesktopChromium(
+        this._desktopChromium = new DesktopChromium(
           caps.chromedriverPort,
           isEdge ? 'MicrosoftEdge' : 'chrome',
           this.isFeatureEnabled('chromedriver_allow_any_executable'),
         );
-        const browserCaps = await this.desktopChromium.start(caps.headless, caps.clipboardOrigin);
+        const browserCaps = await this._desktopChromium.start(caps.headless, caps.clipboardOrigin);
         return [sessionId, {...this.opts, browserVersion: browserCaps.browserVersion}];
       }
       case PLATFORM.IOS:
-        [proxy, this.socket] = await startIOSSession.call(this, caps, w3cCaps);
+        [proxy, this._socket] = await startIOSSession.call(this, caps, w3cCaps);
         break;
       case PLATFORM.ANDROID:
-        [proxy, this.socket] = await startAndroidSession.call(this, caps, w3cCaps);
+        [proxy, this._socket] = await startAndroidSession.call(this, caps, w3cCaps);
         break;
       default:
         throw this.log.errorWithException(
@@ -94,7 +94,7 @@ export const createSession: any = async function (
         );
     }
 
-    this.proxydriver = proxy;
+    this._proxydriver = proxy;
     proxy.relaxedSecurityEnabled = this.relaxedSecurityEnabled;
     proxy.denyInsecure = this.denyInsecure;
     proxy.allowInsecure = this.allowInsecure;

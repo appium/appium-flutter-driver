@@ -85,12 +85,12 @@ it('rejects a pending command when the Dart VM connection closes', {timeout: 500
 it('fails an element command instead of hanging when the Dart VM connection closes', {timeout: 5000}, async () => {
   const logged: string[] = [];
   const driver = {
-    socket: null as IsolateSocket | null,
+    _socket: null as IsolateSocket | null,
     log: {...noopLog, errorWithException: (err: Error) => logged.push(err.message)},
   };
-  driver.socket = await connectSocket.call(driver, url, {isolateId: 'isolates/1'});
-  assert.ok(driver.socket);
-  sockets.push(driver.socket);
+  driver._socket = await connectSocket.call(driver, url, {isolateId: 'isolates/1'});
+  assert.ok(driver._socket);
+  sockets.push(driver._socket);
   const finder = Buffer.from(
     JSON.stringify({finderType: 'ByValueKey', keyValueString: 'my_key', keyValueType: 'String'}),
   ).toString('base64url');
@@ -105,15 +105,15 @@ it('fails an element command instead of hanging when the Dart VM connection clos
 it('fails a command that calls the socket directly when the Dart VM connection closes', {timeout: 5000}, async () => {
   const logged: string[] = [];
   const driver = {
-    socket: null as IsolateSocket | null,
+    _socket: null as IsolateSocket | null,
     log: {...noopLog, errorWithException: (err: Error) => logged.push(err.message)},
   };
-  driver.socket = await connectSocket.call(driver, url, {isolateId: 'isolates/1'});
-  assert.ok(driver.socket);
-  sockets.push(driver.socket);
+  driver._socket = await connectSocket.call(driver, url, {isolateId: 'isolates/1'});
+  assert.ok(driver._socket);
+  sockets.push(driver._socket);
 
   // enterText returns the socket result as is, without the checks of executeElementCommand.
-  driver.socket.emit('error', {error: Object.assign(new Error('private authentication path'), {code: 'ECONNRESET'})});
+  driver._socket.emit('error', {error: Object.assign(new Error('private authentication path'), {code: 'ECONNRESET'})});
   await assert.rejects(
     execute.call(driver, 'flutter:enterText', ['hello']),
     /The Dart VM connection was closed before it replied/,

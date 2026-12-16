@@ -7,36 +7,36 @@ export const FLUTTER_CONTEXT_NAME = `FLUTTER`;
 export const NATIVE_CONTEXT_NAME = `NATIVE_APP`;
 
 export const getCurrentContext = async function (this: FlutterDriverHost): Promise<string> {
-  return this.currentContext;
+  return this._currentContext;
 };
 
 export const setContext = async function (this: FlutterDriverHost, context: string) {
-  if ((this.desktopChromium || this.nativeDesktop) && context !== FLUTTER_CONTEXT_NAME) {
+  if ((this._desktopChromium || this._nativeDesktop) && context !== FLUTTER_CONTEXT_NAME) {
     throw new errors.UnsupportedOperationError('Desktop sessions only support the FLUTTER context');
   }
   if ([FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME].includes(context)) {
-    this.proxyWebViewActive = false;
+    this._proxyWebViewActive = false;
     // Set 'native context' when flutter driver sets the context to FLUTTER_CONTEXT_NAME
-    if (this.proxydriver) {
+    if (this._proxydriver) {
       log.debug(`Setting downstream drier context to '${NATIVE_CONTEXT_NAME}' in context '${context}'.`);
-      await this.proxydriver.setContext(NATIVE_CONTEXT_NAME);
+      await this._proxydriver.setContext(NATIVE_CONTEXT_NAME);
     }
   } else {
     // this case may be 'webview'
-    if (this.proxydriver) {
+    if (this._proxydriver) {
       log.debug(`Setting downstream drier context to '${context}'.`);
-      await this.proxydriver.setContext(context);
-      this.proxyWebViewActive = true;
+      await this._proxydriver.setContext(context);
+      this._proxyWebViewActive = true;
     }
   }
-  this.currentContext = context;
+  this._currentContext = context;
   if (context === FLUTTER_CONTEXT_NAME) {
     log.debug(`Downstream driver context is set as 'NATIVE_APP' in 'FLUTTER' context to handle the native app.`);
   }
 };
 
 export const getContexts = async function (this: FlutterDriverHost): Promise<string[]> {
-  const nativeContext = await this.proxydriver?.getContexts();
+  const nativeContext = await this._proxydriver?.getContexts();
   if (nativeContext) {
     return [...(nativeContext as string[]), FLUTTER_CONTEXT_NAME];
   } else {
@@ -45,11 +45,11 @@ export const getContexts = async function (this: FlutterDriverHost): Promise<str
 };
 
 export const driverShouldDoProxyCmd = function (this: FlutterDriverHost, command: string): boolean {
-  if (!this.proxydriver) {
+  if (!this._proxydriver) {
     return false;
   }
 
-  if (this.currentContext === FLUTTER_CONTEXT_NAME) {
+  if (this._currentContext === FLUTTER_CONTEXT_NAME) {
     return false;
   }
 

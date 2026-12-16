@@ -61,7 +61,7 @@ async function executeAssertion(
 ): Promise<void> {
   const base64 = getFinderBase64(input);
   try {
-    await driver.executeElementCommand(command, base64, {
+    await driver._executeElementCommand(command, base64, {
       timeout,
       ...extraArgs,
     });

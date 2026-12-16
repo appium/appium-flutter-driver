@@ -14,10 +14,10 @@ function androidSession(removePortForward: () => Promise<void>) {
   };
   const driver = new FlutterDriver({}, false);
   driver.sessionId = 'test-session';
-  driver.internalCaps = {...driver.caps, platformName: 'Android'};
-  driver.proxydriver = proxydriver as unknown as FlutterDriver['proxydriver'];
-  driver.portForwardLocalPort = '51234';
-  driver.connectedVmServiceUrl = 'ws://127.0.0.1:51234/ws';
+  driver._internalCaps = {...driver.caps, platformName: 'Android'};
+  driver._proxydriver = proxydriver as unknown as FlutterDriver['_proxydriver'];
+  driver._portForwardLocalPort = '51234';
+  driver._connectedVmServiceUrl = 'ws://127.0.0.1:51234/ws';
   mock.method(driver.log, 'warn', (message: string) => warnings.push(message));
   return {driver, proxydriver, warnings};
 }
@@ -29,7 +29,7 @@ it('deleteSession removes the port forward and deletes the proxy session', async
 
   assert.deepEqual(proxydriver.adb.removePortForward.mock.calls[0].arguments, ['51234']);
   assert.equal(proxydriver.deleteSession.mock.callCount(), 1);
-  assert.equal(driver.proxydriver, null);
+  assert.equal(driver._proxydriver, null);
   assert.equal(driver.sessionId, null);
   assert.deepEqual(warnings, []);
 });
@@ -43,8 +43,8 @@ it('deleteSession still deletes the proxy session when the port forward cannot b
 
   assert.equal(proxydriver.adb.removePortForward.mock.callCount(), 1);
   assert.equal(proxydriver.deleteSession.mock.callCount(), 1);
-  assert.equal(driver.proxydriver, null);
-  assert.equal(driver.connectedVmServiceUrl, null);
+  assert.equal(driver._proxydriver, null);
+  assert.equal(driver._connectedVmServiceUrl, null);
   assert.equal(driver.sessionId, null);
   assert.deepEqual(warnings, [
     "Could not remove the port forward for 51234: adb: error: listener 'tcp:51234' not found",

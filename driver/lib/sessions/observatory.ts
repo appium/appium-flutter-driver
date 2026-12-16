@@ -206,7 +206,7 @@ export async function connectSocket(
  */
 export async function executeGetIsolateCommand(this: FlutterDriverHost, isolateId: string | number) {
   this.log.debug(`>>> getIsolate`);
-  const isolate = await (this.socket as IsolateSocket).getIsolate(isolateId);
+  const isolate = await (this._socket as IsolateSocket).getIsolate(isolateId);
   this.log.debug(`<<< ${util.truncateString(JSON.stringify(isolate), {length: truncateLength, omission: '...'})}`);
   return isolate;
 }
@@ -216,7 +216,7 @@ export async function executeGetIsolateCommand(this: FlutterDriverHost, isolateI
  */
 export async function executeGetVMCommand(this: FlutterDriverHost) {
   this.log.debug(`>>> getVM`);
-  const vm = await (this.socket as IsolateSocket).getVM();
+  const vm = await (this._socket as IsolateSocket).getVM();
   this.log.debug(`<<< ${util.truncateString(JSON.stringify(vm), {length: truncateLength, omission: '...'})}`);
   return vm;
 }
@@ -229,9 +229,9 @@ export function sendFlutterCommand(
   args: {command: string; [key: string]: unknown},
   replyTimeout?: number | null,
 ) {
-  return driver.desktopChromium
-    ? driver.desktopChromium.execute(args, undefined, replyTimeout)
-    : driver.socket!.executeSocketCommand(args, replyTimeout ?? undefined);
+  return driver._desktopChromium
+    ? driver._desktopChromium.execute(args, undefined, replyTimeout)
+    : driver._socket!.executeSocketCommand(args, replyTimeout ?? undefined);
 }
 
 export async function executeElementCommand(

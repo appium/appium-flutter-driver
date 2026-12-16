@@ -23,7 +23,7 @@ const waitForConstructor =
       throw new errors.InvalidArgumentError('durationMilliseconds must be a number');
     }
 
-    await self.executeElementCommand(command, elementBase64, args, replyTimeout);
+    await self._executeElementCommand(command, elementBase64, args, replyTimeout);
     return elementBase64;
   };
 

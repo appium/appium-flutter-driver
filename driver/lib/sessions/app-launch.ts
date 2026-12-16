@@ -13,7 +13,7 @@ export async function reconnectAfterAppLaunch(
   if (allowExistingSession && this._logmon && !this._logmon.lastMatch && previousMatch) {
     this._logmon.restoreLastMatch(previousMatch);
     try {
-      await reConnectFlutterDriver.bind(this)(this.internalCaps, false);
+      await reConnectFlutterDriver.bind(this)(this._internalCaps, false);
       return;
     } catch (e) {
       this.log.debug(
@@ -25,5 +25,5 @@ export async function reconnectAfterAppLaunch(
       }
     }
   }
-  await reConnectFlutterDriver.bind(this)(this.internalCaps, false);
+  await reConnectFlutterDriver.bind(this)(this._internalCaps, false);
 }

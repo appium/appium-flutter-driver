@@ -144,8 +144,8 @@ it('clamps an offscreen drag and continues the pending wait after a rejected ges
   });
   const browser = new DesktopChromium();
   const self = {
-    desktopChromium: browser,
-    executeElementCommand: async (cmd: string) => (cmd === 'get_offset' ? {dx: -10, dy: 100} : {}),
+    _desktopChromium: browser,
+    _executeElementCommand: async (cmd: string) => (cmd === 'get_offset' ? {dx: -10, dy: 100} : {}),
   } as FlutterDriver;
   const item = Buffer.from(JSON.stringify({finderType: 'ByText', text: 'Item 35'})).toString('base64');
   const opts = {item, alignment: 0, dxScroll: 150, dyScroll: -150, durationMilliseconds: 100};
@@ -167,8 +167,8 @@ it('skips gestures longer than the remaining finder wait', async (t) => {
     return {isError: true, response: 'target missing'};
   });
   const self = {
-    desktopChromium: browser,
-    executeElementCommand: async () => ({dx: 100, dy: 100}),
+    _desktopChromium: browser,
+    _executeElementCommand: async () => ({dx: 100, dy: 100}),
   } as unknown as FlutterDriver;
   const item = Buffer.from(JSON.stringify({finderType: 'ByText', text: 'absent'})).toString('base64');
   await assert.rejects(
@@ -191,8 +191,8 @@ it('checkCondition propagates missing-extension timeout and returns false on con
     compileFunction(script, [], {contextExtensions: [{window: page}]})(...args),
   );
   const driver = {
-    desktopChromium: new DesktopChromium(),
-    executeElementCommand,
+    _desktopChromium: new DesktopChromium(),
+    _executeElementCommand: executeElementCommand,
     log: {debug() {}},
   } as unknown as FlutterDriver;
   const finder = Buffer.from(JSON.stringify({finderType: 'ByValueKey', keyValueString: 'btn'})).toString('base64');

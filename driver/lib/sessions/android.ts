@@ -52,7 +52,7 @@ export async function connectAndroidSession(
 ): Promise<IsolateSocket> {
   const connect = async () => {
     const url = await getObservatoryWsUri.call(this, androiddriver, caps);
-    this.connectedVmServiceUrl = url;
+    this._connectedVmServiceUrl = url;
     return await connectSocket.call(this, url, caps);
   };
 
@@ -126,9 +126,9 @@ export async function getObservatoryWsUri(
     urlObject = await waitForVmServiceUrl(this._logmon, caps.maxRetryCount, caps.retryBackoffTime);
   }
   const remotePort = urlObject.port;
-  this.portForwardLocalPort = caps.forwardingPort ?? remotePort;
-  urlObject.port = this.portForwardLocalPort as string;
-  await proxydriver.adb.forwardPort(this.portForwardLocalPort as string, remotePort);
+  this._portForwardLocalPort = caps.forwardingPort ?? remotePort;
+  urlObject.port = this._portForwardLocalPort as string;
+  await proxydriver.adb.forwardPort(this._portForwardLocalPort as string, remotePort);
   if (!caps.observatoryWsUri && proxydriver.adb.adbHost) {
     urlObject.host = proxydriver.adb.adbHost;
   }

@@ -3,11 +3,11 @@ import {errors} from 'appium/driver.js';
 import type {FlutterDriverHost} from '../driver-host.js';
 
 export const click = async function (this: FlutterDriverHost, el: string) {
-  return this.executeElementCommand('tap', el);
+  return this._executeElementCommand('tap', el);
 };
 
 export const getText = async function (this: FlutterDriverHost, el: string): Promise<string | null> {
-  const response = await this.executeElementCommand(`get_text`, el);
+  const response = await this._executeElementCommand(`get_text`, el);
   return response.text;
 };
 
@@ -16,7 +16,7 @@ export const setValue = async function (this: FlutterDriverHost, text: string, e
     throw new errors.InvalidArgumentError('setValue expects a string');
   }
   await this.click(el); // acquire focus
-  await this.executeElementCommand('enter_text', '', {text});
+  await this._executeElementCommand('enter_text', '', {text});
 };
 
 export const clear = async function (this: FlutterDriverHost, el: string) {
