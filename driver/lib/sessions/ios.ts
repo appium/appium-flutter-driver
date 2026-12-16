@@ -4,7 +4,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 import type {W3CDriverCaps} from '@appium/types';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
-import {checkPortStatus} from 'portscanner';
+import {net as appiumNet} from 'appium/support.js';
 
 import type {FlutterDriver} from '../driver.js';
 import {deviceTools} from '../ios/device.js';
@@ -128,8 +128,9 @@ export async function getObservatoryWsUri(
   }
 
   const remotePort = urlObject.port;
-  const localPort = caps.forwardingPort ?? remotePort;
-  urlObject.port = localPort;
+  // The port of a URL is a string, and the forwarding port a capability: checks need a number
+  const localPort = Number(caps.forwardingPort ?? remotePort);
+  urlObject.port = `${localPort}`;
 
   this.log.info(`Running on iOS real device`);
   const udid = proxydriver.opts.udid!;
@@ -264,7 +265,7 @@ async function requireFreePort(this: FlutterDriver, port: number) {
       });
     });
   }
-  if ((await checkPortStatus(port, LOCALHOST)) !== `open`) {
+  if ((await appiumNet.checkPortStatus(port, {host: LOCALHOST})) !== `open`) {
     return;
   }
   this.log.warn(`Port #${port} is busy. Did you quit the previous driver session(s) properly?`);

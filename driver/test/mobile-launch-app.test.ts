@@ -233,6 +233,52 @@ it('closes existing socket and forwarding connections before restarting localSer
   assert.equal(process.listenerCount('beforeExit'), beforeExitListeners);
 });
 
+it('forwards the announced port to the same local port when forwardingPort is not set on a real iOS device', async () => {
+  const server = new FakeVmService({host: '127.0.0.1', port: 0});
+  await new Promise<void>((resolve) => server.on('listening', resolve));
+  server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}));
+  server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}));
+
+  // The app announces a port that nothing listens on yet: the driver listens on it and forwards it to the device
+  const probe = net.createServer();
+  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const announcedPort = tcpPort(probe);
+  await new Promise((resolve) => probe.close(resolve));
+
+  const connectPortMock = mock.method(deviceTools, 'connectPort', async () => {
+    const sock = net.connect(tcpPort(server.wss), '127.0.0.1');
+    await new Promise<void>((resolve, reject) => {
+      sock.once('connect', resolve);
+      sock.once('error', reject);
+    });
+    return sock;
+  });
+
+  const driver = fakeDriver();
+  driver.internalCaps = {platformName: 'iOS'};
+  driver.proxydriver.isRealDevice = () => true;
+  driver.proxydriver.opts = {udid: 'real-device-udid'};
+  const {emitter, logmon} = createLogMonitor();
+  driver._logmon = logmon;
+  emitter.emit('output', {
+    timestamp: Date.now(),
+    level: 'I',
+    message: `flutter: The Dart VM service is listening on http://127.0.0.1:${announcedPort}/`,
+  });
+
+  try {
+    await FlutterDriver.prototype.activateApp.call(driver, 'com.example.app');
+    assert.equal(driver.connectedVmServiceUrl, `ws://127.0.0.1:${announcedPort}/ws`);
+    assert.ok(driver.socket);
+    assert.equal(connectPortMock.mock.calls[0].arguments[1], announcedPort);
+  } finally {
+    connectPortMock.mock.restore();
+    driver.socket?.close();
+    driver.localServer?.close();
+    await server.close();
+  }
+});
+
 it('normalizes mobile extension names for lifecycle and other native commands', async () => {
   const driver = fakeDriver();
   driver.currentContext = 'NATIVE_APP';
