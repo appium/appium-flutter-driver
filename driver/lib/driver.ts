@@ -5,27 +5,17 @@ import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
 import {BaseDriver, errors, runWithCommandTimeout} from 'appium/driver.js';
 
-import {getClipboard, setClipboard, prepareClipboardContent} from './commands/clipboard.js';
-import {
-  driverShouldDoProxyCmd,
-  FLUTTER_CONTEXT_NAME,
-  getContexts,
-  getCurrentContext,
-  NATIVE_CONTEXT_NAME,
-  setContext,
-} from './commands/context.js';
-import {clear, click, getText, setValue} from './commands/element.js';
-import {execute} from './commands/execute.js';
-import {getScreenshot} from './commands/screen.js';
+import {driverShouldDoProxyCmd, FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME} from './commands/context.js';
+import {type Commands, commands, internalCommands} from './commands/index.js';
 import {desiredCapConstraints} from './desired-caps.js';
-import {log as logger} from './logger.js';
+import type {FlutterDriverHost} from './driver-host.js';
 import {normalizePlatformName, PLATFORM} from './platform.js';
 import {reconnectAfterAppLaunch} from './sessions/app-launch.js';
+import {prepareClipboardContent} from './sessions/clipboard-content.js';
 import type {DesktopChromium} from './sessions/desktop-chromium.js';
 import type {IsolateSocket} from './sessions/isolate_socket.js';
 import type {LogMonitor} from './sessions/log-monitor.js';
 import {detachNativeDesktop} from './sessions/native-desktop.js';
-import {executeElementCommand, executeGetVMCommand, executeGetIsolateCommand} from './sessions/observatory.js';
 import {createSession} from './sessions/session.js';
 
 type FluttertDriverConstraints = typeof desiredCapConstraints;
@@ -60,7 +50,7 @@ async function executeProxiedCommand(
   // XCUITest's RemoteXPC pasteboard uses raw strings for text and URLs.
   const xpcText =
     payload?.mode === 'xpc' &&
-    normalizePlatformName(this.internalCaps.platformName) === 'ios' &&
+    normalizePlatformName(this._internalCaps.platformName) === 'ios' &&
     [undefined, 'plaintext', 'url'].includes(payload.contentType);
   if (isClipboardExecute && mobileMethod === 'setClipboard') {
     const content = prepareClipboardContent(payload?.content, payload?.contentType, xpcText);
@@ -68,10 +58,10 @@ async function executeProxiedCommand(
   } else if (cmd === 'setClipboard') {
     args[0] = prepareClipboardContent(args[0], args[1]);
   }
-  logger.debug(`Executing proxied driver command '${cmd}'`);
+  this.log.debug(`Executing proxied driver command '${cmd}'`);
 
   return runWithCommandTimeout(this, async () => {
-    const result = await this.proxydriver?.executeCommand(cmd, ...args);
+    const result = await this._proxydriver?.executeCommand(cmd, ...args);
     return mobileMethod === 'getClipboard' && xpcText ? Buffer.from(result, 'utf8').toString('base64') : result;
   });
 }
@@ -79,67 +69,49 @@ async function executeProxiedCommand(
 const desktopUnsupportedCommands = new Set(['installApp', 'activateApp', 'terminateApp', 'setOrientation']);
 const vmOnlyUnsupportedCommands = new Set(['back', 'getOrientation', 'getClipboard', 'setClipboard']);
 
-class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
-  /** VM-only desktop attach without a proxy driver. Mutually exclusive with desktopChromium and reset on deletion. */
-  public nativeDesktop = false;
-  public socket: IsolateSocket | null;
+// Merged with an interface that types the commands (see the end of the file)
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging
+class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements FlutterDriverHost {
+  /** @internal VM-only desktop attach without a proxy driver. Exclusive with `_desktopChromium`; reset on deletion. */
+  public _nativeDesktop = false;
+  /** @internal The connection to the Dart VM Service. */
+  public _socket: IsolateSocket | null;
   public override locatorStrategies = [`key`, `css selector`];
-  public proxydriver: XCUITestDriver | AndroidUiautomator2Driver | null;
-  public desktopChromium?: DesktopChromium;
-
-  public portForwardLocalPort: string | null;
-  public localServer: Server | null;
-  // The Dart VM Service WebSocket URL (ws://host:port/[auth-code]/ws) the driver discovered, forwarded, and
-  // connected to. Exposed via the `flutter:getVMServiceUrl` command so an external client (e.g. a
-  // test harness wanting its own Dart VM Service connection for `evaluate` / service extensions) can
-  // attach to the same VM Service instead of trying to rediscover or pin the port itself.
-  public connectedVmServiceUrl: string | null;
-
-  // Used to keep the capabilities internally
-  public internalCaps: DriverCaps<FluttertDriverConstraints>;
-
-  // to handle WebView context
-  public proxyWebViewActive = false;
-
-  // session
-  public executeElementCommand = executeElementCommand;
-  public executeGetVMCommand = executeGetVMCommand;
-  public executeGetIsolateCommand = executeGetIsolateCommand;
-  public execute = execute;
-  public executeAsync = execute;
-
-  // element
-  public click = click;
-  public getText = getText;
-  public setValue = setValue;
-  public clear = clear;
-  public getScreenshot = getScreenshot;
-
-  // context
-
-  public getContexts = getContexts;
-  // content
-  public getClipboard = getClipboard;
-  public setClipboard = setClipboard;
-
-  public getCurrentContext = getCurrentContext;
-  public setContext = setContext;
-  protected _logmon: LogMonitor | null;
-  protected currentContext = FLUTTER_CONTEXT_NAME;
-  private driverShouldDoProxyCmd = driverShouldDoProxyCmd;
+  /** @internal The native driver (XCUITest or UiAutomator2) that the session proxies to. */
+  public _proxydriver: XCUITestDriver | AndroidUiautomator2Driver | null;
+  /** @internal The browser of a desktop session. */
+  public _desktopChromium?: DesktopChromium;
+  /** @internal The local port of the Android port forward, removed on deletion. */
+  public _portForwardLocalPort: string | null;
+  /** @internal The local server that forwards the Dart VM Service of an iOS device. */
+  public _localServer: Server | null;
+  /**
+   * The Dart VM Service WebSocket URL (`ws://host:port/[auth-code]/ws`) that the driver connected to.
+   * `flutter:getVMServiceUrl` returns it, so a client can attach to the same VM Service.
+   * @internal
+   */
+  public _connectedVmServiceUrl: string | null;
+  /** @internal The capabilities of the session. */
+  public _internalCaps: DriverCaps<FluttertDriverConstraints>;
+  /** @internal Whether a WebView context handles the requests. */
+  public _proxyWebViewActive = false;
+  /** @internal The monitor of the device log that finds the Dart VM Service URL. */
+  public _logmon: LogMonitor | null;
+  /** @internal The name of the current context. */
+  public _currentContext = FLUTTER_CONTEXT_NAME;
 
   constructor(opts, shouldValidateCaps: boolean) {
     super(opts, shouldValidateCaps);
-    this.socket = null;
+    this._socket = null;
     this._logmon = null;
     this.desiredCapConstraints = desiredCapConstraints;
 
     // Used to keep the port for port forward to clear the pair.
-    this.portForwardLocalPort = null;
-    this.connectedVmServiceUrl = null;
+    this._portForwardLocalPort = null;
+    this._connectedVmServiceUrl = null;
 
     // Used for iOS to end the local server to proxy the request.
-    this.localServer = null;
+    this._localServer = null;
   }
 
   /**
@@ -151,7 +123,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     w3cCaps: W3CDriverCaps,
   ): Promise<DefaultCreateSessionResult<FluttertDriverConstraints>> {
     const [sessionId, caps] = await super.createSession(w3cCaps);
-    this.internalCaps = caps;
+    this._internalCaps = caps;
     return createSession.call(this, sessionId, caps, structuredClone(w3cCaps));
   }
 
@@ -160,116 +132,116 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
 
     this._logmon?.stop();
     this._logmon = null;
-    this.proxydriver?.eventEmitter?.removeAllListeners('syslogStarted');
+    this._proxydriver?.eventEmitter?.removeAllListeners('syslogStarted');
 
     this.log.info('Cleanup the port forward');
-    switch (normalizePlatformName(this.internalCaps.platformName)) {
+    switch (normalizePlatformName(this._internalCaps.platformName)) {
       case PLATFORM.IOS:
-        this.localServer?.close();
-        this.localServer = null;
+        this._localServer?.close();
+        this._localServer = null;
         break;
       case PLATFORM.ANDROID:
-        if (this.portForwardLocalPort) {
-          if (this.proxydriver) {
+        if (this._portForwardLocalPort) {
+          if (this._proxydriver) {
             // The forward may be gone already (the device went offline, adb was restarted).
             // That must not keep the proxy session below from being deleted.
             try {
-              await (this.proxydriver as AndroidUiautomator2Driver).adb?.removePortForward(this.portForwardLocalPort);
+              await (this._proxydriver as AndroidUiautomator2Driver).adb?.removePortForward(this._portForwardLocalPort);
             } catch (e) {
-              this.log.warn(`Could not remove the port forward for ${this.portForwardLocalPort}: ${e.message}`);
+              this.log.warn(`Could not remove the port forward for ${this._portForwardLocalPort}: ${e.message}`);
             }
           }
         }
         break;
     }
 
-    if (this.nativeDesktop) {
+    if (this._nativeDesktop) {
       detachNativeDesktop.call(this);
     }
-    this.connectedVmServiceUrl = null;
+    this._connectedVmServiceUrl = null;
 
-    if (this.proxydriver) {
+    if (this._proxydriver) {
       this.log.info('Deleting the proxy driver session.');
       try {
-        await this.proxydriver.deleteSession(this.sessionId || undefined);
+        await this._proxydriver.deleteSession(this.sessionId || undefined);
       } catch (e) {
         this.log.warn(e.message);
       }
-      this.proxydriver = null;
+      this._proxydriver = null;
     }
 
     try {
-      await this.desktopChromium?.stop();
+      await this._desktopChromium?.stop();
     } finally {
-      this.desktopChromium = undefined;
+      this._desktopChromium = undefined;
       await super.deleteSession();
     }
   }
 
   public async setUrl(url: string) {
-    if (!this.desktopChromium) {
+    if (!this._desktopChromium) {
       throw new errors.UnsupportedOperationError(
         'URL navigation requires a desktop browser session in the FLUTTER context',
       );
     }
-    await this.desktopChromium.navigate(url);
+    await this._desktopChromium.navigate(url);
   }
 
   public async installApp(appPath: string, opts = {}) {
-    await this.proxydriver?.installApp(appPath, opts);
+    await this._proxydriver?.installApp(appPath, opts);
   }
 
   public async activateApp(appId: string) {
     await reconnectAfterAppLaunch.bind(this)(async () => {
-      await this.proxydriver?.activateApp(appId);
+      await this._proxydriver?.activateApp(appId);
     }, true);
   }
 
   public async terminateApp(appId: string) {
-    return await this.proxydriver?.terminateApp(appId);
+    return await this._proxydriver?.terminateApp(appId);
   }
 
   public async back() {
-    if (this.desktopChromium) {
-      return this.desktopChromium.back();
+    if (this._desktopChromium) {
+      return this._desktopChromium.back();
     }
-    return await this.proxydriver?.back();
+    return await this._proxydriver?.back();
   }
 
   public async getOrientation(): Promise<string | null> {
-    if (this.desktopChromium) {
-      return this.desktopChromium.getOrientation();
+    if (this._desktopChromium) {
+      return this._desktopChromium.getOrientation();
     }
-    return this.proxydriver?.getOrientation() ?? null;
+    return this._proxydriver?.getOrientation() ?? null;
   }
 
   public async setOrientation(orientation: string) {
-    return this.proxydriver!.setOrientation(orientation as Orientation);
+    return this._proxydriver!.setOrientation(orientation as Orientation);
   }
 
   public override validateLocatorStrategy(strategy: string) {
     // @todo refactor DRY
-    if (this.currentContext === `NATIVE_APP`) {
-      return this.proxydriver?.validateLocatorStrategy(strategy);
+    if (this._currentContext === `NATIVE_APP`) {
+      return this._proxydriver?.validateLocatorStrategy(strategy);
     }
     super.validateLocatorStrategy(strategy, false);
   }
 
   public async proxyCommand(url: string, method: string, body = null) {
     // @ts-expect-error this exist in xcuitestdriver or uia2 driver
-    const result = await this.proxydriver?.proxyCommand(url, method, body);
+    const result = await this._proxydriver?.proxyCommand(url, method, body);
     return result;
   }
 
   public override async executeCommand(cmd: string, ...args: any[]) {
     const mobileMethod = getMobileMethodName(cmd, args[0]);
-    if (this.nativeDesktop || this.desktopChromium) {
+    if (this._nativeDesktop || this._desktopChromium) {
       if (
         mobileMethod ||
         desktopUnsupportedCommands.has(cmd) ||
-        (this.nativeDesktop && vmOnlyUnsupportedCommands.has(cmd))
+        (this._nativeDesktop && vmOnlyUnsupportedCommands.has(cmd))
       ) {
-        const mode = this.nativeDesktop ? 'VM-only native desktop' : 'desktop Chromium';
+        const mode = this._nativeDesktop ? 'VM-only native desktop' : 'desktop Chromium';
         throw new errors.UnsupportedOperationError(
           `${mobileMethod ? `mobile:${mobileMethod}` : cmd} is not supported in a ${mode} session`,
         );
@@ -283,31 +255,31 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
       const {skipAttachObservatoryUrl = false} = args[1]?.[0] ?? {};
       return await runWithCommandTimeout(this, async () => {
         if (skipAttachObservatoryUrl) {
-          await this.proxydriver?.executeCommand(cmd, ...args);
+          await this._proxydriver?.executeCommand(cmd, ...args);
           return;
         }
         await reconnectAfterAppLaunch.bind(this)(async () => {
-          await this.proxydriver?.executeCommand(cmd, ...args);
+          await this._proxydriver?.executeCommand(cmd, ...args);
         }, mobileMethod === 'activateApp');
       });
     } else if (mobileMethod === 'terminateApp') {
       // to make the behavior as same as this.terminateApp
-      return await runWithCommandTimeout(this, async () => await this.proxydriver?.executeCommand(cmd, ...args));
+      return await runWithCommandTimeout(this, async () => await this._proxydriver?.executeCommand(cmd, ...args));
     } else if ([`setOrientation`, `getOrientation`, `back`].includes(cmd)) {
       // Use the same native driver methods in every mobile context.
-      logger.debug(`Executing FlutterDriver command '${cmd}'`);
+      this.log.debug(`Executing FlutterDriver command '${cmd}'`);
       return await super.executeCommand(cmd, ...args);
     }
     const isClipboardExecute =
-      cmd === 'execute' && this.proxydriver && (mobileMethod === 'getClipboard' || mobileMethod === 'setClipboard');
-    if (isClipboardExecute || this.driverShouldDoProxyCmd(cmd)) {
+      cmd === 'execute' && this._proxydriver && (mobileMethod === 'getClipboard' || mobileMethod === 'setClipboard');
+    if (isClipboardExecute || driverShouldDoProxyCmd.call(this, cmd)) {
       return executeProxiedCommand.call(this, cmd, args, mobileMethod, Boolean(isClipboardExecute));
     }
     return super.executeCommand(cmd, ...args);
   }
 
   public override getProxyAvoidList(): RouteMatcher[] {
-    if ([FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME].includes(this.currentContext)) {
+    if ([FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME].includes(this._currentContext)) {
       return [];
     }
 
@@ -320,14 +292,26 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     // On iOS, WebView context is handled by XCUITest driver while Android is by chromedriver.
     // It means XCUITest driver should keep the XCUITest driver as a proxy,
     // while UIAutomator2 driver should proxy to chromedriver instead of UIA2 proxy.
-    return this.proxyWebViewActive && this.proxydriver?.constructor.name !== XCUITestDriver.name;
+    return this._proxyWebViewActive && this._proxydriver?.constructor.name !== XCUITestDriver.name;
   }
 
   public override canProxy(): boolean {
     // As same as proxyActive, all request should got to each driver
     // so that they can handle http request properly
-    return this.proxyWebViewActive;
+    return this._proxyWebViewActive;
   }
 }
+
+// Merged with the class: the signatures of the commands that are assigned to its prototype below
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging
+interface FlutterDriver extends Commands {
+  /** @internal Sends a Flutter driver command for an element. */
+  _executeElementCommand: FlutterDriverHost['_executeElementCommand'];
+  /** @internal Fetches the VM metadata. */
+  _executeGetVMCommand: FlutterDriverHost['_executeGetVMCommand'];
+  /** @internal Fetches the isolate metadata. */
+  _executeGetIsolateCommand: FlutterDriverHost['_executeGetIsolateCommand'];
+}
+Object.assign(FlutterDriver.prototype, commands, internalCommands);
 
 export {FlutterDriver};

@@ -9,22 +9,22 @@ import {FlutterDriver} from '../lib/driver.js';
 import {deviceTools} from '../lib/ios/device.js';
 import type {LogMonitor} from '../lib/sessions/log-monitor.js';
 import {startVmServiceLogMonitor} from '../lib/sessions/observatory.js';
-import {FakeVmService, tcpPort} from './server.js';
+import {FakeVmService, noopLog, tcpPort} from './server.js';
 
 // Records the order of proxy calls and newCommandTimeout changes.
 function fakeDriver() {
   const events: string[] = [];
-  const internalCaps: Partial<FlutterDriver['internalCaps']> = {platformName: 'iOS'};
+  const internalCaps: Partial<FlutterDriver['_internalCaps']> = {platformName: 'iOS'};
   const state = {
     events,
     sessionId: 'test-session',
-    currentContext: 'FLUTTER',
-    internalCaps,
+    _currentContext: 'FLUTTER',
+    _internalCaps: internalCaps,
     _logmon: null as LogMonitor | null,
-    socket: null as FlutterDriver['socket'],
-    localServer: null as FlutterDriver['localServer'],
-    connectedVmServiceUrl: null as string | null,
-    proxydriver: {
+    _socket: null as FlutterDriver['_socket'],
+    _localServer: null as FlutterDriver['_localServer'],
+    _connectedVmServiceUrl: null as string | null,
+    _proxydriver: {
       opts: {} as {udid?: string},
       executeCommand: mock.fn(async () => {
         events.push('proxy');
@@ -56,7 +56,7 @@ it('forwards mobile: launchApp to XCUITest from the FLUTTER context and reconnec
     /mandatory syslog service/,
   );
 
-  assert.deepEqual(driver.proxydriver.executeCommand.mock.calls[0].arguments, [
+  assert.deepEqual(driver._proxydriver.executeCommand.mock.calls[0].arguments, [
     'execute',
     'mobile: launchApp',
     [params],
@@ -70,7 +70,7 @@ it('skips the reconnect for mobile: launchApp when skipAttachObservatoryUrl is s
     {bundleId: 'com.example.app', skipAttachObservatoryUrl: true},
   ]);
 
-  assert.equal(driver.proxydriver.executeCommand.mock.callCount(), 1);
+  assert.equal(driver._proxydriver.executeCommand.mock.callCount(), 1);
 });
 
 // The reconnect can wait for the Dart VM Service URL far longer than newCommandTimeout, so the
@@ -106,19 +106,19 @@ it('pauses newCommandTimeout during activateApp and reuses the active Dart VM Se
 
   try {
     await FlutterDriver.prototype.executeCommand.call(driver, 'activateApp', 'com.example.app');
-    assert.equal(driver.connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
-    assert.equal(driver.socket?.isolateId, 'isolates/1');
+    assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
+    assert.equal(driver._socket?.isolateId, 'isolates/1');
     assert.equal(driver.events[0], 'clearTimeout');
     assert.deepEqual(driver.events.slice(driver.events.indexOf('activateApp')), ['activateApp', 'startTimeout']);
   } finally {
-    driver.socket?.close();
+    driver._socket?.close();
     await server.close();
   }
 });
 
 it('falls back to waiting for a new observatory log when the previous URL is dead on activateApp', async () => {
   const driver = fakeDriver();
-  driver.internalCaps = {platformName: 'iOS', maxRetryCount: 2, retryBackoffTime: 10};
+  driver._internalCaps = {platformName: 'iOS', maxRetryCount: 2, retryBackoffTime: 10};
   const {emitter, logmon} = createLogMonitor();
   driver._logmon = logmon;
   emitter.emit('output', {
@@ -140,7 +140,7 @@ it('falls back to waiting for a new observatory log when the previous URL is dea
     /Cannot connect to the Dart VM Service URL at 127\.0\.0\.1:2\./,
   );
 
-  assert.equal(driver.connectedVmServiceUrl, 'ws://127.0.0.1:2/fresh=/ws');
+  assert.equal(driver._connectedVmServiceUrl, 'ws://127.0.0.1:2/fresh=/ws');
 });
 
 it('captures a new Dart VM Service URL emitted while mobile: launchApp is executing', async () => {
@@ -153,7 +153,7 @@ it('captures a new Dart VM Service URL emitted while mobile: launchApp is execut
     message: 'flutter: The Dart VM service is listening on http://127.0.0.1:1/old=/',
   });
 
-  driver.proxydriver.executeCommand = mock.fn(async () => {
+  driver._proxydriver.executeCommand = mock.fn(async () => {
     driver.events.push('proxy');
     emitter.emit('output', {
       timestamp: Date.now(),
@@ -169,7 +169,7 @@ it('captures a new Dart VM Service URL emitted while mobile: launchApp is execut
     /Cannot connect to the Dart VM Service URL at 127\.0\.0\.1:2\./,
   );
 
-  assert.equal(driver.connectedVmServiceUrl, 'ws://127.0.0.1:2/new=/ws');
+  assert.equal(driver._connectedVmServiceUrl, 'ws://127.0.0.1:2/new=/ws');
 });
 
 it('closes existing socket and forwarding connections before restarting localServer on real iOS device activateApp', async () => {
@@ -194,9 +194,9 @@ it('closes existing socket and forwarding connections before restarting localSer
   });
 
   const driver = fakeDriver();
-  driver.internalCaps = {platformName: 'iOS', forwardingPort};
-  driver.proxydriver.isRealDevice = () => true;
-  driver.proxydriver.opts = {udid: 'real-device-udid'};
+  driver._internalCaps = {platformName: 'iOS', forwardingPort};
+  driver._proxydriver.isRealDevice = () => true;
+  driver._proxydriver.opts = {udid: 'real-device-udid'};
 
   const {emitter, logmon} = createLogMonitor();
   driver._logmon = logmon;
@@ -208,26 +208,26 @@ it('closes existing socket and forwarding connections before restarting localSer
 
   const beforeExitListeners = process.listenerCount('beforeExit');
   try {
-    // Initial connection sets up driver.localServer and a live WebSocket through it
+    // Initial connection sets up driver._localServer and a live WebSocket through it
     await FlutterDriver.prototype.activateApp.call(driver, 'com.example.app');
-    const firstServer = driver.localServer;
-    const firstSocket = driver.socket;
+    const firstServer = driver._localServer;
+    const firstSocket = driver._socket;
     assert.ok(firstServer);
     assert.ok(firstSocket);
-    assert.equal(driver.connectedVmServiceUrl, `ws://127.0.0.1:${forwardingPort}/ws`);
+    assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${forwardingPort}/ws`);
 
     // Second activateApp with no new log line while the first connection is still alive
     await FlutterDriver.prototype.activateApp.call(driver, 'com.example.app');
-    assert.ok(driver.localServer);
-    assert.notEqual(driver.localServer, firstServer);
-    assert.ok(driver.socket);
-    assert.notEqual(driver.socket, firstSocket);
-    assert.equal(driver.connectedVmServiceUrl, `ws://127.0.0.1:${forwardingPort}/ws`);
+    assert.ok(driver._localServer);
+    assert.notEqual(driver._localServer, firstServer);
+    assert.ok(driver._socket);
+    assert.notEqual(driver._socket, firstSocket);
+    assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${forwardingPort}/ws`);
     assert.ok(connectPortMock.mock.callCount() >= 2);
   } finally {
     connectPortMock.mock.restore();
-    driver.socket?.close();
-    driver.localServer?.close();
+    driver._socket?.close();
+    driver._localServer?.close();
     await server.close();
   }
   assert.equal(process.listenerCount('beforeExit'), beforeExitListeners);
@@ -255,9 +255,9 @@ it('forwards the announced port to the same local port when forwardingPort is no
   });
 
   const driver = fakeDriver();
-  driver.internalCaps = {platformName: 'iOS'};
-  driver.proxydriver.isRealDevice = () => true;
-  driver.proxydriver.opts = {udid: 'real-device-udid'};
+  driver._internalCaps = {platformName: 'iOS'};
+  driver._proxydriver.isRealDevice = () => true;
+  driver._proxydriver.opts = {udid: 'real-device-udid'};
   const {emitter, logmon} = createLogMonitor();
   driver._logmon = logmon;
   emitter.emit('output', {
@@ -268,25 +268,25 @@ it('forwards the announced port to the same local port when forwardingPort is no
 
   try {
     await FlutterDriver.prototype.activateApp.call(driver, 'com.example.app');
-    assert.equal(driver.connectedVmServiceUrl, `ws://127.0.0.1:${announcedPort}/ws`);
-    assert.ok(driver.socket);
+    assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${announcedPort}/ws`);
+    assert.ok(driver._socket);
     assert.equal(connectPortMock.mock.calls[0].arguments[1], announcedPort);
   } finally {
     connectPortMock.mock.restore();
-    driver.socket?.close();
-    driver.localServer?.close();
+    driver._socket?.close();
+    driver._localServer?.close();
     await server.close();
   }
 });
 
 it('normalizes mobile extension names for lifecycle and other native commands', async () => {
   const driver = fakeDriver();
-  driver.currentContext = 'NATIVE_APP';
+  driver._currentContext = 'NATIVE_APP';
   for (const method of ['activateApp', 'launchApp', 'terminateApp', 'deviceInfo']) {
     const params = [{skipAttachObservatoryUrl: true}];
     for (const space of ['', ' ', '   ']) {
       await FlutterDriver.prototype.executeCommand.call(driver, 'execute', `mobile:${space}${method}`, params);
-      assert.deepEqual(driver.proxydriver.executeCommand.mock.calls.at(-1)?.arguments, [
+      assert.deepEqual(driver._proxydriver.executeCommand.mock.calls.at(-1)?.arguments, [
         'execute',
         `mobile: ${method}`,
         params,
@@ -297,9 +297,9 @@ it('normalizes mobile extension names for lifecycle and other native commands', 
 
 it('leaves mobile-prefixed text in regular command arguments untouched', async () => {
   const driver = fakeDriver();
-  driver.currentContext = 'NATIVE_APP';
+  driver._currentContext = 'NATIVE_APP';
   await FlutterDriver.prototype.executeCommand.call(driver, 'setValue', 'mobile:terminateApp', 'element');
-  assert.deepEqual(driver.proxydriver.executeCommand.mock.calls[0].arguments, [
+  assert.deepEqual(driver._proxydriver.executeCommand.mock.calls[0].arguments, [
     'setValue',
     'mobile:terminateApp',
     'element',
@@ -310,12 +310,12 @@ it('leaves mobile-prefixed text in regular command arguments untouched', async (
 for (const context of ['FLUTTER', 'NATIVE_APP']) {
   it(`normalizes clipboard execute names before forwarding in ${context}`, async () => {
     const driver = fakeDriver();
-    driver.currentContext = context;
+    driver._currentContext = context;
     for (const space of ['', ' ', '   ']) {
       for (const method of ['setClipboard', 'getClipboard']) {
         const params = method === 'setClipboard' ? [{content: 'YQ=='}] : [];
         await FlutterDriver.prototype.executeCommand.call(driver, 'execute', `mobile:${space}${method}`, params);
-        assert.deepEqual(driver.proxydriver.executeCommand.mock.calls.at(-1)?.arguments, [
+        assert.deepEqual(driver._proxydriver.executeCommand.mock.calls.at(-1)?.arguments, [
           'execute',
           `mobile: ${method}`,
           params,
@@ -326,14 +326,14 @@ for (const context of ['FLUTTER', 'NATIVE_APP']) {
 
   it(`validates mobile clipboard writes and forwards native options in ${context}`, async () => {
     const driver = fakeDriver();
-    driver.currentContext = context;
+    driver._currentContext = context;
     await assert.rejects(
       FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile:   setClipboard', [
         {content: '/w==', contentType: 'plaintext'},
       ]),
       errors.InvalidArgumentError,
     );
-    assert.equal(driver.proxydriver.executeCommand.mock.callCount(), 0);
+    assert.equal(driver._proxydriver.executeCommand.mock.callCount(), 0);
     for (const params of [
       {content: 'YQ', label: 'Android'},
       {content: '/w==', contentType: 'image', mode: 'xpc'},
@@ -341,10 +341,10 @@ for (const context of ['FLUTTER', 'NATIVE_APP']) {
       await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: setClipboard', [params]);
     }
     assert.deepEqual(
-      driver.proxydriver.executeCommand.mock.calls.map((call) => (call.arguments as unknown[])[2]),
+      driver._proxydriver.executeCommand.mock.calls.map((call) => (call.arguments as unknown[])[2]),
       [[{content: 'YQ==', label: 'Android'}], [{content: '/w==', contentType: 'image', mode: 'xpc'}]],
     );
-    const reader = {...driver, proxydriver: {executeCommand: async () => 'YQ=='}};
+    const reader = {...driver, log: noopLog, _proxydriver: {executeCommand: async () => 'YQ=='}};
     assert.equal(
       await FlutterDriver.prototype.executeCommand.call(reader, 'execute', 'mobile: getClipboard', []),
       'YQ==',
@@ -364,12 +364,12 @@ it('converts iOS XPC text and URLs at the native clipboard boundary', async () =
     await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: setClipboard', [
       {...options, content},
     ]);
-    assert.deepEqual(driver.proxydriver.executeCommand.mock.calls[0].arguments, [
+    assert.deepEqual(driver._proxydriver.executeCommand.mock.calls[0].arguments, [
       'execute',
       'mobile: setClipboard',
       [{...options, content: text}],
     ]);
-    const reader = {...driver, proxydriver: {executeCommand: async () => text}};
+    const reader = {...driver, log: noopLog, _proxydriver: {executeCommand: async () => text}};
     assert.equal(
       await FlutterDriver.prototype.executeCommand.call(reader, 'execute', 'mobile: getClipboard', [options]),
       content,
@@ -379,9 +379,9 @@ it('converts iOS XPC text and URLs at the native clipboard boundary', async () =
 
 it('normalizes base64 for the proxied native clipboard endpoint', async () => {
   const driver = fakeDriver();
-  driver.currentContext = 'NATIVE_APP';
+  driver._currentContext = 'NATIVE_APP';
   await FlutterDriver.prototype.executeCommand.call(driver, 'setClipboard', 'Y Q', 'plaintext', 'label');
-  assert.deepEqual(driver.proxydriver.executeCommand.mock.calls[0].arguments, [
+  assert.deepEqual(driver._proxydriver.executeCommand.mock.calls[0].arguments, [
     'setClipboard',
     'YQ==',
     'plaintext',

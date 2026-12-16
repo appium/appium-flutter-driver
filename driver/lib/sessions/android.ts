@@ -1,7 +1,7 @@
 import type {StringRecord, W3CDriverCaps} from '@appium/types';
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 
-import type {FlutterDriver} from '../driver.js';
+import type {FlutterDriverHost} from '../driver-host.js';
 import type {IsolateSocket} from './isolate_socket.js';
 import type {LogMonitor} from './log-monitor.js';
 import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from './observatory.js';
@@ -13,7 +13,7 @@ const DISABLE_SERVICE_AUTH_CODES_EXTRA = `disable-service-auth-codes`;
  * Starts the Android proxy driver and connects to the Dart VM Service.
  */
 export async function startAndroidSession(
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   caps: Record<string, any>,
   w3cCaps: W3CDriverCaps,
 ): Promise<[AndroidUiautomator2Driver, IsolateSocket | null]> {
@@ -45,14 +45,14 @@ export async function startAndroidSession(
  * Connects an Android session to the Dart VM Service.
  */
 export async function connectAndroidSession(
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   androiddriver: AndroidUiautomator2Driver,
   caps: Record<string, any>,
   clearLog: boolean = false,
 ): Promise<IsolateSocket> {
   const connect = async () => {
     const url = await getObservatoryWsUri.call(this, androiddriver, caps);
-    this.connectedVmServiceUrl = url;
+    this._connectedVmServiceUrl = url;
     return await connectSocket.call(this, url, caps);
   };
 
@@ -66,7 +66,7 @@ export async function connectAndroidSession(
 }
 
 async function tryPreviousVmAnnouncement(
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   androiddriver: AndroidUiautomator2Driver,
   caps: Record<string, any>,
   monitor: LogMonitor,
@@ -102,7 +102,7 @@ async function tryPreviousVmAnnouncement(
  * Resolves the Dart VM Service WebSocket URL and configures ADB port forwarding.
  */
 export async function getObservatoryWsUri(
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   proxydriver: AndroidUiautomator2Driver,
   caps: StringRecord,
 ): Promise<string> {
@@ -126,9 +126,9 @@ export async function getObservatoryWsUri(
     urlObject = await waitForVmServiceUrl(this._logmon, caps.maxRetryCount, caps.retryBackoffTime);
   }
   const remotePort = urlObject.port;
-  this.portForwardLocalPort = caps.forwardingPort ?? remotePort;
-  urlObject.port = this.portForwardLocalPort as string;
-  await proxydriver.adb.forwardPort(this.portForwardLocalPort as string, remotePort);
+  this._portForwardLocalPort = caps.forwardingPort ?? remotePort;
+  urlObject.port = this._portForwardLocalPort as string;
+  await proxydriver.adb.forwardPort(this._portForwardLocalPort as string, remotePort);
   if (!caps.observatoryWsUri && proxydriver.adb.adbHost) {
     urlObject.host = proxydriver.adb.adbHost;
   }

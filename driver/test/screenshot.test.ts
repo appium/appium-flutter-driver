@@ -12,7 +12,7 @@ function driverWith(socket: {
   executeSocketCommand: (args: any) => Promise<unknown>;
   call?: (method: string) => Promise<unknown>;
 }) {
-  return asDriver({log, socket});
+  return asDriver({log, _socket: socket});
 }
 
 it('takes the screenshot with the Flutter driver command, which also works with Impeller', async (t) => {

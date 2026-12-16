@@ -2,7 +2,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 import {errors} from 'appium/driver.js';
 
-import type {FlutterDriver} from '../../driver.js';
+import type {FlutterDriverHost} from '../../driver-host.js';
 import {decode} from '../../sessions/base64url.js';
 import type {DesktopChromium} from '../../sessions/desktop-chromium.js';
 import {waitFor, waitForTappable} from './wait.js';
@@ -10,7 +10,7 @@ import {waitFor, waitForTappable} from './wait.js';
 const MAX_TIMER_MS = 2_147_483_647;
 
 export const scroll = async (
-  self: FlutterDriver,
+  self: FlutterDriverHost,
   elementBase64: string,
   opts: {
     dx: number;
@@ -35,7 +35,7 @@ export const scroll = async (
     throw new errors.InvalidArgumentError('At least one of dx and dy must be nonzero');
   }
 
-  return await self.executeElementCommand(
+  return await self._executeElementCommand(
     `scroll`,
     elementBase64,
     {
@@ -52,7 +52,7 @@ export const scroll = async (
 };
 
 export const longTap = async (
-  self: FlutterDriver,
+  self: FlutterDriverHost,
   elementBase64: string,
   options: {
     durationMilliseconds?: number;
@@ -65,7 +65,7 @@ export const longTap = async (
     throw new errors.InvalidArgumentError('durationMilliseconds and frequency must be numbers');
   }
 
-  return await self.executeElementCommand('scroll', elementBase64, {
+  return await self._executeElementCommand('scroll', elementBase64, {
     dx: 0,
     dy: 0,
     duration: durationMilliseconds * 1000,
@@ -209,7 +209,7 @@ async function scrollUntilInBrowser(
 const MAX_DESKTOP_FINDER_WAIT_MS = 250;
 
 async function scrollUntilOnNativeDesktop(
-  self: FlutterDriver,
+  self: FlutterDriverHost,
   element: string,
   wait: typeof waitFor,
   {item, gesture}: ReturnType<typeof parseScrollUntilOptions>,
@@ -244,7 +244,7 @@ async function scrollUntilOnNativeDesktop(
 }
 
 async function scrollUntilOnMobile(
-  self: FlutterDriver,
+  self: FlutterDriverHost,
   element: string,
   wait: typeof waitFor,
   {item, gesture}: ReturnType<typeof parseScrollUntilOptions>,
@@ -279,13 +279,13 @@ async function scrollUntilOnMobile(
 
 const scrollUntil =
   (wait: typeof waitFor, command: 'waitFor' | 'waitForTappable') =>
-  async (self: FlutterDriver, element: string, opts: ScrollUntilOptions) => {
+  async (self: FlutterDriverHost, element: string, opts: ScrollUntilOptions) => {
     const options = parseScrollUntilOptions(opts);
     const {item, alignment, timeout} = options;
     // FIXME: Introduce a shared finite default for mobile and Chromium in a future breaking release.
     const deadline = createScrollDeadline(timeout);
-    if (self.desktopChromium) {
-      const center = await self.executeElementCommand(
+    if (self._desktopChromium) {
+      const center = await self._executeElementCommand(
         'get_offset',
         element,
         {
@@ -294,10 +294,10 @@ const scrollUntil =
         },
         null,
       );
-      await scrollUntilInBrowser(self.desktopChromium, command, center, opts, deadline.remainingMs);
+      await scrollUntilInBrowser(self._desktopChromium, command, center, opts, deadline.remainingMs);
       return scrollIntoView(self, item, {alignment, timeout: deadline.remainingMs()}, null);
     }
-    if (self.nativeDesktop) {
+    if (self._nativeDesktop) {
       await scrollUntilOnNativeDesktop(self, element, wait, options, deadline);
     } else {
       await scrollUntilOnMobile(self, element, wait, options, deadline);
@@ -310,7 +310,7 @@ export const scrollUntilVisible = scrollUntil(waitFor, 'waitFor');
 export const scrollUntilTapable = scrollUntil(waitForTappable, 'waitForTappable');
 
 export const scrollIntoView = async (
-  self: FlutterDriver,
+  self: FlutterDriverHost,
   elementBase64: string,
   opts: {
     alignment: number;
@@ -325,5 +325,5 @@ export const scrollIntoView = async (
 
   const args = typeof timeout === `number` ? {alignment, timeout} : {alignment};
 
-  return await self.executeElementCommand(`scrollIntoView`, elementBase64, args, replyTimeout);
+  return await self._executeElementCommand(`scrollIntoView`, elementBase64, args, replyTimeout);
 };

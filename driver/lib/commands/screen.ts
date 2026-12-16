@@ -1,14 +1,14 @@
-import type {FlutterDriver} from '../driver.js';
+import type {FlutterDriverHost} from '../driver-host.js';
 import type {IsolateSocket} from '../sessions/isolate_socket.js';
 
 // ScreenshotFormat.png of flutter_driver
 const PNG_FORMAT = '4';
 
-export const getScreenshot = async function (this: FlutterDriver) {
-  if (this.desktopChromium) {
-    return this.desktopChromium.screenshot();
+export const getScreenshot = async function (this: FlutterDriverHost) {
+  if (this._desktopChromium) {
+    return this._desktopChromium.screenshot();
   }
-  const socket = this.socket as IsolateSocket;
+  const socket = this._socket as IsolateSocket;
   try {
     // The driver extension renders the layer tree in the framework. The engine's `_flutter.screenshot`
     // below cannot do it with Impeller, the default renderer (https://github.com/flutter/flutter/issues/170357).

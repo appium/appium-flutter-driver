@@ -4,7 +4,7 @@ import {URL} from 'node:url';
 import {util} from 'appium/support.js';
 import {retryInterval} from 'asyncbox';
 
-import type {FlutterDriver} from '../driver.js';
+import type {FlutterDriverHost} from '../driver-host.js';
 import {decode} from './base64url.js';
 import {FlutterCommandTimeoutError} from './errors.js';
 import {DartVmConnectionClosedError, IsolateSocket, normalizeIsolateId} from './isolate_socket.js';
@@ -18,7 +18,7 @@ const moduleCheckIntervalCount = 30;
 const moduleCheckIntervalMs = 500;
 
 async function selectFlutterDriverIsolate(
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   socket: IsolateSocket,
   configuredIsolateId?: string | number,
   preferredIsolateId?: string | number,
@@ -70,7 +70,7 @@ interface ConnectionOptions {
   preferredIsolateId?: string | number;
 }
 
-function instrumentSocketCall(driver: FlutterDriver, socket: IsolateSocket) {
+function instrumentSocketCall(driver: FlutterDriverHost, socket: IsolateSocket) {
   const originalCall = socket.call.bind(socket);
   socket.call = async (...args: any[]) => {
     try {
@@ -88,7 +88,7 @@ function instrumentSocketCall(driver: FlutterDriver, socket: IsolateSocket) {
 }
 
 async function waitForDriverIsolate(
-  driver: FlutterDriver,
+  driver: FlutterDriverHost,
   socket: IsolateSocket,
   isolateId: string | number | undefined,
   options: ConnectionOptions,
@@ -115,7 +115,7 @@ class ConnectionAttempt {
   private settled = false;
 
   constructor(
-    private readonly driver: FlutterDriver,
+    private readonly driver: FlutterDriverHost,
     private readonly socket: IsolateSocket,
     private readonly host: string,
     private readonly isolateId: string | number | undefined,
@@ -179,7 +179,7 @@ class ConnectionAttempt {
  * @param options Controls the overall setup deadline and the isolate to prefer when reconnecting.
  */
 export async function connectSocket(
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   vmServiceUrl: string,
   caps: Record<string, any>,
   options: ConnectionOptions = {},
@@ -204,9 +204,9 @@ export async function connectSocket(
 /**
  * Fetches isolate metadata from the connected Flutter VM service.
  */
-export async function executeGetIsolateCommand(this: FlutterDriver, isolateId: string | number) {
+export async function executeGetIsolateCommand(this: FlutterDriverHost, isolateId: string | number) {
   this.log.debug(`>>> getIsolate`);
-  const isolate = await (this.socket as IsolateSocket).getIsolate(isolateId);
+  const isolate = await (this._socket as IsolateSocket).getIsolate(isolateId);
   this.log.debug(`<<< ${util.truncateString(JSON.stringify(isolate), {length: truncateLength, omission: '...'})}`);
   return isolate;
 }
@@ -214,9 +214,9 @@ export async function executeGetIsolateCommand(this: FlutterDriver, isolateId: s
 /**
  * Fetches VM metadata from the connected Flutter VM service.
  */
-export async function executeGetVMCommand(this: FlutterDriver) {
+export async function executeGetVMCommand(this: FlutterDriverHost) {
   this.log.debug(`>>> getVM`);
-  const vm = await (this.socket as IsolateSocket).getVM();
+  const vm = await (this._socket as IsolateSocket).getVM();
   this.log.debug(`<<< ${util.truncateString(JSON.stringify(vm), {length: truncateLength, omission: '...'})}`);
   return vm;
 }
@@ -225,17 +225,17 @@ export async function executeGetVMCommand(this: FlutterDriver) {
  * Send a command through the active Flutter transport, preserving the extension response envelope.
  */
 export function sendFlutterCommand(
-  driver: FlutterDriver,
+  driver: FlutterDriverHost,
   args: {command: string; [key: string]: unknown},
   replyTimeout?: number | null,
 ) {
-  return driver.desktopChromium
-    ? driver.desktopChromium.execute(args, undefined, replyTimeout)
-    : driver.socket!.executeSocketCommand(args, replyTimeout ?? undefined);
+  return driver._desktopChromium
+    ? driver._desktopChromium.execute(args, undefined, replyTimeout)
+    : driver._socket!.executeSocketCommand(args, replyTimeout ?? undefined);
 }
 
 export async function executeElementCommand(
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   command: string,
   elementBase64?: string,
   extraArgs = {},

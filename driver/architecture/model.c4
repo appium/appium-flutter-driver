@@ -1,0 +1,53 @@
+// Component boundaries of appium-flutter-driver, checked by `archward` (see /AGENTS.md).
+// Each component owns the files in `metadata.paths`; each `a -> b` ALLOWS a to import b.
+// There are no import cycles: helpers use `FlutterDriverHost`, never the driver class.
+model {
+  appium-flutter-driver = container 'appium-flutter-driver' {
+    platform = component 'platform' {
+      description 'Supported platform names and their normalization; imports nothing.'
+      metadata { paths 'lib/platform.ts' }
+    }
+    desired-caps = component 'desired-caps' {
+      description 'Capability constraints of the driver; imports nothing.'
+      metadata { paths 'lib/desired-caps.ts' }
+    }
+    driver-host = component 'driver-host' {
+      description 'The driver members that the session and command helpers use, so that they do not import the driver class.'
+      metadata { paths 'lib/driver-host.ts' }
+    }
+    ios = component 'ios' {
+      description 'Real iOS device access through appium-ios-remotexpc: port forwarding and app launch.'
+      metadata { paths 'lib/ios/**' }
+    }
+    sessions = component 'sessions' {
+      description 'Session setup per platform, the Dart VM Service connection and the desktop Chromium transport.'
+      metadata { paths 'lib/sessions/**' }
+    }
+    commands = component 'commands' {
+      description 'Command modules that the driver attaches: elements, context, clipboard, screenshot, execute scripts.'
+      metadata { paths 'lib/commands/**' }
+    }
+    doctor = component 'doctor' {
+      description 'Doctor checks that the driver exposes to the Appium CLI; they reuse the checks of the native drivers.'
+      metadata { paths 'lib/doctor/**' }
+    }
+    driver = component 'driver' {
+      description 'FlutterDriver: lifecycle, proxying to the native driver and the attached commands.'
+      metadata { paths 'lib/driver.ts' }
+    }
+  }
+
+  appium-flutter-driver.driver -> appium-flutter-driver.commands
+  appium-flutter-driver.driver -> appium-flutter-driver.desired-caps
+  appium-flutter-driver.driver -> appium-flutter-driver.platform
+  appium-flutter-driver.driver -> appium-flutter-driver.sessions
+  appium-flutter-driver.driver -> appium-flutter-driver.driver-host
+  appium-flutter-driver.commands -> appium-flutter-driver.driver-host
+  appium-flutter-driver.commands -> appium-flutter-driver.ios
+  appium-flutter-driver.commands -> appium-flutter-driver.sessions
+  appium-flutter-driver.sessions -> appium-flutter-driver.driver-host
+  appium-flutter-driver.sessions -> appium-flutter-driver.ios
+  appium-flutter-driver.sessions -> appium-flutter-driver.platform
+  appium-flutter-driver.driver-host -> appium-flutter-driver.desired-caps
+  appium-flutter-driver.driver-host -> appium-flutter-driver.sessions
+}

@@ -33,6 +33,8 @@
     "lint:fix": "oxlint -c oxlint.config.mjs --fix .",
     "format": "oxfmt -c oxfmt.config.mjs .",
     "format:check": "oxfmt -c oxfmt.config.mjs --check .",
+    "arch:check": "archward .",
+    "arch:baseline": "archward . --update-baseline && oxfmt -c oxfmt.config.mjs architecture/baseline.json",
     "prepublishOnly": "cp ../README.md ../LICENSE ./",
     "release": "semantic-release",
     "prepare": "npm run clean && npm run build",
@@ -50,6 +52,7 @@
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "@appium/archward": "^1.2.0",
     "@appium/oxc-config": "^2.0.2",
     "@appium/semantic-release-config": "^2.0.0",
     "@appium/tsconfig": "^2.0.0",

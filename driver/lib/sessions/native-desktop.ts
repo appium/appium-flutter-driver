@@ -1,12 +1,12 @@
 import {errors} from 'appium/driver.js';
 
-import type {FlutterDriver} from '../driver.js';
+import type {FlutterDriverHost} from '../driver-host.js';
 import {connectSocket} from './observatory.js';
 
 const setupTimeoutMs = 30000;
 
 /** Validates the VM endpoint before opening a socket. */
-export function nativeDesktopEndpoint(value: string, driver: FlutterDriver): string {
+export function nativeDesktopEndpoint(value: string, driver: FlutterDriverHost): string {
   const uri = URL.canParse(value) ? new URL(value) : null;
   if (!uri || !['ws:', 'wss:'].includes(uri.protocol)) {
     throw new errors.SessionNotCreatedError(
@@ -27,30 +27,30 @@ export function nativeDesktopEndpoint(value: string, driver: FlutterDriver): str
 }
 
 /** Attaches to a ws/wss loopback endpoint. Remote hosts require the remote_vm_service insecure feature. */
-export async function startNativeDesktopSession(this: FlutterDriver, caps: Record<string, any>) {
+export async function startNativeDesktopSession(this: FlutterDriverHost, caps: Record<string, any>) {
   const endpoint = nativeDesktopEndpoint(caps.observatoryWsUri, this);
   try {
-    this.socket = await connectSocket.call(this, endpoint, caps, {setupTimeoutMs});
+    this._socket = await connectSocket.call(this, endpoint, caps, {setupTimeoutMs});
   } catch (err) {
     throw new errors.SessionNotCreatedError(err.message);
   }
-  this.nativeDesktop = true;
-  this.connectedVmServiceUrl = endpoint;
+  this._nativeDesktop = true;
+  this._connectedVmServiceUrl = endpoint;
 }
 
 /** Reopens the VM connection, preserving the selected isolate while its driver extension is available. */
-export async function reconnectNativeDesktop(this: FlutterDriver, caps: Record<string, any>) {
-  const nextSocket = await connectSocket.call(this, this.connectedVmServiceUrl!, caps, {
+export async function reconnectNativeDesktop(this: FlutterDriverHost, caps: Record<string, any>) {
+  const nextSocket = await connectSocket.call(this, this._connectedVmServiceUrl!, caps, {
     setupTimeoutMs,
-    preferredIsolateId: this.socket?.isolateId,
+    preferredIsolateId: this._socket?.isolateId,
   });
-  this.socket?.dispose();
-  this.socket = nextSocket;
+  this._socket?.dispose();
+  this._socket = nextSocket;
 }
 
 /** Disposes the session socket and leaves the application running. */
-export function detachNativeDesktop(this: FlutterDriver) {
-  this.socket?.dispose();
-  this.socket = null;
-  this.nativeDesktop = false;
+export function detachNativeDesktop(this: FlutterDriverHost) {
+  this._socket?.dispose();
+  this._socket = null;
+  this._nativeDesktop = false;
 }

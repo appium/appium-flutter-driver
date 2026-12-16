@@ -1,11 +1,18 @@
-import {log} from './../logger.js';
+import type {AppiumLogger} from '@appium/types';
+
 import {deviceTools} from './device.js';
 
 /**
  * Launch the given bundle id on a real device, with the arguments and the environment.
  * @throws If the launch fails, for example because the device has no RemoteXPC tunnel.
  */
-export const launchApp = async (udid: string, bundleId: string, args = [], env = {}): Promise<void> => {
+export const launchApp = async (
+  log: AppiumLogger,
+  udid: string,
+  bundleId: string,
+  args = [],
+  env = {},
+): Promise<void> => {
   log.info(
     `Launching app ${bundleId} with arguments ${JSON.stringify(args)} and env ${JSON.stringify(env)} on device ${udid}`,
   );

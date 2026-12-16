@@ -28,7 +28,7 @@ describe('FlutterDriver capabilities and proxy state', () => {
       driver.denyInsecure = ['*:denied'];
       await driver.createSession({alwaysMatch: {platformName}, firstMatch: [{}]});
       t.after(() => driver.deleteSession());
-      const proxy = driver.proxydriver;
+      const proxy = driver._proxydriver;
       assert.ok(proxy);
       assert.equal(proxy.relaxedSecurityEnabled, true);
       assert.deepEqual(proxy.allowInsecure, driver.allowInsecure);
@@ -121,8 +121,8 @@ describe('FlutterDriver capabilities and proxy state', () => {
     assert.equal(driver.canProxy(), false);
     assert.equal(driver.proxyActive(), false);
 
-    driver.proxyWebViewActive = true;
-    (driver as unknown as {currentContext: string}).currentContext = 'WEBVIEW_1';
+    driver._proxyWebViewActive = true;
+    (driver as unknown as {_currentContext: string})._currentContext = 'WEBVIEW_1';
     assert.ok(driver.getProxyAvoidList().length > 0);
     assert.equal(driver.canProxy(), true);
     assert.equal(driver.proxyActive(), true);

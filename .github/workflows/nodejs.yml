@@ -45,6 +45,7 @@ jobs:
         npm install
         npm run lint
         npm run format:check
+        npm run arch:check
       working-directory: driver
     - name: Run unit tests
       if: strategy.job-index != 0

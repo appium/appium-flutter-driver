@@ -1,6 +1,6 @@
 import {errors} from 'appium/driver.js';
 
-import type {FlutterDriver} from '../../driver.js';
+import type {FlutterDriverHost} from '../../driver-host.js';
 import {FlutterCommandTimeoutError} from '../../sessions/errors.js';
 
 const DEFAULT_CHECK_CONDITION_TIMEOUT_MS = 5000;
@@ -8,7 +8,7 @@ const DEFAULT_CHECK_CONDITION_TIMEOUT_MS = 5000;
 const waitForConstructor =
   (command: `waitForAbsent` | `waitFor` | `waitForTappable`) =>
   async (
-    self: FlutterDriver,
+    self: FlutterDriverHost,
     elementBase64: string,
     durationMilliseconds?: number,
     replyTimeout?: number,
@@ -23,7 +23,7 @@ const waitForConstructor =
       throw new errors.InvalidArgumentError('durationMilliseconds must be a number');
     }
 
-    await self.executeElementCommand(command, elementBase64, args, replyTimeout);
+    await self._executeElementCommand(command, elementBase64, args, replyTimeout);
     return elementBase64;
   };
 
@@ -47,7 +47,7 @@ export type WaitCondition = keyof typeof WAIT_CONDITIONS;
  * `false` on condition timeout, and rethrows any other error.
  */
 export const checkCondition = async (
-  self: FlutterDriver,
+  self: FlutterDriverHost,
   condition: WaitCondition,
   elementBase64: string,
   durationMilliseconds?: number,
