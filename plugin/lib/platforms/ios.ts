@@ -5,7 +5,7 @@ import {
   assertKnownPlatformOptions,
   type CapsSource,
   patchCapability,
-  guaranteedCap,
+  getGuaranteedCap,
   resultCap,
   type W3CCaps,
 } from '../capabilities.js';
@@ -52,7 +52,7 @@ export class IosPlatform implements Platform {
    */
   async plan({caps, options}: PlatformRequest): Promise<PlatformPlan> {
     assertKnownPlatformOptions(options.platformOptions, []);
-    const requested = guaranteedCap(caps, 'udid');
+    const requested = getGuaranteedCap(caps, 'udid');
     if (typeof requested === 'string' && requested !== '') {
       await this.assertSimulator(requested).catch((err: Error) => {
         throw new errors.SessionNotCreatedError(err.message);
