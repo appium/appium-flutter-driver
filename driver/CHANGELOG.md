@@ -1,3 +1,13 @@
+## [6.1.2](https://github.com/appium/appium-flutter-driver/compare/v6.1.1...v6.1.2) (2026-12-16)
+
+### Miscellaneous Chores
+
+* **driver:** enable strict TypeScript mode ([#1038](https://github.com/appium/appium-flutter-driver/issues/1038)) ([da2a8ad](https://github.com/appium/appium-flutter-driver/commit/da2a8ad25a566e8de34a924436bb42aca9f43eb7))
+
+### Code Refactoring
+
+* **driver:** put the way commands reach the app behind a transport interface ([#1036](https://github.com/appium/appium-flutter-driver/issues/1036)) ([dcb7f02](https://github.com/appium/appium-flutter-driver/commit/dcb7f02564276e5334c1ed4bc072e2a1161354f9))
+
 ## [6.1.1](https://github.com/appium/appium-flutter-driver/compare/v6.1.0...v6.1.1) (2026-12-16)
 
 ### Reverts
