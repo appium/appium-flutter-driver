@@ -181,7 +181,7 @@ export class FlutterSession {
       const pids = await within(deadline, 'the process lookup', bridge.appPids(appId));
       if (pids === undefined) {
         this.options.log.warn(
-          'The device cannot list processes, so the Dart VM service is not checked to belong to the app',
+          `The device cannot list processes, so the Dart VM service is not checked to belong to the app${bridge.processCheckHint ? `: ${bridge.processCheckHint}` : ''}`,
         );
       } else if (!pids.includes(vm.pid)) {
         throw new AppProcessMismatchError(appId, vm.pid, pids);

@@ -13,7 +13,7 @@ export interface DeviceProcesses {
 /** What the bridge needs from `appium-ios-remotexpc`; tests replace it. */
 export interface RealDeviceTools {
   /**
-   * Opens a local port that reaches a port of the device over usbmux (no tunnel, no root).
+   * Opens a local port that reaches a port of the device over usbmux.
    * @returns The forward, to be stopped when the session ends.
    */
   forwardPort(udid: string, localPort: number, devicePort: number): Promise<{stop(): Promise<void>}>;
@@ -34,8 +34,9 @@ interface RealDeviceBridgeOptions {
 }
 
 /**
- * Real iOS device access through `appium-ios-remotexpc`: the VM service port is forwarded over usbmux, and the app's
- * process is looked up through the device's RemoteXPC tunnel, which the host driver needs for the device anyway.
+ * Real iOS device access through `appium-ios-remotexpc`. The app's process is looked up through the device's RemoteXPC
+ * tunnel, which is the supported setup. The VM service listens on the device's loopback only, which the tunnel cannot
+ * reach, so its port is forwarded over usbmux (as `iproxy` does).
  */
 export class RealDeviceBridge implements DeviceBridge {
   /** The local port and its forward, per device port. */
@@ -47,6 +48,9 @@ export class RealDeviceBridge implements DeviceBridge {
 
   /** @param options The device and, for tests, its operations. */
   constructor(private readonly options: RealDeviceBridgeOptions) {}
+
+  /** Without a tunnel the app's process cannot be listed. */
+  readonly processCheckHint = 'start a RemoteXPC tunnel with `sudo appium driver run xcuitest tunnel-creation`';
 
   /** Forwards a local port to the device port; the same device port keeps its forward, which serves every connection. */
   async forward(devicePort: number): Promise<number> {

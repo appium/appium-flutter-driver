@@ -11,6 +11,8 @@ export class FakeBridge implements DeviceBridge {
   pids?: number[];
   /** Whether the device can list processes; if not, `appPids` has no answer. */
   canListProcesses = true;
+  /** What the warning says to do when `appPids` has no answer. */
+  processCheckHint?: string;
   readonly pidQueries: string[] = [];
   /** Milliseconds `forward` takes (`Infinity` never answers). */
   forwardDelay = 0;
