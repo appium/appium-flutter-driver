@@ -3,6 +3,7 @@ import {describe, it} from 'node:test';
 
 import {launchApp} from '../lib/ios/app.js';
 import {deviceTools} from '../lib/ios/device.js';
+import {noopLog} from './server.js';
 
 type StartDvt = NonNullable<Parameters<typeof deviceTools.launchApp>[4]>;
 
@@ -46,6 +47,6 @@ describe('launchApp', () => {
     t.mock.method(deviceTools, 'launchApp', async () => {
       throw new Error('no tunnel');
     });
-    await assert.rejects(launchApp('udid', 'com.example.app'), /RemoteXPC tunnel.*no tunnel/s);
+    await assert.rejects(launchApp(noopLog as never, 'udid', 'com.example.app'), /RemoteXPC tunnel.*no tunnel/s);
   });
 });

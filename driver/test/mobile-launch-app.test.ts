@@ -9,7 +9,7 @@ import {FlutterDriver} from '../lib/driver.js';
 import {deviceTools} from '../lib/ios/device.js';
 import type {LogMonitor} from '../lib/sessions/log-monitor.js';
 import {startVmServiceLogMonitor} from '../lib/sessions/observatory.js';
-import {FakeVmService, tcpPort} from './server.js';
+import {FakeVmService, noopLog, tcpPort} from './server.js';
 
 // Records the order of proxy calls and newCommandTimeout changes.
 function fakeDriver() {
@@ -344,7 +344,7 @@ for (const context of ['FLUTTER', 'NATIVE_APP']) {
       driver._proxydriver.executeCommand.mock.calls.map((call) => (call.arguments as unknown[])[2]),
       [[{content: 'YQ==', label: 'Android'}], [{content: '/w==', contentType: 'image', mode: 'xpc'}]],
     );
-    const reader = {...driver, _proxydriver: {executeCommand: async () => 'YQ=='}};
+    const reader = {...driver, log: noopLog, _proxydriver: {executeCommand: async () => 'YQ=='}};
     assert.equal(
       await FlutterDriver.prototype.executeCommand.call(reader, 'execute', 'mobile: getClipboard', []),
       'YQ==',
@@ -369,7 +369,7 @@ it('converts iOS XPC text and URLs at the native clipboard boundary', async () =
       'mobile: setClipboard',
       [{...options, content: text}],
     ]);
-    const reader = {...driver, _proxydriver: {executeCommand: async () => text}};
+    const reader = {...driver, log: noopLog, _proxydriver: {executeCommand: async () => text}};
     assert.equal(
       await FlutterDriver.prototype.executeCommand.call(reader, 'execute', 'mobile: getClipboard', [options]),
       content,

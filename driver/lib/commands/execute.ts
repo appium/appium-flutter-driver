@@ -60,7 +60,7 @@ const vmCommandHandlers: CommandMap = {
   launchApp: async (driver, appId: string, opts = {}) => {
     const {arguments: args = [], environment: env = {}} = opts;
     await reconnectAfterAppLaunch.bind(driver)(async () => {
-      await launchApp(driver._internalCaps.udid!, appId, args, env);
+      await launchApp(driver.log, driver._internalCaps.udid!, appId, args, env);
     });
   },
   connectObservatoryWsUrl: async (driver) => {

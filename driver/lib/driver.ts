@@ -9,7 +9,6 @@ import {driverShouldDoProxyCmd, FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME} from 
 import {type Commands, commands, internalCommands} from './commands/index.js';
 import {desiredCapConstraints} from './desired-caps.js';
 import type {FlutterDriverHost} from './driver-host.js';
-import {log as logger} from './logger.js';
 import {normalizePlatformName, PLATFORM} from './platform.js';
 import {reconnectAfterAppLaunch} from './sessions/app-launch.js';
 import {prepareClipboardContent} from './sessions/clipboard-content.js';
@@ -59,7 +58,7 @@ async function executeProxiedCommand(
   } else if (cmd === 'setClipboard') {
     args[0] = prepareClipboardContent(args[0], args[1]);
   }
-  logger.debug(`Executing proxied driver command '${cmd}'`);
+  this.log.debug(`Executing proxied driver command '${cmd}'`);
 
   return runWithCommandTimeout(this, async () => {
     const result = await this._proxydriver?.executeCommand(cmd, ...args);
@@ -268,7 +267,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements Flu
       return await runWithCommandTimeout(this, async () => await this._proxydriver?.executeCommand(cmd, ...args));
     } else if ([`setOrientation`, `getOrientation`, `back`].includes(cmd)) {
       // Use the same native driver methods in every mobile context.
-      logger.debug(`Executing FlutterDriver command '${cmd}'`);
+      this.log.debug(`Executing FlutterDriver command '${cmd}'`);
       return await super.executeCommand(cmd, ...args);
     }
     const isClipboardExecute =

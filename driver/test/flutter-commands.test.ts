@@ -1206,6 +1206,7 @@ describe('Flutter commands', () => {
     it('setContext switches downstream context, manages proxyWebViewActive, and rejects non-FLUTTER on Chromium', async () => {
       const downstreamCalls: string[] = [];
       const driver = {
+        log: noopLog,
         _currentContext: FLUTTER_CONTEXT_NAME,
         _proxyWebViewActive: false,
         _proxydriver: {
@@ -1230,6 +1231,7 @@ describe('Flutter commands', () => {
       assert.deepEqual(downstreamCalls, ['WEBVIEW_1', NATIVE_CONTEXT_NAME, NATIVE_CONTEXT_NAME]);
 
       const desktopDriver = {
+        log: noopLog,
         _currentContext: FLUTTER_CONTEXT_NAME,
         _proxyWebViewActive: false,
         _desktopChromium: {},

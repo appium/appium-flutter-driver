@@ -1,7 +1,6 @@
 import {errors} from 'appium/driver.js';
 
 import type {FlutterDriverHost} from '../driver-host.js';
-import {log} from '../logger.js';
 
 export const FLUTTER_CONTEXT_NAME = `FLUTTER`;
 export const NATIVE_CONTEXT_NAME = `NATIVE_APP`;
@@ -18,20 +17,20 @@ export const setContext = async function (this: FlutterDriverHost, context: stri
     this._proxyWebViewActive = false;
     // Set 'native context' when flutter driver sets the context to FLUTTER_CONTEXT_NAME
     if (this._proxydriver) {
-      log.debug(`Setting downstream drier context to '${NATIVE_CONTEXT_NAME}' in context '${context}'.`);
+      this.log.debug(`Setting downstream drier context to '${NATIVE_CONTEXT_NAME}' in context '${context}'.`);
       await this._proxydriver.setContext(NATIVE_CONTEXT_NAME);
     }
   } else {
     // this case may be 'webview'
     if (this._proxydriver) {
-      log.debug(`Setting downstream drier context to '${context}'.`);
+      this.log.debug(`Setting downstream drier context to '${context}'.`);
       await this._proxydriver.setContext(context);
       this._proxyWebViewActive = true;
     }
   }
   this._currentContext = context;
   if (context === FLUTTER_CONTEXT_NAME) {
-    log.debug(`Downstream driver context is set as 'NATIVE_APP' in 'FLUTTER' context to handle the native app.`);
+    this.log.debug(`Downstream driver context is set as 'NATIVE_APP' in 'FLUTTER' context to handle the native app.`);
   }
 };
 
