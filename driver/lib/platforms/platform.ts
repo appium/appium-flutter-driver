@@ -1,8 +1,7 @@
 import type {AppiumLogger, W3CDriverCaps} from '@appium/types';
 
-import type {IsolateSocket} from '../sessions/isolate_socket.js';
-import type {LogMonitor} from '../sessions/log-monitor.js';
-import type {DesktopChromium} from './chromium-browser.js';
+import type {FlutterTransport} from '../transport.js';
+import type {LogMonitor} from '../vm/log-monitor.js';
 
 /** The native driver (XCUITest, UiAutomator2) that a session proxies its native commands to. */
 export interface NativeDriver {
@@ -50,8 +49,6 @@ export const COMMANDS_WITHOUT_NATIVE_DRIVER: readonly string[] = [
 export interface ConnectOptions {
   /** Drop the device log lines of the previous app run before the lookup. */
   clearLog?: boolean;
-  /** The isolate to prefer when the connection is replaced. */
-  preferredIsolateId?: string | number;
 }
 
 /** A started session of a platform: the native driver and everything the platform keeps for the app. */
@@ -60,13 +57,8 @@ export interface PlatformSession {
   readonly label: string;
   /** The driver that the native commands go to; null when the session has none (desktop). */
   readonly native: NativeDriver | null;
-  /** The browser of a desktop Chromium session. */
-  readonly browser?: DesktopChromium;
-  /**
-   * Whether the session is attached to a Dart VM Service only: no native driver, a fixed endpoint, and a
-   * reconnect that keeps the old connection until the new one is up.
-   */
-  readonly vmOnly: boolean;
+  /** How the Flutter driver commands reach the app. */
+  readonly transport: FlutterTransport;
   /** The commands that the session cannot serve, because it has no native driver. */
   readonly unsupportedCommands: ReadonlySet<string>;
   /** Whether the native driver serves the WebView context requests itself, instead of a proxy of its own. */
@@ -76,9 +68,15 @@ export interface PlatformSession {
   /** The Dart VM Service URL that the latest connection attempt used. */
   readonly vmServiceUrl: string | null;
   /** Connects to the Dart VM Service of the running app. */
-  connect(options?: ConnectOptions): Promise<IsolateSocket>;
+  connect(options?: ConnectOptions): Promise<void>;
   /** Whether the native clipboard takes raw text instead of base64 for this `mobile: setClipboard` payload. */
   usesTextClipboard?(payload: {mode?: string; contentType?: string} | undefined): boolean;
+  /** Opens a URL in the browser; only the browser platforms implement it. */
+  navigate?(url: string): Promise<unknown>;
+  /** Navigates back in the browser; only the browser platforms implement it. */
+  back?(): Promise<unknown>;
+  /** The orientation of the browser window; only the browser platforms implement it. */
+  getOrientation?(): Promise<string>;
   /** Launches the app with the arguments and the environment; only the platforms that can do it implement it. */
   launchApp?(appId: string, args?: string[], env?: Record<string, string>): Promise<void>;
   /** Releases what the platform holds: the log monitor, the port forwarding. */
@@ -90,8 +88,6 @@ export interface StartedPlatform {
   session: PlatformSession;
   /** Capabilities to add to the ones that the session returns, such as the browser version. */
   resultCaps?: Record<string, unknown>;
-  /** The connection to the Dart VM Service; null when the session starts without an app. */
-  socket: IsolateSocket | null;
 }
 
 /** A platform the driver works on (Android, iOS, ...): everything that differs between them. */

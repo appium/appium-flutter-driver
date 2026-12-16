@@ -10,7 +10,7 @@ export const getCurrentContext = async function (this: FlutterDriverHost): Promi
 };
 
 export const setContext = async function (this: FlutterDriverHost, context: string) {
-  if ((this._desktopChromium || this._nativeDesktop) && context !== FLUTTER_CONTEXT_NAME) {
+  if (this._platformSession && !this._platformSession.native && context !== FLUTTER_CONTEXT_NAME) {
     throw new errors.UnsupportedOperationError('Desktop sessions only support the FLUTTER context');
   }
   if ([FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME].includes(context)) {

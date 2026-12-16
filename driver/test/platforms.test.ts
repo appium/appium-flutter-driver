@@ -26,6 +26,6 @@ it('lists the platform names for the unsupported platform error', () => {
 
 it('rejects flutter:launchApp on a platform that cannot launch an app', async () => {
   const session = new AndroidSession({} as never, {}, noopLog as never);
-  const driver = {log: noopLog, _platformSession: session};
+  const driver = {log: noopLog, _platformSession: session, _transport: session.transport};
   await assert.rejects(execute.call(driver as never, 'flutter:launchApp', ['com.example']), /requires an iOS device/);
 });

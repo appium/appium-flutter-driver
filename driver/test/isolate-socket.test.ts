@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import {after, before, it} from 'node:test';
 
 import {execute} from '../lib/commands/execute.js';
-import {IsolateSocket} from '../lib/sessions/isolate_socket.js';
-import {connectSocket, executeElementCommand} from '../lib/sessions/observatory.js';
-import {FakeVmService, noopLog, tcpPort} from './server.js';
+import {executeElementCommand} from '../lib/commands/flutter-driver.js';
+import {IsolateSocket} from '../lib/vm/isolate_socket.js';
+import {connectSocket} from '../lib/vm/observatory.js';
+import {FakeVmService, noopLog, tcpPort, vmTransport} from './server.js';
 
 const sockets: IsolateSocket[] = [];
 let server: FakeVmService;
@@ -85,12 +86,12 @@ it('rejects a pending command when the Dart VM connection closes', {timeout: 500
 it('fails an element command instead of hanging when the Dart VM connection closes', {timeout: 5000}, async () => {
   const logged: string[] = [];
   const driver = {
-    _socket: null as IsolateSocket | null,
+    _transport: vmTransport(),
     log: {...noopLog, errorWithException: (err: Error) => logged.push(err.message)},
   };
-  driver._socket = await connectSocket.call(driver, url, {isolateId: 'isolates/1'});
-  assert.ok(driver._socket);
-  sockets.push(driver._socket);
+  driver._transport.socket = await connectSocket.call(driver, url, {isolateId: 'isolates/1'});
+  assert.ok(driver._transport.socket);
+  sockets.push(driver._transport.socket);
   const finder = Buffer.from(
     JSON.stringify({finderType: 'ByValueKey', keyValueString: 'my_key', keyValueType: 'String'}),
   ).toString('base64url');
@@ -105,15 +106,17 @@ it('fails an element command instead of hanging when the Dart VM connection clos
 it('fails a command that calls the socket directly when the Dart VM connection closes', {timeout: 5000}, async () => {
   const logged: string[] = [];
   const driver = {
-    _socket: null as IsolateSocket | null,
+    _transport: vmTransport(),
     log: {...noopLog, errorWithException: (err: Error) => logged.push(err.message)},
   };
-  driver._socket = await connectSocket.call(driver, url, {isolateId: 'isolates/1'});
-  assert.ok(driver._socket);
-  sockets.push(driver._socket);
+  driver._transport.socket = await connectSocket.call(driver, url, {isolateId: 'isolates/1'});
+  assert.ok(driver._transport.socket);
+  sockets.push(driver._transport.socket);
 
   // enterText returns the socket result as is, without the checks of executeElementCommand.
-  driver._socket.emit('error', {error: Object.assign(new Error('private authentication path'), {code: 'ECONNRESET'})});
+  driver._transport.socket!.emit('error', {
+    error: Object.assign(new Error('private authentication path'), {code: 'ECONNRESET'}),
+  });
   await assert.rejects(
     execute.call(driver, 'flutter:enterText', ['hello']),
     /The Dart VM connection was closed before it replied/,

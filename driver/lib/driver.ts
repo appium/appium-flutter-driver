@@ -5,12 +5,11 @@ import {driverShouldDoProxyCmd, FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME} from 
 import {type Commands, commands, internalCommands} from './commands/index.js';
 import {desiredCapConstraints} from './desired-caps.js';
 import type {FlutterDriverHost} from './driver-host.js';
-import type {DesktopChromium} from './platforms/chromium-browser.js';
 import type {NativeDriver, PlatformSession} from './platforms/platform.js';
 import {reconnectAfterAppLaunch} from './sessions/app-launch.js';
 import {prepareClipboardContent} from './sessions/clipboard-content.js';
-import type {IsolateSocket} from './sessions/isolate_socket.js';
 import {createSession} from './sessions/session.js';
+import type {FlutterTransport} from './transport.js';
 
 type FluttertDriverConstraints = typeof desiredCapConstraints;
 // Need to not proxy in WebView context
@@ -59,20 +58,14 @@ async function executeProxiedCommand(
 // Merged with an interface that types the commands (see the end of the file)
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements FlutterDriverHost {
-  /** @internal The connection to the Dart VM Service. */
-  public _socket: IsolateSocket | null;
   public override locatorStrategies = [`key`, `css selector`];
   /** @internal The native driver (XCUITest or UiAutomator2) that the session proxies to. */
   public _proxydriver: NativeDriver | null;
   /** @internal The platform (Android, iOS) of the session: log monitor, port forwarding, app launch. */
   public _platformSession: PlatformSession | null;
-  /** @internal The browser of a desktop Chromium session. */
-  public get _desktopChromium(): DesktopChromium | undefined {
-    return this._platformSession?.browser;
-  }
-  /** @internal Whether the session is attached to a Dart VM Service only, without a native driver. */
-  public get _nativeDesktop(): boolean {
-    return this._platformSession?.vmOnly ?? false;
+  /** @internal How the Flutter driver commands reach the app: through the Dart VM Service, or a browser. */
+  public get _transport(): FlutterTransport | null {
+    return this._platformSession?.transport ?? null;
   }
   /**
    * The Dart VM Service WebSocket URL (`ws://host:port/[auth-code]/ws`) that the driver connected to.
@@ -89,7 +82,6 @@ export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> impleme
 
   constructor(opts, shouldValidateCaps: boolean) {
     super(opts, shouldValidateCaps);
-    this._socket = null;
     this._platformSession = null;
     this.desiredCapConstraints = desiredCapConstraints;
     this._connectedVmServiceUrl = null;
@@ -117,9 +109,6 @@ export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> impleme
       await session?.stop();
     } finally {
       this._platformSession = null;
-      if (session?.vmOnly) {
-        this._socket = null;
-      }
       this._connectedVmServiceUrl = null;
 
       if (this._proxydriver) {
@@ -136,12 +125,13 @@ export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> impleme
   }
 
   public async setUrl(url: string) {
-    if (!this._desktopChromium) {
+    const session = this._platformSession;
+    if (!session?.navigate) {
       throw new errors.UnsupportedOperationError(
         'URL navigation requires a desktop browser session in the FLUTTER context',
       );
     }
-    await this._desktopChromium.navigate(url);
+    await session.navigate(url);
   }
 
   public async installApp(appPath: string, opts = {}) {
@@ -159,15 +149,15 @@ export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> impleme
   }
 
   public async back() {
-    if (this._desktopChromium) {
-      return this._desktopChromium.back();
+    if (this._platformSession?.back) {
+      return this._platformSession.back();
     }
     return await this._proxydriver?.back();
   }
 
   public async getOrientation(): Promise<string | null> {
-    if (this._desktopChromium) {
-      return this._desktopChromium.getOrientation();
+    if (this._platformSession?.getOrientation) {
+      return this._platformSession.getOrientation();
     }
     return this._proxydriver?.getOrientation() ?? null;
   }

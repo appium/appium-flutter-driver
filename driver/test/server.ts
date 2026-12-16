@@ -4,6 +4,9 @@ import type {AddressInfo} from 'node:net';
 
 import {WebSocketServer, type WebSocket} from 'ws';
 
+import {ChromiumTransport} from '../lib/platforms/chromium-transport.js';
+import {DesktopVmTransport, MobileVmTransport, type VmTransport} from '../lib/vm/vm-transport.js';
+
 export function tcpPort(server: {address(): AddressInfo | string | null}): number {
   const address = server.address();
   assert.ok(address && typeof address === 'object', 'expected a listening TCP server');
@@ -76,3 +79,17 @@ export class FakeVmService extends EventEmitter {
     }
   }
 }
+
+/** A VM transport around a socket, or a partial double of it. */
+export function vmTransport(socket: unknown = null, kind: 'mobile' | 'desktop' = 'mobile') {
+  const transport =
+    kind === 'mobile' ? new MobileVmTransport(noopLog as never) : new DesktopVmTransport(noopLog as never);
+  transport.socket = socket as never;
+  return transport;
+}
+
+/** A transport around a browser double. */
+export const browserTransport = (browser: unknown) => new ChromiumTransport(browser as never);
+
+/** The Dart VM connection of a driver whose session uses a VM transport. */
+export const socketOf = (driver: {_transport: unknown}) => (driver._transport as VmTransport).socket;

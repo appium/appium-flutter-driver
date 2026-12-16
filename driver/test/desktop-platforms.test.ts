@@ -6,6 +6,7 @@ import {errors} from 'appium/driver.js';
 
 import {DesktopChromiumPlatform} from '../lib/platforms/desktop-chromium.js';
 import {NativeDesktopPlatform} from '../lib/platforms/native-desktop.js';
+import type {VmTransport} from '../lib/vm/vm-transport.js';
 import {FakeVmService, noopLog, tcpPort} from './server.js';
 
 const host = (features: string[] = []) => ({log: noopLog, isFeatureEnabled: (name: string) => features.includes(name)});
@@ -41,13 +42,12 @@ describe('DesktopChromiumPlatform', () => {
       return {browserVersion: '1.2.3'};
     });
 
-    const {session, socket, resultCaps} = await start({platformName: 'Windows', browserName: 'MicrosoftEdge'});
+    const {session, resultCaps} = await start({platformName: 'Windows', browserName: 'MicrosoftEdge'});
 
     assert.equal((started[0] as {browserName: string}).browserName, 'MicrosoftEdge');
     assert.deepEqual(resultCaps, {browserVersion: '1.2.3'});
-    assert.equal(socket, null);
+    assert.equal(session.transport.vm, null);
     assert.equal(session.native, null);
-    assert.ok(session.browser);
   });
 
   it('stops the browser driver when it fails to start', async (t) => {
@@ -91,7 +91,8 @@ describe('NativeDesktopPlatform', () => {
     server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}));
     const url = `ws://127.0.0.1:${tcpPort(server.wss)}/ws`;
     try {
-      const {session, socket} = await start({platformName: 'Mac', observatoryWsUri: url});
+      const {session} = await start({platformName: 'Mac', observatoryWsUri: url});
+      const socket = (session.transport as VmTransport).socket;
       assert.equal(socket?.isolateId, 'isolates/1');
       assert.equal(session.vmServiceUrl, url);
       assert.equal(session.native, null);

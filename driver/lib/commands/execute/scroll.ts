@@ -1,12 +1,8 @@
-import {setTimeout as delay} from 'node:timers/promises';
-
 import {errors} from 'appium/driver.js';
 
 import type {FlutterDriverHost} from '../../driver-host.js';
-import {decode} from '../../sessions/base64url.js';
+import {getTransport} from '../flutter-driver.js';
 import {waitFor, waitForTappable} from './wait.js';
-
-type BrowserDriver = NonNullable<FlutterDriverHost['_desktopChromium']>;
 
 const MAX_TIMER_MS = 2_147_483_647;
 
@@ -146,165 +142,26 @@ function createScrollDeadline(timeout?: number) {
   return {remainingMs, waitForReply};
 }
 
-async function scrollUntilInBrowser(
-  browser: BrowserDriver,
-  command: 'waitFor' | 'waitForTappable',
-  center: {dx: number; dy: number},
-  {item, dxScroll = 0, dyScroll = 0, durationMilliseconds: duration = 100, frequency = 60}: ScrollUntilOptions,
-  remainingMs: () => number | undefined,
-) {
-  if (!Number.isFinite(duration) || duration < 0 || !Number.isFinite(frequency) || frequency <= 0) {
-    throw new errors.InvalidArgumentError('Scroll duration must be non-negative and frequency must be positive');
-  }
-  const viewport = await browser.viewportSize();
-  if (!Array.isArray(viewport)) {
-    throw new Error('The browser did not return the viewport dimensions');
-  }
-  const clamp = (coordinate: number, size: number) => Math.max(0, Math.min(size - 1, Math.round(coordinate)));
-  const x = clamp(center.dx, viewport[0]);
-  const y = clamp(center.dy, viewport[1]);
-  const endX = clamp(x + dxScroll, viewport[0]);
-  const endY = clamp(y + dyScroll, viewport[1]);
-  const distance = Math.max(Math.abs(endX - x), Math.abs(endY - y));
-  const steps = Math.max(1, Math.min(distance, Math.round((duration * frequency) / 1000)));
-  const moves = Array.from({length: steps}, (_, i) => ({
-    type: 'pointerMove',
-    x: x + Math.round(((endX - x) * (i + 1)) / steps),
-    y: y + Math.round(((endY - y) * (i + 1)) / steps),
-    duration: Math.round((duration * (i + 1)) / steps) - Math.round((duration * i) / steps),
-  }));
-  const releasePauseMs = 100;
-  const actions = [
-    {type: 'pointerMove', x, y, duration: 0},
-    {type: 'pointerDown', button: 0},
-    ...moves,
-    // Release after the pointer stops so a fling cannot skip the target
-    // while Flutter waits for the next idle frame.
-    {type: 'pause', duration: releasePauseMs},
-    {type: 'pointerUp', button: 0},
-  ];
-  // Flutter has one reply slot. Keep polling it even when ChromeDriver rejects a gesture.
-  const timeout = remainingMs();
-  const result = await browser.execute(
-    {...JSON.parse(decode(item)), command, timeout},
-    async (remainingMs) => {
-      if (duration + releasePauseMs > remainingMs) {
-        return;
-      }
-      try {
-        await browser.performActions([
-          {type: 'pointer', id: 'flutter-scroll', parameters: {pointerType: 'touch'}, actions},
-        ]);
-      } catch {
-        // A rejected sequence may have left a pointer down. Reset before retrying.
-        await browser.releaseActions().catch(() => {});
-      }
-    },
-    null,
-  );
-  if (result.isError) {
-    throw new Error(`Flutter ${command} failed: ${JSON.stringify(result.response)}`);
-  }
-}
-
-const MAX_DESKTOP_FINDER_WAIT_MS = 250;
-
-async function scrollUntilOnNativeDesktop(
-  self: FlutterDriverHost,
-  element: string,
-  wait: typeof waitFor,
-  {item, gesture}: ReturnType<typeof parseScrollUntilOptions>,
-  {remainingMs, waitForReply}: ReturnType<typeof createScrollDeadline>,
-) {
-  // A newly built item can still be outside the hit-test area. Check the finder before each drag.
-  const gestureFits = (ms?: number) => ms === undefined || gesture.durationMilliseconds < ms;
-  for (;;) {
-    const ms = remainingMs();
-    if (!gestureFits(ms)) {
-      await waitForReply(wait(self, item, ms, ms), ms);
-      return;
-    }
-
-    // Reserve enough of the command timeout for the next drag.
-    const finderBudget = (ms ?? Infinity) - gesture.durationMilliseconds;
-    const probeMs = Math.min(MAX_DESKTOP_FINDER_WAIT_MS, Math.max(1, finderBudget));
-    try {
-      await waitForReply(wait(self, item, probeMs, ms), ms);
-      return;
-    } catch (error) {
-      if (!(error instanceof errors.TimeoutError)) {
-        throw error;
-      }
-    }
-
-    const dragMs = remainingMs();
-    if (gestureFits(dragMs)) {
-      await waitForReply(scroll(self, element, gesture, dragMs), dragMs);
-    }
-  }
-}
-
-async function scrollUntilOnMobile(
-  self: FlutterDriverHost,
-  element: string,
-  wait: typeof waitFor,
-  {item, gesture}: ReturnType<typeof parseScrollUntilOptions>,
-  {remainingMs, waitForReply}: ReturnType<typeof createScrollDeadline>,
-) {
-  // Observe the finder immediately so a failure during a gesture is retained.
-  const finderTimeout = remainingMs();
-  const target = wait(self, item, finderTimeout, finderTimeout);
-  let pending = true;
-  const finishWait = () => {
-    pending = false;
-  };
-  void target.then(finishWait, finishWait);
-  while (pending) {
-    const ms = remainingMs();
-    if (ms !== undefined && gesture.durationMilliseconds >= ms) {
-      await waitForReply(target, ms);
-      break;
-    }
-    try {
-      await waitForReply(scroll(self, element, gesture, ms), ms);
-    } catch (error) {
-      if (error instanceof errors.TimeoutError || error instanceof errors.InvalidArgumentError) {
-        throw error;
-      }
-      // A transient gesture error can be retried while the finder is pending.
-      await delay(Math.min(10, remainingMs() ?? 10));
-    }
-  }
-  await target;
-}
-
 const scrollUntil =
   (wait: typeof waitFor, command: 'waitFor' | 'waitForTappable') =>
   async (self: FlutterDriverHost, element: string, opts: ScrollUntilOptions) => {
     const options = parseScrollUntilOptions(opts);
-    const {item, alignment, timeout} = options;
+    const {item, alignment, gesture, timeout} = options;
     // FIXME: Introduce a shared finite default for mobile and Chromium in a future breaking release.
     const deadline = createScrollDeadline(timeout);
-    if (self._desktopChromium) {
-      const center = await self._executeElementCommand(
-        'get_offset',
-        element,
-        {
-          offsetType: 'center',
-          timeout: deadline.remainingMs(),
-        },
-        null,
-      );
-      await scrollUntilInBrowser(self._desktopChromium, command, center, opts, deadline.remainingMs);
-      return scrollIntoView(self, item, {alignment, timeout: deadline.remainingMs()}, null);
-    }
-    if (self._nativeDesktop) {
-      await scrollUntilOnNativeDesktop(self, element, wait, options, deadline);
-    } else {
-      await scrollUntilOnMobile(self, element, wait, options, deadline);
-    }
-    const ms = deadline.remainingMs();
-    return deadline.waitForReply(scrollIntoView(self, item, {alignment, timeout: ms}, ms), ms);
+    return await getTransport(self).scrollUntil({
+      command,
+      element,
+      item,
+      options: opts,
+      gesture,
+      remainingMs: deadline.remainingMs,
+      waitForReply: deadline.waitForReply,
+      wait: (ms, replyTimeout) => wait(self, item, ms, replyTimeout ?? undefined),
+      drag: (ms) => scroll(self, element, gesture, ms),
+      centerOf: (ms) => self._executeElementCommand('get_offset', element, {offsetType: 'center', timeout: ms}, null),
+      intoView: (ms, replyTimeout) => scrollIntoView(self, item, {alignment, timeout: ms}, replyTimeout),
+    });
   };
 
 export const scrollUntilVisible = scrollUntil(waitFor, 'waitFor');

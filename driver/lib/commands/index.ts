@@ -1,8 +1,8 @@
-import {executeElementCommand, executeGetIsolateCommand, executeGetVMCommand} from '../sessions/observatory.js';
 import {getClipboard, setClipboard} from './clipboard.js';
 import {getContexts, getCurrentContext, setContext} from './context.js';
 import {clear, click, getText, setValue} from './element.js';
 import {execute} from './execute.js';
+import {executeElementCommand, executeGetIsolateCommand, executeGetVMCommand} from './flutter-driver.js';
 import {getScreenshot} from './screen.js';
 
 /**

@@ -1,7 +1,7 @@
 import {errors} from 'appium/driver.js';
 
 import type {FlutterDriverHost} from '../../driver-host.js';
-import {FlutterCommandTimeoutError} from '../../sessions/errors.js';
+import {FlutterCommandTimeoutError} from '../../vm/errors.js';
 
 const DEFAULT_CHECK_CONDITION_TIMEOUT_MS = 5000;
 

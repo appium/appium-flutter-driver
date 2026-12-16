@@ -2,12 +2,12 @@ import {errors} from 'appium/driver.js';
 
 import type {FlutterDriverHost} from '../driver-host.js';
 import {reconnectAfterAppLaunch} from '../sessions/app-launch.js';
-import {normalizeIsolateId} from '../sessions/isolate_socket.js';
-import {sendFlutterCommand} from '../sessions/observatory.js';
 import {reConnectFlutterDriver} from '../sessions/session.js';
+import {normalizeIsolateId} from '../vm/isolate_socket.js';
 import {assertVisible, assertNotVisible, assertTappable, type FinderInput} from './assertions.js';
 import {longTap, scroll, scrollIntoView, scrollUntilVisible, scrollUntilTapable} from './execute/scroll.js';
 import {checkCondition, waitFor, waitForAbsent, waitForTappable, type WaitCondition} from './execute/wait.js';
+import {getTransport, getVmService, sendFlutterCommand} from './flutter-driver.js';
 
 const flutterCommandRegex = /^[\s]*flutter[\s]*:(.+)/;
 
@@ -70,14 +70,15 @@ const vmCommandHandlers: CommandMap = {
   getVMInfo: async (driver) => await driver._executeGetVMCommand(),
   setIsolateId: async (driver, isolateId: string) => {
     const id = normalizeIsolateId(isolateId);
-    const isolate = await driver._socket!.getIsolate(id);
-    driver._socket!.isolateId = id;
+    const vm = getVmService(driver);
+    const isolate = await vm.getIsolate(id);
+    vm.isolateId = id;
     return isolate;
   },
   getIsolate: async (driver, isolateId?: string) =>
-    await driver._executeGetIsolateCommand(isolateId || driver._socket!.isolateId!),
+    await driver._executeGetIsolateCommand(isolateId || getVmService(driver).isolateId),
   clearTimeline: async (driver) => {
-    const response = await driver._socket!.call('clearVMTimeline');
+    const response = await getVmService(driver).call('clearVMTimeline');
     if (response?.type !== 'Success') {
       throw new Error(`Could not clear timeline, response was ${JSON.stringify(response)}`);
     }
@@ -85,28 +86,7 @@ const vmCommandHandlers: CommandMap = {
 };
 
 const commandHandlers: CommandMap = {
-  forceGC: async (driver) => {
-    if (driver._desktopChromium) {
-      await driver._desktopChromium.collectGarbage();
-      return;
-    }
-    if (driver._nativeDesktop) {
-      const result = await driver._socket!.call('getAllocationProfile', {
-        isolateId: driver._socket!.isolateId,
-        gc: true,
-      });
-      if (result?.type !== 'AllocationProfile') {
-        throw new Error('The Dart VM did not return an allocation profile after garbage collection');
-      }
-      return;
-    }
-    const response = (await driver._socket!.call('_collectAllGarbage', {
-      isolateId: driver._socket!.isolateId,
-    })) as {type: string};
-    if (response.type !== 'Success') {
-      throw new Error(`Could not forceGC, response was ${JSON.stringify(response)}`);
-    }
-  },
+  forceGC: async (driver) => await getTransport(driver).forceGC(),
   checkHealth: async (driver) => (await driver._executeElementCommand('get_health')).status,
   // The Dart VM Service WebSocket URL the driver discovered + connected to (ws://host:port/[auth-code]/ws), or
   // null if not connected. Lets an external client attach its own Dart VM Service connection.
@@ -238,17 +218,18 @@ export const execute = async function (this: FlutterDriverHost, rawCommand: stri
   }
 
   const command = matching[1].trim();
-  if (this._desktopChromium && command === 'getClipboard') {
-    return this._desktopChromium.clipboard(args[0]);
+  const clipboard = this._transport?.clipboard?.bind(this._transport);
+  if (clipboard && command === 'getClipboard') {
+    return clipboard(args[0]);
   }
-  if (this._desktopChromium && command === 'setClipboard') {
+  if (clipboard && command === 'setClipboard') {
     const [content, contentType] = args;
     if (typeof content !== 'string') {
       throw new errors.InvalidArgumentError('setClipboard expects a base64-encoded string');
     }
-    return this._desktopChromium.clipboard(contentType, content);
+    return clipboard(contentType, content);
   }
-  if (Object.hasOwn(vmCommandHandlers, command) && this._desktopChromium) {
+  if (Object.hasOwn(vmCommandHandlers, command) && !this._transport?.vm) {
     throw new errors.UnsupportedOperationError(`${rawCommand} requires a mobile app or a Dart VM Service connection`);
   }
   const handlers = Object.hasOwn(vmCommandHandlers, command) ? vmCommandHandlers : commandHandlers;

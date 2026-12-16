@@ -16,5 +16,8 @@
 - Platform specifics (native driver, VM service port pinning, port forwarding, app launch, the desktop
   browser) live in `lib/platforms/`. The driver and the commands use `PlatformSession`; to add a platform, implement `Platform`
   and register it in `lib/platforms/index.ts`.
+- Commands reach the app through `FlutterTransport` (`lib/transport.ts`): the Dart VM Service code lives in
+  `lib/vm/`, the browser one in `lib/platforms/`. A command that differs per transport becomes a transport
+  method, not a check of the platform.
 - Keep component descriptions and the paths they own in sync with the code.
 - Preview the diagrams with `npx likec4 start architecture`.

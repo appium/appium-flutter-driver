@@ -8,8 +8,8 @@ import {XCUITestDriver} from 'appium-xcuitest-driver';
 
 import {FlutterDriver} from '../lib/driver.js';
 import {IosPlatform, IosSession} from '../lib/platforms/ios.js';
-import type {LogMonitor} from '../lib/sessions/log-monitor.js';
-import {startVmServiceLogMonitor} from '../lib/sessions/observatory.js';
+import type {LogMonitor} from '../lib/vm/log-monitor.js';
+import {startVmServiceLogMonitor} from '../lib/vm/observatory.js';
 import {FakeVmService, noopLog, tcpPort} from './server.js';
 
 type Capabilities = Record<string, unknown>;
@@ -185,10 +185,11 @@ it('waits for a pinned port the engine has not opened yet', async () => {
   let server: FakeVmService | undefined;
 
   try {
-    const socket = await sessionOf(caps).connect();
+    const session = sessionOf(caps);
+    await session.connect();
     server = await vmService;
-    assert.equal(socket.isolateId, 'isolates/ui');
-    socket.dispose();
+    assert.equal(session.transport.socket?.isolateId, 'isolates/ui');
+    session.transport.dispose();
   } finally {
     server ??= await vmService;
     for (const client of server.wss.clients) {
