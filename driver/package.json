@@ -18,9 +18,7 @@
   },
   "files": [
     "lib",
-    "build",
-    "!build/tsconfig.tsbuildinfo",
-    "!build/test",
+    "build/lib",
     "LICENSE",
     "scripts"
   ],
