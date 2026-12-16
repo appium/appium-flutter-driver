@@ -2,14 +2,11 @@
   "$schema": "https://json.schemastore.org/tsconfig",
   "extends": "@appium/tsconfig/tsconfig.json",
   "compilerOptions": {
-    "esModuleInterop": true,
     "outDir": "build",
     "rootDir": ".",
-    "types": ["node"],
     "strict": true,
     "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "noImplicitOverride": true
+    "moduleResolution": "NodeNext"
   },
   "include": ["lib", "test"]
 }
