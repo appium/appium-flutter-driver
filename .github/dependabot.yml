@@ -17,18 +17,6 @@ updates:
     directory: "/example/nodejs"
     schedule:
       interval: "weekly"
-  - package-ecosystem: "npm"
-    directory: "/finder/nodejs"
-    schedule:
-      interval: "weekly"
-  - package-ecosystem: "pip"
-    directory: "/finder/python"
-    schedule:
-      interval: "weekly"
-  - package-ecosystem: "bundler"
-    directory: "/finder/ruby"
-    schedule:
-      interval: "weekly"
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
