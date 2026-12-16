@@ -8,7 +8,7 @@ import {errors} from 'appium/driver.js';
 import {execute} from '../lib/commands/execute.js';
 import {scrollUntilTapable} from '../lib/commands/execute/scroll.js';
 import {FlutterDriver} from '../lib/driver.js';
-import {DesktopChromium} from '../lib/sessions/desktop-chromium.js';
+import {DesktopChromium} from '../lib/platforms/chromium-browser.js';
 import {FlutterCommandTimeoutError} from '../lib/sessions/errors.js';
 import {executeElementCommand} from '../lib/sessions/observatory.js';
 

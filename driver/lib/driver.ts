@@ -5,13 +5,11 @@ import {driverShouldDoProxyCmd, FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME} from 
 import {type Commands, commands, internalCommands} from './commands/index.js';
 import {desiredCapConstraints} from './desired-caps.js';
 import type {FlutterDriverHost} from './driver-host.js';
-import {normalizePlatformName} from './platform.js';
+import type {DesktopChromium} from './platforms/chromium-browser.js';
 import type {NativeDriver, PlatformSession} from './platforms/platform.js';
 import {reconnectAfterAppLaunch} from './sessions/app-launch.js';
 import {prepareClipboardContent} from './sessions/clipboard-content.js';
-import type {DesktopChromium} from './sessions/desktop-chromium.js';
 import type {IsolateSocket} from './sessions/isolate_socket.js';
-import {detachNativeDesktop} from './sessions/native-desktop.js';
 import {createSession} from './sessions/session.js';
 
 type FluttertDriverConstraints = typeof desiredCapConstraints;
@@ -43,11 +41,7 @@ async function executeProxiedCommand(
   isClipboardExecute: boolean,
 ) {
   const payload = isClipboardExecute ? args[1]?.[0] : undefined;
-  // XCUITest's RemoteXPC pasteboard uses raw strings for text and URLs.
-  const xpcText =
-    payload?.mode === 'xpc' &&
-    normalizePlatformName(this._internalCaps.platformName) === 'ios' &&
-    [undefined, 'plaintext', 'url'].includes(payload.contentType);
+  const xpcText = isClipboardExecute && Boolean(this._platformSession?.usesTextClipboard?.(payload));
   if (isClipboardExecute && mobileMethod === 'setClipboard') {
     const content = prepareClipboardContent(payload?.content, payload?.contentType, xpcText);
     args[1] = [{...payload, content}, ...args[1].slice(1)];
@@ -62,14 +56,9 @@ async function executeProxiedCommand(
   });
 }
 
-const desktopUnsupportedCommands = new Set(['installApp', 'activateApp', 'terminateApp', 'setOrientation']);
-const vmOnlyUnsupportedCommands = new Set(['back', 'getOrientation', 'getClipboard', 'setClipboard']);
-
 // Merged with an interface that types the commands (see the end of the file)
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements FlutterDriverHost {
-  /** @internal VM-only desktop attach without a proxy driver. Exclusive with `_desktopChromium`; reset on deletion. */
-  public _nativeDesktop = false;
   /** @internal The connection to the Dart VM Service. */
   public _socket: IsolateSocket | null;
   public override locatorStrategies = [`key`, `css selector`];
@@ -77,8 +66,14 @@ export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> impleme
   public _proxydriver: NativeDriver | null;
   /** @internal The platform (Android, iOS) of the session: log monitor, port forwarding, app launch. */
   public _platformSession: PlatformSession | null;
-  /** @internal The browser of a desktop session. */
-  public _desktopChromium?: DesktopChromium;
+  /** @internal The browser of a desktop Chromium session. */
+  public get _desktopChromium(): DesktopChromium | undefined {
+    return this._platformSession?.browser;
+  }
+  /** @internal Whether the session is attached to a Dart VM Service only, without a native driver. */
+  public get _nativeDesktop(): boolean {
+    return this._platformSession?.vmOnly ?? false;
+  }
   /**
    * The Dart VM Service WebSocket URL (`ws://host:port/[auth-code]/ws`) that the driver connected to.
    * `flutter:getVMServiceUrl` returns it, so a client can attach to the same VM Service.
@@ -117,31 +112,25 @@ export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> impleme
     this.log.info(`Deleting Flutter Driver session`);
 
     this.log.info('Cleanup the platform session');
+    const session = this._platformSession;
     try {
-      await this._platformSession?.stop();
+      await session?.stop();
     } finally {
       this._platformSession = null;
-    }
-
-    if (this._nativeDesktop) {
-      detachNativeDesktop.call(this);
-    }
-    this._connectedVmServiceUrl = null;
-
-    if (this._proxydriver) {
-      this.log.info('Deleting the proxy driver session.');
-      try {
-        await this._proxydriver.deleteSession(this.sessionId || undefined);
-      } catch (e) {
-        this.log.warn(e.message);
+      if (session?.vmOnly) {
+        this._socket = null;
       }
-      this._proxydriver = null;
-    }
+      this._connectedVmServiceUrl = null;
 
-    try {
-      await this._desktopChromium?.stop();
-    } finally {
-      this._desktopChromium = undefined;
+      if (this._proxydriver) {
+        this.log.info('Deleting the proxy driver session.');
+        try {
+          await this._proxydriver.deleteSession(this.sessionId || undefined);
+        } catch (e) {
+          this.log.warn(e.message);
+        }
+        this._proxydriver = null;
+      }
       await super.deleteSession();
     }
   }
@@ -203,15 +192,11 @@ export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> impleme
 
   public override async executeCommand(cmd: string, ...args: any[]) {
     const mobileMethod = getMobileMethodName(cmd, args[0]);
-    if (this._nativeDesktop || this._desktopChromium) {
-      if (
-        mobileMethod ||
-        desktopUnsupportedCommands.has(cmd) ||
-        (this._nativeDesktop && vmOnlyUnsupportedCommands.has(cmd))
-      ) {
-        const mode = this._nativeDesktop ? 'VM-only native desktop' : 'desktop Chromium';
+    const session = this._platformSession;
+    if (session && !session.native) {
+      if (mobileMethod || session.unsupportedCommands.has(cmd)) {
         throw new errors.UnsupportedOperationError(
-          `${mobileMethod ? `mobile:${mobileMethod}` : cmd} is not supported in a ${mode} session`,
+          `${mobileMethod ? `mobile:${mobileMethod}` : cmd} is not supported in a ${session.label} session`,
         );
       }
       return super.executeCommand(cmd, ...args);

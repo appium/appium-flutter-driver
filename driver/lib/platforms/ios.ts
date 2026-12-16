@@ -6,13 +6,20 @@ import type {W3CDriverCaps} from '@appium/types';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
 import {net as appiumNet} from 'appium/support.js';
 
-import {PLATFORM} from '../platform.js';
+import {normalizePlatformName} from '../platform.js';
 import type {IsolateSocket} from '../sessions/isolate_socket.js';
 import {DEFAULT_BACKOFF_TIME_MS, DEFAULT_MAX_RETRY_COUNT} from '../sessions/log-monitor.js';
 import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from '../sessions/observatory.js';
 import {deviceTools} from './ios-device.js';
 import {MobileSession} from './mobile-session.js';
-import type {ConnectOptions, Platform, PlatformHost, PlatformSession, StartedPlatform} from './platform.js';
+import type {
+  ConnectOptions,
+  Platform,
+  PlatformCaps,
+  PlatformHost,
+  PlatformSession,
+  StartedPlatform,
+} from './platform.js';
 
 const LOCALHOST = `127.0.0.1`;
 const activeForwardingSockets = new WeakMap<net.Server, Set<net.Socket>>();
@@ -27,6 +34,7 @@ const isPortPinned = (caps: Record<string, any>) =>
 
 /** An iOS session: XCUITest serves the native commands; a real device's VM service port is forwarded over usbmux. */
 export class IosSession extends MobileSession<XCUITestDriver> implements PlatformSession {
+  public readonly label = 'iOS';
   /** @inheritdoc */
   public readonly servesWebViewItself = true;
   private localServer: net.Server | null = null;
@@ -107,6 +115,11 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
     this.log.info(`Running on iOS real device`);
     await this.forwardPort(localPort, Number(remotePort));
     return urlObject.toJSON();
+  }
+
+  /** XCUITest's RemoteXPC pasteboard takes raw strings for text and URLs. */
+  public usesTextClipboard(payload: {mode?: string; contentType?: string} | undefined): boolean {
+    return payload?.mode === 'xpc' && [undefined, 'plaintext', 'url'].includes(payload.contentType);
   }
 
   /**
@@ -247,8 +260,10 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
 /** iOS: XCUITest as the native driver, the VM service port pinned through the launch arguments. */
 export class IosPlatform implements Platform {
   /** Whether the platform name is `ios`. */
-  public matches(platformName: string): boolean {
-    return platformName === PLATFORM.IOS;
+  public readonly platformNames = ['ios'];
+
+  public matches(caps: PlatformCaps): boolean {
+    return normalizePlatformName(caps.platformName) === 'ios';
   }
 
   /** Starts the XCUITest session and connects to the Dart VM Service. */

@@ -29,11 +29,11 @@ import {FlutterDriver} from '../lib/driver.js';
 import {AndroidSession} from '../lib/platforms/android.js';
 import {deviceTools} from '../lib/platforms/ios-device.js';
 import {IosSession} from '../lib/platforms/ios.js';
+import {nativeDesktopEndpoint} from '../lib/platforms/native-desktop.js';
 import type {PlatformSession} from '../lib/platforms/platform.js';
 import {FlutterCommandTimeoutError} from '../lib/sessions/errors.js';
 import type {IsolateSocket} from '../lib/sessions/isolate_socket.js';
 import type {LogEntry} from '../lib/sessions/log-monitor.js';
-import {nativeDesktopEndpoint} from '../lib/sessions/native-desktop.js';
 import {connectSocket, executeElementCommand, startVmServiceLogMonitor} from '../lib/sessions/observatory.js';
 import {FakeVmService, noopLog, tcpPort} from './server.js';
 

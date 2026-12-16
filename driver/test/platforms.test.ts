@@ -3,15 +3,25 @@ import {it} from 'node:test';
 
 import {execute} from '../lib/commands/execute.js';
 import {AndroidPlatform, AndroidSession} from '../lib/platforms/android.js';
-import {findPlatform} from '../lib/platforms/index.js';
+import {DesktopChromiumPlatform} from '../lib/platforms/desktop-chromium.js';
+import {findPlatform, listPlatformNames} from '../lib/platforms/index.js';
 import {IosPlatform} from '../lib/platforms/ios.js';
+import {NativeDesktopPlatform} from '../lib/platforms/native-desktop.js';
 import {noopLog} from './server.js';
 
-it('finds the platform of a platform name in any case', () => {
-  assert.ok(findPlatform('Android') instanceof AndroidPlatform);
-  assert.ok(findPlatform('iOS') instanceof IosPlatform);
-  assert.equal(findPlatform('Plan9'), undefined);
-  assert.equal(findPlatform(undefined), undefined);
+it('finds the platform that the capabilities request', () => {
+  assert.ok(findPlatform({platformName: 'Android'}) instanceof AndroidPlatform);
+  assert.ok(findPlatform({platformName: 'iOS'}) instanceof IosPlatform);
+  assert.ok(findPlatform({platformName: 'Mac'}) instanceof NativeDesktopPlatform);
+  assert.ok(findPlatform({platformName: 'Windows'}) instanceof NativeDesktopPlatform);
+  assert.ok(findPlatform({platformName: 'Mac', browserName: 'chrome'}) instanceof DesktopChromiumPlatform);
+  assert.ok(findPlatform({platformName: 'Linux'}) instanceof DesktopChromiumPlatform);
+  assert.equal(findPlatform({platformName: 'Plan9'}), undefined);
+  assert.equal(findPlatform({}), undefined);
+});
+
+it('lists the platform names for the unsupported platform error', () => {
+  assert.deepEqual(listPlatformNames(), ['android', 'ios', 'mac', 'windows', 'linux']);
 });
 
 it('rejects flutter:launchApp on a platform that cannot launch an app', async () => {

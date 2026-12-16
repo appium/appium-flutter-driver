@@ -1,18 +1,26 @@
 import type {StringRecord, W3CDriverCaps} from '@appium/types';
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 
-import {PLATFORM} from '../platform.js';
+import {normalizePlatformName} from '../platform.js';
 import type {IsolateSocket} from '../sessions/isolate_socket.js';
 import type {LogMonitor} from '../sessions/log-monitor.js';
 import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from '../sessions/observatory.js';
 import {MobileSession} from './mobile-session.js';
-import type {ConnectOptions, Platform, PlatformHost, PlatformSession, StartedPlatform} from './platform.js';
+import type {
+  ConnectOptions,
+  Platform,
+  PlatformCaps,
+  PlatformHost,
+  PlatformSession,
+  StartedPlatform,
+} from './platform.js';
 
 const VM_SERVICE_PORT_EXTRA = `vm-service-port`;
 const DISABLE_SERVICE_AUTH_CODES_EXTRA = `disable-service-auth-codes`;
 
 /** An Android session: UiAutomator2 serves the native commands, and the Dart VM Service is reached through adb. */
 export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> implements PlatformSession {
+  public readonly label = 'Android';
   /** @inheritdoc */
   public readonly servesWebViewItself = false;
   private forwardedPort: string | null = null;
@@ -115,8 +123,10 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
 /** Android: UiAutomator2 as the native driver, the VM service port pinned through launch intent extras. */
 export class AndroidPlatform implements Platform {
   /** Whether the platform name is `android`. */
-  public matches(platformName: string): boolean {
-    return platformName === PLATFORM.ANDROID;
+  public readonly platformNames = ['android'];
+
+  public matches(caps: PlatformCaps): boolean {
+    return normalizePlatformName(caps.platformName) === 'android';
   }
 
   /** Starts the UiAutomator2 session and connects to the Dart VM Service. */
