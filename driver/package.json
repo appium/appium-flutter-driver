@@ -55,7 +55,7 @@
   },
   "devDependencies": {
     "@appium/oxc-config": "^1.1.0",
-    "@appium/semantic-release-config": "^1.1.0",
+    "@appium/semantic-release-config": "^2.0.0",
     "@appium/tsconfig": "^1.2.0",
     "@appium/types": "^3.0.0",
     "@semantic-release/commit-analyzer": "^13.0.1",
