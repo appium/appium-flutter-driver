@@ -1,3 +1,9 @@
+## [6.0.4](https://github.com/appium/appium-flutter-driver/compare/v6.0.3...v6.0.4) (2026-12-16)
+
+### Miscellaneous Chores
+
+* **driver:** drop lodash and portscanner ([#1028](https://github.com/appium/appium-flutter-driver/issues/1028)) ([bc1b582](https://github.com/appium/appium-flutter-driver/commit/bc1b582a3293f13c79d2194aa7b44fa681ec1b01))
+
 ## [6.0.3](https://github.com/appium/appium-flutter-driver/compare/v6.0.2...v6.0.3) (2026-12-16)
 
 ### Miscellaneous Chores
