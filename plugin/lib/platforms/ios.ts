@@ -5,6 +5,7 @@ import {
   assertKnownPlatformOptions,
   type CapsSource,
   patchCapability,
+  getRequestCap,
   getResultCap,
   type W3CCaps,
 } from '../capabilities.js';
@@ -31,7 +32,7 @@ export interface IosPlatformOptions {
   /** Whether the UDID is a simulator's, when the host driver does not say; by default the shape of the UDID decides. */
   isSimulatorUdid?: (udid: string) => boolean;
   /** Creates the device bridge; the simulator or the real device one by default. */
-  createBridge?: (spec: {udid: string; simulator: boolean}) => DeviceBridge;
+  createBridge?: (spec: {udid: string; simulator: boolean; deviceSetPath?: string}) => DeviceBridge;
 }
 
 /**
@@ -55,7 +56,7 @@ export class IosPlatform implements Platform {
     assertKnownPlatformOptions(options.platformOptions, []);
     return {
       pinVmServicePort: pinIosVmServicePort,
-      attach: async ({resultCaps, hostDriver}: PlatformAttachment): Promise<PlatformDevice> => {
+      attach: async ({resultCaps, requestCaps, hostDriver}: PlatformAttachment): Promise<PlatformDevice> => {
         const udid = getResultCap(resultCaps, 'udid');
         if (!udid) {
           throw new Error('The XCUITest driver did not report the UDID of the device');
@@ -63,10 +64,14 @@ export class IosPlatform implements Platform {
         // The host driver knows which one it chose; the UDID's shape is the answer when it does not say
         const real = (hostDriver as {isRealDevice?: () => unknown} | undefined)?.isRealDevice?.();
         const simulator = typeof real === 'boolean' ? !real : (this.options.isSimulatorUdid ?? isSimulatorUdid)(udid);
+        const requested = getRequestCap(requestCaps, 'simulatorDevicesSetPath');
+        const deviceSetPath =
+          getResultCap(resultCaps, 'simulatorDevicesSetPath') ??
+          (typeof requested === 'string' ? requested : undefined);
         const bridge =
-          this.options.createBridge?.({udid, simulator}) ??
+          this.options.createBridge?.({udid, simulator, ...(deviceSetPath === undefined ? {} : {deviceSetPath})}) ??
           (simulator
-            ? new SimulatorBridge({udid})
+            ? new SimulatorBridge({udid, deviceSetPath})
             : new RealDeviceBridge({udid, allocatePort: this.options.allocatePort}));
         return {bridge, appIdCap: 'bundleId', scripts: {launchApp}};
       },

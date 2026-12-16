@@ -10,6 +10,8 @@ export interface SimulatorTools {
 interface SimulatorBridgeOptions {
   /** UDID of the simulator. */
   udid: string;
+  /** The device set that holds the simulator (`appium:simulatorDevicesSetPath`); the default one when absent. */
+  deviceSetPath?: string;
   /** The simulator operations; `@appium/coresim` by default, loaded when first needed. */
   tools?: SimulatorTools;
 }
@@ -26,7 +28,7 @@ export class SimulatorBridge implements DeviceBridge {
 
   /** The ids of the processes of the app, from the simulator's launch services. */
   async appPids(appId: string): Promise<number[]> {
-    const tools = this.options.tools ?? (await loadSimulatorTools());
+    const tools = this.options.tools ?? (await loadSimulatorTools(this.options.deviceSetPath));
     const processes = await tools.listProcesses(this.options.udid);
     return processes.filter((p) => p.group === 'UIKitApplication' && p.name === appId).map((p) => p.pid);
   }
@@ -45,10 +47,10 @@ export function isSimulatorUdid(udid: string): boolean {
 }
 
 /** Loads `@appium/coresim`, which is an optional dependency: it is needed for iOS simulators only. */
-async function loadSimulatorTools(): Promise<SimulatorTools> {
+async function loadSimulatorTools(deviceSetPath?: string): Promise<SimulatorTools> {
   try {
     const {NativeSimctl} = await import('@appium/coresim');
-    return new NativeSimctl();
+    return new NativeSimctl(deviceSetPath === undefined ? undefined : {deviceSetPath});
   } catch (err) {
     throw new Error(
       `iOS simulators need the optional dependency '@appium/coresim' (macOS only): ${(err as Error).message}`,

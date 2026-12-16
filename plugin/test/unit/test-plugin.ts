@@ -9,6 +9,7 @@ type BridgeSpec = {
   platform: 'android' | 'ios';
   udid?: string;
   simulator?: boolean;
+  deviceSetPath?: string;
   adbPort?: number;
   remoteAdbHost?: string;
 };
