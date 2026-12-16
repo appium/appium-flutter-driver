@@ -44,7 +44,7 @@ describe('SimulatorBridge', () => {
 describe('isSimulator', () => {
   it('knows the simulators of this host', async () => {
     assert.equal(await isSimulator('SIM-2', tools()), true);
-    assert.equal(await isSimulator('00008030-001A', tools()), false);
+    assert.equal(await isSimulator('REAL-DEVICE-1', tools()), false);
   });
 
   it('fails when the simulator tools do', async () => {

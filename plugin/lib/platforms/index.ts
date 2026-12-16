@@ -8,5 +8,5 @@ import type {Platform} from './platform.js';
  * @param env.allocatePort A free port on this host.
  */
 export function builtInPlatforms(env: {allocatePort: () => Promise<number>}): Platform[] {
-  return [new AndroidPlatform(env), new IosPlatform()];
+  return [new AndroidPlatform(env), new IosPlatform(env)];
 }

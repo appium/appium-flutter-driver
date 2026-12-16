@@ -11,7 +11,7 @@ import * as scenarios from './scenarios.mts';
 const platform = process.env.FLUTTER_TEST_PLATFORM;
 assert.ok(platform === 'android' || platform === 'ios', 'FLUTTER_TEST_PLATFORM must be android or ios');
 assert.ok(process.env.FLUTTER_TEST_APP, 'FLUTTER_TEST_APP must point to the app under test');
-const appId = platform === 'android' ? {appId: 'io.appium.flutter_test_app'} : {bundleId: 'io.appium.flutterTestApp'};
+const appId = platform === 'android' ? {appId: 'io.appium.flutter_test_app'} : {bundleId: process.env.FLUTTER_TEST_BUNDLE_ID ?? 'io.appium.flutterTestApp'};
 
 // Session creation (app install, UiAutomator2 server or WebDriverAgent) is slow; the steps have their own limits
 test(`${platform} Flutter plugin commands`, {timeout: 20 * 60_000}, async (t) => {

@@ -125,7 +125,7 @@ describe('FlutterPlugin', () => {
         env: {A: '1'},
       });
       assert.equal('appium:optionalIntentArguments' in seen[0].alwaysMatch, false);
-      assert.deepEqual(plugin.bridgeSpecs, [{platform: 'ios', udid: 'SIM-1'}]);
+      assert.deepEqual(plugin.bridgeSpecs, [{platform: 'ios', udid: 'SIM-1', simulator: true}]);
       assert.deepEqual(bridge.forwards, [48000]);
       assert.deepEqual(bridge.pidQueries, ['io.example.App']);
       assert.equal(plugin._appId(), 'io.example.App');
@@ -151,7 +151,7 @@ describe('FlutterPlugin', () => {
 
     it('ignores the adb capabilities', async () => {
       await create(ios({connectTimeout: 300}, {'appium:remoteAdbHost': 'adb.example.com'}), iosResult());
-      assert.deepEqual(plugin.bridgeSpecs, [{platform: 'ios', udid: 'SIM-1'}]);
+      assert.deepEqual(plugin.bridgeSpecs, [{platform: 'ios', udid: 'SIM-1', simulator: true}]);
     });
 
     it('leaves the process arguments alone when attaching to a VM service URL', async () => {
@@ -159,33 +159,23 @@ describe('FlutterPlugin', () => {
       assert.equal('appium:processArguments' in seen[0].alwaysMatch, false);
     });
 
-    it('refuses a real device named in the request before calling the driver', async () => {
+    it('serves a real device through its own bridge, with the same pinned flags', async () => {
       plugin.simulator = false;
-      await assert.rejects(create(ios({connectTimeout: 300}, {'appium:udid': '00008030-001A'}), iosResult()), {
-        name: 'SessionNotCreatedError',
-        message: /iOS simulators only for now \(device 00008030-001A\)/,
+      await create(ios(), iosResult());
+      assert.deepEqual(plugin.bridgeSpecs, [{platform: 'ios', udid: 'SIM-1', simulator: false}]);
+      assert.deepEqual(seen[0].alwaysMatch['appium:processArguments'], {
+        args: ['--vm-service-port=48000', '--disable-service-auth-codes'],
       });
-      assert.deepEqual(seen, []);
     });
 
-    it('checks a device only before the driver when every candidate names it', async () => {
-      plugin.simulator = false;
-      const candidates = {
-        alwaysMatch: {platformName: 'iOS', 'appium:flutter': {connectTimeout: 300}},
-        firstMatch: [{}, {'appium:udid': 'REAL'}],
-      };
-      // The device is named by one candidate only: the session is created, then checked and ended
-      await assert.rejects(create(candidates, iosResult()), /iOS simulators only for now \(device SIM-1\)/);
-      assert.equal(seen.length, 1);
-      assert.deepEqual(deleted, ['sid']);
-    });
-
-    it('ends the host session when the device cannot be used', async () => {
-      plugin.simulator = false;
-      await assert.rejects(create(ios(), iosResult()), {
-        name: 'SessionNotCreatedError',
-        message: /iOS simulators only for now \(device SIM-1\)/,
-      });
+    it('ends the host session when the driver does not report the device', async () => {
+      await assert.rejects(
+        create(ios(), () => result({bundleId: 'io.example.App'})),
+        {
+          name: 'SessionNotCreatedError',
+          message: /did not report the UDID/,
+        },
+      );
       assert.deepEqual(deleted, ['sid']);
       assert.equal(plugin._session, undefined);
       assert.deepEqual(bridge.forwards, []);

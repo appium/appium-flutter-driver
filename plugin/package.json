@@ -72,14 +72,16 @@
   },
   "optionalDependencies": {
     "@appium/coresim": "^2.2.1",
-    "appium-adb": "^17.3.3"
+    "appium-adb": "^17.3.3",
+    "appium-ios-remotexpc": "^6.2.6"
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0",
     "npm": ">=10"
   },
   "allowScripts": {
-    "@appium/coresim": true
+    "@appium/coresim": true,
+    "appium-ios-tuntap": true
   },
   "appium": {
     "pluginName": "flutter",

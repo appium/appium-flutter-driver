@@ -5,14 +5,20 @@ import type {Platform} from '../../lib/platforms/platform.js';
 import {FlutterPlugin} from '../../lib/plugin.js';
 
 /** What a platform asked its device bridge to be made for. */
-type BridgeSpec = {platform: 'android' | 'ios'; udid?: string; adbPort?: number; remoteAdbHost?: string};
+type BridgeSpec = {
+  platform: 'android' | 'ios';
+  udid?: string;
+  simulator?: boolean;
+  adbPort?: number;
+  remoteAdbHost?: string;
+};
 
 /** The plugin with the device-dependent hooks stubbed out. */
 export class TestPlugin extends FlutterPlugin {
   /** Ports handed out by `allocatePort`, in order. */
   ports = [48000, 48001];
   readonly bridgeSpecs: BridgeSpec[] = [];
-  /** Whether iOS devices count as simulators. */
+  /** Whether iOS devices count as simulators (otherwise they are real devices). */
   simulator = true;
 
   constructor(
@@ -33,6 +39,7 @@ export class TestPlugin extends FlutterPlugin {
         createBridge: (spec) => (this.bridgeSpecs.push({platform: 'android', ...spec}), this.bridge),
       }),
       new IosPlatform({
+        allocatePort: () => this.allocatePort(),
         isSimulator: async () => this.simulator,
         createBridge: (spec) => (this.bridgeSpecs.push({platform: 'ios', ...spec}), this.bridge),
       }),

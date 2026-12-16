@@ -14,7 +14,7 @@
   server (`test/unit/imports.spec.ts` checks it, since the model cannot; standalone libraries such as `@appium/coresim`
   are fine). Every other component may import `appium` where it needs its errors or helpers (`finders` uses
   `appium/support.js` to unwrap element references).
-- The device libraries (`appium-adb`, `@appium/coresim`) are optional dependencies, imported dynamically where they are
+- The device libraries (`appium-adb`, `@appium/coresim`, `appium-ios-remotexpc`) are optional dependencies, imported dynamically where they are
   first needed.
 - There are no tolerated import cycles, type-only ones included: command modules type `this` as `CommandHost`
   (`commands/host.ts`) instead of importing the plugin class. Do not set `typeOnlyCycles: "ignore"`.

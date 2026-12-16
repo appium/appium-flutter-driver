@@ -4,7 +4,6 @@ import {describe, it} from 'node:test';
 import {
   assertKnownPlatformOptions,
   extractFlutterCaps,
-  getGuaranteedCap,
   parseFlutterOptions,
   platformOf,
   getRequestCap,
@@ -153,23 +152,6 @@ describe('getRequestCap', () => {
     assert.equal(getRequestCap({alwaysMatch: {'appium:adbPort': 5038}} as any, 'adbPort'), 5038);
     assert.equal(getRequestCap({alwaysMatch: {}, firstMatch: [{}, {'appium:adbPort': 1}]} as any, 'adbPort'), 1);
     assert.equal(getRequestCap({alwaysMatch: {}} as any, 'adbPort'), undefined);
-  });
-});
-
-describe('getGuaranteedCap', () => {
-  it('reads the value that applies to every candidate', () => {
-    assert.equal(getGuaranteedCap({alwaysMatch: {'appium:udid': 'a'}} as any, 'udid'), 'a');
-    assert.equal(getGuaranteedCap({alwaysMatch: {'appium:udid': 'a'}, firstMatch: [{}, {}]} as any, 'udid'), 'a');
-    assert.equal(getGuaranteedCap({alwaysMatch: {}, firstMatch: [{'appium:udid': 'b'}]} as any, 'udid'), 'b');
-  });
-
-  it('ignores values that only some candidates have', () => {
-    assert.equal(getGuaranteedCap({alwaysMatch: {}, firstMatch: [{}, {'appium:udid': 'b'}]} as any, 'udid'), undefined);
-    assert.equal(
-      getGuaranteedCap({alwaysMatch: {}, firstMatch: [{'appium:udid': 'a'}, {'appium:udid': 'b'}]} as any, 'udid'),
-      undefined,
-    );
-    assert.equal(getGuaranteedCap({alwaysMatch: {}} as any, 'udid'), undefined);
   });
 });
 

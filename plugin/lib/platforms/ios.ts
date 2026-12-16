@@ -5,12 +5,11 @@ import {
   assertKnownPlatformOptions,
   type CapsSource,
   patchCapability,
-  getGuaranteedCap,
   getResultCap,
   type W3CCaps,
 } from '../capabilities.js';
-import {FLUTTER_CAP} from '../constants.js';
 import type {DeviceBridge} from '../device/bridge.js';
+import {RealDeviceBridge} from '../device/real-device.js';
 import {isSimulator, SimulatorBridge} from '../device/simulator.js';
 import type {
   Platform,
@@ -25,39 +24,35 @@ const PROCESS_ARGUMENTS_CAP = 'appium:processArguments';
 const VM_SERVICE_PORT_FLAG = '--vm-service-port';
 const DISABLE_SERVICE_AUTH_CODES_FLAG = '--disable-service-auth-codes';
 
-/** What an {@link IosPlatform} can be given instead of its defaults. */
+/** What an {@link IosPlatform} needs from the plugin. */
 export interface IosPlatformOptions {
-  /** Whether the UDID belongs to a simulator of this host. */
+  /** A free port on this host. */
+  allocatePort: () => Promise<number>;
+  /** Whether the UDID belongs to a simulator of this host; the installed simulators decide by default. */
   isSimulator?: (udid: string) => Promise<boolean>;
-  /** Creates the device bridge for the simulator with this UDID. */
-  createBridge?: (spec: {udid: string}) => DeviceBridge;
+  /** Creates the device bridge; the simulator or the real device one by default. */
+  createBridge?: (spec: {udid: string; simulator: boolean}) => DeviceBridge;
 }
 
-/** iOS simulators (XCUITest): the VM service port is pinned in the process arguments; the loopback is shared. */
+/**
+ * iOS (XCUITest): simulators and real devices. The VM service port is pinned in the process arguments. A simulator
+ * shares the loopback interface with the host; a real device's port is forwarded over usbmux.
+ */
 export class IosPlatform implements Platform {
   /** What the platform is called in messages. */
   readonly label = 'iOS';
 
-  /** @param options Replacements for the simulator check and the device bridge, for tests. */
-  constructor(private readonly options: IosPlatformOptions = {}) {}
+  /** @param options What the platform needs from the plugin, and replacements for tests. */
+  constructor(private readonly options: IosPlatformOptions) {}
 
   /** Whether the platform name is `ios`. */
   matches(platformName: string): boolean {
     return platformName === 'ios';
   }
 
-  /**
-   * Takes no options of its own. A device that every candidate of the request names (`appium:udid`) is checked now, so a real device is
-   * refused before the host driver spends time on it; otherwise the check follows the session creation.
-   */
-  async plan({caps, options}: PlatformRequest): Promise<PlatformPlan> {
+  /** Takes no options of its own. */
+  async plan({options}: PlatformRequest): Promise<PlatformPlan> {
     assertKnownPlatformOptions(options.platformOptions, []);
-    const requested = getGuaranteedCap(caps, 'udid');
-    if (typeof requested === 'string' && requested !== '') {
-      await this.assertSimulator(requested).catch((err: Error) => {
-        throw new errors.SessionNotCreatedError(err.message);
-      });
-    }
     return {
       pinVmServicePort: pinIosVmServicePort,
       attach: async ({resultCaps}: PlatformAttachment): Promise<PlatformDevice> => {
@@ -65,20 +60,15 @@ export class IosPlatform implements Platform {
         if (!udid) {
           throw new Error('The XCUITest driver did not report the UDID of the device');
         }
-        await this.assertSimulator(udid);
-        return {
-          bridge: this.options.createBridge?.({udid}) ?? new SimulatorBridge({udid}),
-          appIdCap: 'bundleId',
-          scripts: {launchApp},
-        };
+        const simulator = await (this.options.isSimulator ?? isSimulator)(udid);
+        const bridge =
+          this.options.createBridge?.({udid, simulator}) ??
+          (simulator
+            ? new SimulatorBridge({udid})
+            : new RealDeviceBridge({udid, allocatePort: this.options.allocatePort}));
+        return {bridge, appIdCap: 'bundleId', scripts: {launchApp}};
       },
     };
-  }
-
-  private async assertSimulator(udid: string): Promise<void> {
-    if (!(await (this.options.isSimulator ?? isSimulator)(udid))) {
-      throw new Error(`'${FLUTTER_CAP}' supports iOS simulators only for now (device ${udid})`);
-    }
   }
 }
 
