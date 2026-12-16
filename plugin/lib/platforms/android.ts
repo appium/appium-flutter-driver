@@ -47,8 +47,10 @@ export interface AndroidPlatformOptions {
 
 /** Android (UiAutomator2): the VM service port is pinned through the start intent and forwarded with adb. */
 export class AndroidPlatform implements Platform {
+  /** What the platform is called in messages. */
   readonly label = 'Android';
 
+  /** @param options What the platform needs from the plugin. */
   constructor(private readonly options: AndroidPlatformOptions) {}
 
   /** Whether the platform name is `android`. */
@@ -60,7 +62,7 @@ export class AndroidPlatform implements Platform {
    * Reads the adb server from the options (`adbPort`, `remoteAdbHost`) or the request; a remote one cannot be
    * forwarded through.
    */
-  plan({caps, options}: PlatformRequest): PlatformPlan {
+  async plan({caps, options}: PlatformRequest): Promise<PlatformPlan> {
     assertKnownPlatformOptions(options.platformOptions, OPTION_KEYS);
     const {adbPort: optionPort, remoteAdbHost: optionHost} = options.platformOptions;
     if (optionPort !== undefined) {

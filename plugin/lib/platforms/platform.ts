@@ -3,7 +3,7 @@ import type {ExternalDriver} from '@appium/types';
 import type {CapsSource, FlutterOptions, W3CCaps} from '../capabilities.js';
 import type {DeviceBridge} from '../device/bridge.js';
 import type {FlutterSession} from '../session.js';
-import type {Next} from '../types.js';
+import type {Logger, Next} from '../types.js';
 
 /** What a platform decides the session's setup on. */
 export interface PlatformRequest {
@@ -33,6 +33,8 @@ export interface ScriptCall {
   session: FlutterSession;
   /** The id of the app under test, when known. */
   appId?: string;
+  /** The plugin's log. */
+  log: Logger;
 }
 
 /** Serves a script, or hands it to the host driver with `call.next()`. */
@@ -74,5 +76,5 @@ export interface Platform {
    * Checks the request, including the options of the platform (`platformOptions`), and prepares the session.
    * @throws A session creation error when the request cannot be served.
    */
-  plan(request: PlatformRequest): PlatformPlan;
+  plan(request: PlatformRequest): Promise<PlatformPlan>;
 }

@@ -72,7 +72,7 @@ describe('FlutterPlugin', () => {
     const tv: Platform = {
       label: 'TV',
       matches: (name) => name === 'tvos',
-      plan: () => ({
+      plan: async () => ({
         pinVmServicePort: (caps, _source, port) => ({
           ...caps,
           alwaysMatch: {...(caps as any).alwaysMatch, pinned: port},
@@ -157,6 +157,15 @@ describe('FlutterPlugin', () => {
     it('leaves the process arguments alone when attaching to a VM service URL', async () => {
       await create(ios({connectTimeout: 300, vmServiceUrl: vm.url}), iosResult());
       assert.equal('appium:processArguments' in seen[0].alwaysMatch, false);
+    });
+
+    it('refuses a real device named in the request before calling the driver', async () => {
+      plugin.simulator = false;
+      await assert.rejects(create(ios({connectTimeout: 300}, {'appium:udid': '00008030-001A'}), iosResult()), {
+        name: 'SessionNotCreatedError',
+        message: /iOS simulators only for now \(device 00008030-001A\)/,
+      });
+      assert.deepEqual(seen, []);
     });
 
     it('ends the host session when the device cannot be used', async () => {

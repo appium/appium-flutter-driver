@@ -12,7 +12,10 @@ import type {Platform, PlatformDevice} from './platforms/platform.js';
 import {FlutterSession} from './session.js';
 import type {Next} from './types.js';
 
-/** Adds a `FLUTTER` context to the sessions of the supported platforms (Android, iOS simulators); commands there go to the app's Flutter driver extension. */
+/**
+ * Adds a `FLUTTER` context to the sessions of the supported platforms (Android, iOS simulators);
+ * commands there go to the app's Flutter driver extension.
+ */
 // Merged with an interface that types the mixed-in commands (see the end of the file)
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export class FlutterPlugin extends BasePlugin implements CommandHost {
@@ -41,7 +44,7 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
           `(platformName: ${platformName ?? 'not set'})`,
       );
     }
-    const plan = platform.plan({caps: strippedCaps, options});
+    const plan = await platform.plan({caps: strippedCaps, options});
     // Pin the VM service port at launch, so no log has to be scanned for its URL
     const devicePort = options.vmServiceUrl ? undefined : (options.vmServicePort ?? (await this.allocatePort()));
     // next() reuses this very caps object, so patch it in place to keep the rest of the plugin chain running.

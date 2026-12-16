@@ -16,9 +16,9 @@
 - There are no tolerated import cycles, type-only ones included: command modules type `this` as `CommandHost`
   (`commands/host.ts`) instead of importing the plugin class. Do not set `typeOnlyCycles: "ignore"`.
 - Anything that differs between Android, iOS simulators or further platforms (port pinning, device bridge, `mobile:`
-  scripts that keep the pinned port, app id capability, its `appium:flutter` options) lives in `lib/platforms/`. `plugin.ts` and the commands know only
-  the `Platform` interfaces (`platforms/platform.ts`). To add a platform: implement `Platform`, list it in
-  `platforms/index.ts`.
+  scripts that keep the pinned port, app id capability, its `appium:flutter` options) lives in `lib/platforms/`.
+  `plugin.ts` and the commands know only the `Platform` interfaces (`platforms/platform.ts`). To add a platform:
+  implement `Platform`, list it in `platforms/index.ts`.
 - Preview the diagrams with `npx likec4 start architecture`.
 
 ## Development

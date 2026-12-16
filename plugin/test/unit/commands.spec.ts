@@ -279,6 +279,14 @@ describe('commands in the FLUTTER context', () => {
       assert.deepEqual(bare.arguments, flags);
     });
 
+    it('warns that string arguments cannot carry the pinned flags', async () => {
+      await startIos();
+      const warnings: string[] = [];
+      (plugin as any).log.warn = (message: string) => warnings.push(message);
+      await launch({bundleId: 'io.example.App', arguments: '--foo'});
+      assert.match(warnings[0], /not an array.*not pinned/);
+    });
+
     it('leaves other apps, other argument shapes and sessions without a pinned port alone', async () => {
       const other: any = {bundleId: 'com.other.App'};
       const text: any = {bundleId: 'io.example.App', arguments: '--foo'};

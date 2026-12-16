@@ -5,6 +5,7 @@ import {
   assertKnownPlatformOptions,
   type CapsSource,
   patchCapability,
+  requestCap,
   resultCap,
   type W3CCaps,
 } from '../capabilities.js';
@@ -34,8 +35,10 @@ export interface IosPlatformOptions {
 
 /** iOS simulators (XCUITest): the VM service port is pinned in the process arguments; the loopback is shared. */
 export class IosPlatform implements Platform {
+  /** What the platform is called in messages. */
   readonly label = 'iOS';
 
+  /** @param options Replacements for the simulator check and the device bridge, for tests. */
   constructor(private readonly options: IosPlatformOptions = {}) {}
 
   /** Whether the platform name is `ios`. */
@@ -43,9 +46,18 @@ export class IosPlatform implements Platform {
     return platformName === 'ios';
   }
 
-  /** Takes no options of its own. */
-  plan({options}: PlatformRequest): PlatformPlan {
+  /**
+   * Takes no options of its own. A device that the request names (`appium:udid`) is checked now, so a real device is
+   * refused before the host driver spends time on it; otherwise the check follows the session creation.
+   */
+  async plan({caps, options}: PlatformRequest): Promise<PlatformPlan> {
     assertKnownPlatformOptions(options.platformOptions, []);
+    const requested = requestCap(caps, 'udid');
+    if (typeof requested === 'string' && requested !== '') {
+      await this.assertSimulator(requested).catch((err: Error) => {
+        throw new errors.SessionNotCreatedError(err.message);
+      });
+    }
     return {
       pinVmServicePort: pinIosVmServicePort,
       attach: async ({resultCaps}: PlatformAttachment): Promise<PlatformDevice> => {
@@ -53,9 +65,7 @@ export class IosPlatform implements Platform {
         if (!udid) {
           throw new Error('The XCUITest driver did not report the UDID of the device');
         }
-        if (!(await (this.options.isSimulator ?? isSimulator)(udid))) {
-          throw new Error(`'${FLUTTER_CAP}' supports iOS simulators only for now (device ${udid})`);
-        }
+        await this.assertSimulator(udid);
         return {
           bridge: this.options.createBridge?.({udid}) ?? new SimulatorBridge({udid}),
           appIdCap: 'bundleId',
@@ -63,6 +73,12 @@ export class IosPlatform implements Platform {
         };
       },
     };
+  }
+
+  private async assertSimulator(udid: string): Promise<void> {
+    if (!(await (this.options.isSimulator ?? isSimulator)(udid))) {
+      throw new Error(`'${FLUTTER_CAP}' supports iOS simulators only for now (device ${udid})`);
+    }
   }
 }
 
@@ -101,7 +117,7 @@ export function withVmServiceFlags(args: unknown[], port: number): unknown[] {
  * `mobile: launchApp` for the app under test: the pinned VM service flags are added to its launch `arguments`,
  * which replace the ones the session started with. The host driver does the launch in every case.
  */
-async function launchApp({next, args, session, appId}: ScriptCall): Promise<unknown> {
+async function launchApp({next, args, session, appId, log}: ScriptCall): Promise<unknown> {
   const port = session.devicePort;
   const options = args[0];
   if (port !== undefined && util.isPlainObject(options) && options.bundleId === appId) {
@@ -109,6 +125,8 @@ async function launchApp({next, args, session, appId}: ScriptCall): Promise<unkn
     if (launchArgs === undefined || Array.isArray(launchArgs)) {
       // The host receives these very objects
       options.arguments = withVmServiceFlags(launchArgs ?? [], port);
+    } else {
+      log.warn("'arguments' of 'mobile: launchApp' is not an array: the VM service port is not pinned for this launch");
     }
   }
   return await next();

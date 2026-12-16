@@ -103,7 +103,9 @@ jobs:
         WDA_CAPABILITIES: >-
           {"appium:isHeadless":true,"appium:usePreinstalledWDA":true,"appium:prebuiltWDAPath":"${{ runner.temp }}/wda/WebDriverAgentRunner-Runner.app"}
       run: |
-        appium driver install xcuitest
+        # The same version as the one the prebuilt WDA belongs to
+        xcuitest=$(node -p "require('$GITHUB_WORKSPACE/driver/node_modules/appium-xcuitest-driver/package.json').version")
+        appium driver install "xcuitest@$xcuitest"
         appium plugin install --source=local "$GITHUB_WORKSPACE/plugin"
         nohup appium --use-plugins=flutter --default-capabilities "$WDA_CAPABILITIES" --log-timestamp --log-no-colors > appium.log &
         curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:4723/status --output /dev/null

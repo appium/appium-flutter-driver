@@ -32,7 +32,7 @@ export async function execute(
       ? this._device.scripts[method]
       : undefined;
   if (serve && this._session) {
-    return await serve({next, driver, args, session: this._session, appId: this._appId(driver)});
+    return await serve({next, driver, args, session: this._session, appId: this._appId(driver), log: this.log});
   }
   const name = FLUTTER_SCRIPT.exec(script)?.[1].trim();
   if (name === undefined || !this._session) {
