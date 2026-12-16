@@ -1,5 +1,7 @@
+import {EventEmitter} from 'node:events';
+
 import {errors} from 'appium/driver.js';
-import {Client} from 'rpc-websockets';
+import WebSocket from 'ws';
 
 interface IsolateRef {
   name: string;
@@ -36,34 +38,70 @@ interface ExecuteArgs {
   [key: string]: any;
 }
 
-export class IsolateSocket extends Client {
+/** A call got no reply within its timeout. */
+export class ReplyTimeoutError extends Error {
+  constructor(message = 'reply timeout') {
+    super(message);
+    this.name = 'ReplyTimeoutError';
+  }
+}
+
+/** How the connection is retried after it drops unexpectedly. */
+const RECONNECT_INTERVAL_MS = 1000;
+const MAX_RECONNECTS = 5;
+
+interface PendingCall {
+  resolve: (value: any) => void;
+  reject: (reason: unknown) => void;
+  timer?: NodeJS.Timeout;
+}
+
+/**
+ * A JSON-RPC 2.0 client of the Dart VM Service. Emits `open`, `error` (`{message, error}`) and `close` (code).
+ * A connection that drops is reopened up to {@link MAX_RECONNECTS} times, unless {@link IsolateSocket.dispose} was called.
+ */
+export class IsolateSocket extends EventEmitter {
   public isolateId: number | string = 0;
   private transportErrorCode?: string;
   private closeCode?: number;
+  private ws!: WebSocket;
+  private readonly pending = new Map<number, PendingCall>();
+  private nextId = 1;
+  private disposed = false;
+  private reconnects = 0;
+  /** Whether the current connection has been open: the causes of a failed reconnect are not recorded. */
+  private opened = false;
+  private reconnectTimer?: NodeJS.Timeout;
 
-  // VM Service calls return command-specific payloads.
-  declare public call: (...args: any[]) => Promise<any>;
-
-  constructor(address?: string) {
-    super(address);
-    this.on('open', () => {
-      this.transportErrorCode = undefined;
-      this.closeCode = undefined;
-    });
+  /** @throws If the address is not a valid WebSocket URL. */
+  constructor(private readonly address: string) {
+    super();
     this.on('error', this.recordTransportError);
-    this.on('close', (code: number) => {
-      this.closeCode = code;
-      this.rejectPendingCalls();
-    });
+    this.connect();
   }
 
-  private recordTransportError = (event: {error?: NodeJS.ErrnoException; code?: string}) => {
-    const code = event.error?.code ?? event.code;
-    // A failed reconnect must not overwrite the cause of the original disconnect.
-    if (this.isConnected && typeof code === 'string' && /^[A-Z][A-Z0-9_]+$/.test(code)) {
-      this.transportErrorCode = code;
+  /** Sends a request and resolves with its result. The VM Service errors reject with the JSON-RPC error object. */
+  public async call(method: string, params?: object, replyTimeout?: number): Promise<any> {
+    if (!this.isConnected) {
+      throw new DartVmConnectionClosedError(`The Dart VM connection is closed${this.disconnectDetails}`);
     }
-  };
+    const id = this.nextId++;
+    return await new Promise((resolve, reject) => {
+      const timer =
+        replyTimeout === undefined
+          ? undefined
+          : setTimeout(() => {
+              this.pending.delete(id);
+              reject(new ReplyTimeoutError());
+            }, replyTimeout);
+      this.pending.set(id, {resolve, reject, timer});
+      this.ws.send(JSON.stringify({jsonrpc: '2.0', method, params, id}), (err) => {
+        if (err) {
+          this.settle(id)?.reject(err);
+        }
+      });
+    });
+  }
 
   get disconnectDetails(): string {
     const details: string[] = [];
@@ -96,43 +134,124 @@ export class IsolateSocket extends Client {
         response: any;
       };
     } catch (err) {
-      if (replyTimeout !== undefined && err instanceof Error && err.message === 'reply timeout') {
+      if (replyTimeout !== undefined && err instanceof ReplyTimeoutError) {
         throw new errors.TimeoutError(`No Dart VM reply to ${args.command} within ${replyTimeout} ms`);
       }
       throw err;
     }
   }
 
-  /**
-   * Whether the Dart VM connection is open. rpc-websockets keeps this state in a private field.
-   */
+  /** Whether the Dart VM connection is open. */
   public get isConnected(): boolean {
-    return Boolean((this as any).ready);
+    return this.ws.readyState === WebSocket.OPEN;
   }
 
-  /**
-   * Closes this client for good, without the automatic reconnect of rpc-websockets.
-   * When the connection drops, rpc-websockets clears its socket and schedules a reconnect before
-   * the `close` event fires. `close()` only closes an existing socket, so it cannot stop that
-   * reconnect, and disabling reconnection alone does not stop it either because the scheduled
-   * callback calls `_connect()` anyway. Clear the scheduled reconnect too.
-   */
+  /** Closes the connection for good, without reconnecting, and fails the pending calls. */
   public dispose(): void {
+    this.disposed = true;
+    clearTimeout(this.reconnectTimer);
     this.removeListener('error', this.recordTransportError);
-    const client = this as any;
-    client.reconnect = false;
-    clearTimeout(client.reconnect_timer_id);
-    client.reconnect_timer_id = undefined;
-    this.close();
+    if (this.ws.readyState === WebSocket.OPEN) {
+      this.ws.close();
+    } else if (this.ws.readyState === WebSocket.CONNECTING) {
+      this.ws.terminate();
+    }
+    this.rejectPendingCalls();
   }
+
+  /** Same as {@link IsolateSocket.dispose}. */
+  public close(): void {
+    this.dispose();
+  }
+
+  private connect() {
+    const ws = new WebSocket(this.address);
+    this.ws = ws;
+    ws.on('open', () => {
+      this.transportErrorCode = undefined;
+      this.closeCode = undefined;
+      this.reconnects = 0;
+      this.opened = true;
+      this.emit('open');
+    });
+    ws.on('message', (data) => this.onMessage(data));
+    // An error is reported to the listeners only: a disposed socket must not throw for a late one
+    ws.on('error', (error: NodeJS.ErrnoException) => {
+      if (this.listenerCount('error') > 0) {
+        this.emit('error', {message: error.message, error});
+      }
+    });
+    ws.on('close', (code) => {
+      if (ws !== this.ws) {
+        return;
+      }
+      // A failed reconnect says nothing new: keep the cause of the drop it follows
+      const failedReconnect = !this.opened && this.reconnects > 0;
+      this.opened = false;
+      if (!failedReconnect) {
+        this.closeCode = code;
+        this.rejectPendingCalls();
+        this.emit('close', code);
+      }
+      this.scheduleReconnect();
+    });
+  }
+
+  private scheduleReconnect() {
+    if (this.disposed || this.reconnects >= MAX_RECONNECTS) {
+      return;
+    }
+    this.reconnects++;
+    this.reconnectTimer = setTimeout(() => {
+      if (!this.disposed) {
+        this.connect();
+      }
+    }, RECONNECT_INTERVAL_MS);
+    this.reconnectTimer.unref();
+  }
+
+  private onMessage(data: WebSocket.RawData) {
+    let message: {id?: number; result?: unknown; error?: unknown} | null;
+    try {
+      message = JSON.parse(data.toString());
+    } catch {
+      return;
+    }
+    // Any JSON value is valid: only an object with a numeric id is a reply
+    if (message === null || typeof message !== 'object' || typeof message.id !== 'number') {
+      return;
+    }
+    const call = this.settle(message.id);
+    if (!call) {
+      return;
+    }
+    if (message.error !== undefined) {
+      call.reject(message.error);
+    } else {
+      call.resolve(message.result);
+    }
+  }
+
+  /** Takes a pending call out of the queue and stops its timer. */
+  private settle(id: number): PendingCall | undefined {
+    const call = this.pending.get(id);
+    if (call) {
+      clearTimeout(call.timer);
+      this.pending.delete(id);
+    }
+    return call;
+  }
+
+  private recordTransportError = (event: {error?: NodeJS.ErrnoException; code?: string}) => {
+    const code = event.error?.code ?? event.code;
+    if (this.opened && typeof code === 'string' && /^[A-Z][A-Z0-9_]+$/.test(code)) {
+      this.transportErrorCode = code;
+    }
+  };
 
   private rejectPendingCalls() {
-    const queue: Record<string, {promise: [unknown, (err: Error) => void]; timeout?: NodeJS.Timeout}> =
-      (this as any).queue ?? {};
-    for (const [id, {promise, timeout}] of Object.entries(queue)) {
-      clearTimeout(timeout);
-      delete queue[id];
-      promise[1](
+    for (const id of [...this.pending.keys()]) {
+      this.settle(id)?.reject(
         new DartVmConnectionClosedError(`The Dart VM connection was closed before it replied${this.disconnectDetails}`),
       );
     }

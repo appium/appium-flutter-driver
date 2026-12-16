@@ -2,14 +2,12 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {afterEach, beforeEach, it} from 'node:test';
 
-import {Server} from 'rpc-websockets';
-
 import {connectIOSSession} from '../lib/sessions/ios.js';
 import type {IsolateSocket} from '../lib/sessions/isolate_socket.js';
 import {connectSocket} from '../lib/sessions/observatory.js';
-import {noopLog, tcpPort} from './server.js';
+import {FakeVmService, noopLog, tcpPort} from './server.js';
 
-let server: Server;
+let server: FakeVmService;
 let url: string;
 let socket: IsolateSocket | undefined;
 let vmRequests: number;
@@ -20,32 +18,24 @@ beforeEach(async () => {
   vmRequests = 0;
   isolateRequests = [];
   uiAppearsAfterFirstVm = false;
-  server = new Server({host: '127.0.0.1', port: 0});
+  server = new FakeVmService({host: '127.0.0.1', port: 0});
   await new Promise<void>((resolve) => server.on('listening', resolve));
   url = `ws://127.0.0.1:${tcpPort(server.wss)}/ws`;
 
-  server.register(
-    'getVM',
-    () => {
-      vmRequests++;
-      const isolates = [{id: 'isolates/background', name: 'main'}];
-      if (!uiAppearsAfterFirstVm || vmRequests > 1) {
-        isolates.push({id: 'isolates/ui', name: 'main'});
-      }
-      return {isolates};
-    },
-    '/ws',
-  );
-  server.register(
-    'getIsolate',
-    ({isolateId}) => {
-      isolateRequests.push(isolateId);
-      return {
-        extensionRPCs: isolateId === 'isolates/ui' || isolateId === 'isolates/explicit' ? ['ext.flutter.driver'] : [],
-      };
-    },
-    '/ws',
-  );
+  server.register('getVM', () => {
+    vmRequests++;
+    const isolates = [{id: 'isolates/background', name: 'main'}];
+    if (!uiAppearsAfterFirstVm || vmRequests > 1) {
+      isolates.push({id: 'isolates/ui', name: 'main'});
+    }
+    return {isolates};
+  });
+  server.register('getIsolate', ({isolateId}) => {
+    isolateRequests.push(isolateId);
+    return {
+      extensionRPCs: isolateId === 'isolates/ui' || isolateId === 'isolates/explicit' ? ['ext.flutter.driver'] : [],
+    };
+  });
 });
 
 afterEach(async () => {
