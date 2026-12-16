@@ -249,7 +249,7 @@ On Android and iOS, choose how to launch the app and connect to its Dart VM Serv
 1. **Launch at session creation.** Set `appium:app` to the app package. The driver launches the app and connects automatically.
 2. **Activate during a session.** Start without `appium:app`, `appium:appPackage`, or `appium:bundleId`. Install the app if needed, then call `driver.activate_app` or `mobile:activateApp`.
 3. **Launch externally.** Start a session without launching the app. Call `flutter:connectObservatoryWsUrl` and launch the app from another process while the driver waits for the Dart VM Service URL. For example, use [go-ios](https://github.com/danielpaulus/go-ios) on iOS.
-4. **Launch via Instruments on a real iOS device.** Start a session without launching the app and install it if needed. If a regular launch does not emit a Dart VM Service URL, try `driver.execute_script 'flutter:launchApp', 'com.example.bundleId', {arguments: ['arg1'], environment: {ENV1: 'env'}}`.
+4. **Launch through DVT on a real iOS device.** This needs a RemoteXPC tunnel (`sudo appium driver run xcuitest tunnel-creation`). Start a session without launching the app and install it if needed. If a regular launch does not emit a Dart VM Service URL, try `driver.execute_script 'flutter:launchApp', 'com.example.bundleId', {arguments: ['arg1'], environment: {ENV1: 'env'}}`.
 
 When relying on a fresh VM Service announcement, stop the app before launching it again.
 
@@ -422,7 +422,7 @@ driver.execute_script 'flutter:waitFor', text_finder, 10000
 ```
 
 **NOTE**
->`flutter:launchApp` launches an app via instrument service. `mobile:activateApp` and `driver.activate_app` are via XCTest API. They are a bit different.
+>`flutter:launchApp` launches an app through the DVT process control, which needs a RemoteXPC tunnel. `mobile:activateApp` and `driver.activate_app` are via XCTest API. They are a bit different.
 
 ## Boolean Checks (`flutter:checkCondition`)
 

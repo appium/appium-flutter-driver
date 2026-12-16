@@ -3,11 +3,11 @@ import {EventEmitter} from 'node:events';
 import net from 'node:net';
 import {it, mock} from 'node:test';
 
-import {utilities} from 'appium-ios-device';
 import {errors} from 'appium/driver.js';
 import {Server} from 'rpc-websockets';
 
 import {FlutterDriver} from '../build/lib/driver.js';
+import {deviceTools} from '../build/lib/ios/device.js';
 import type {LogMonitor} from '../build/lib/sessions/log-monitor.js';
 import {startVmServiceLogMonitor} from '../build/lib/sessions/observatory.js';
 import {tcpPort} from './server.js';
@@ -185,7 +185,7 @@ it('closes existing socket and forwarding connections before restarting localSer
   const forwardingPort = tcpPort(probe);
   await new Promise((resolve) => probe.close(resolve));
 
-  const connectPortMock = mock.method(utilities, 'connectPort', async (_udid: string, targetPort: number) => {
+  const connectPortMock = mock.method(deviceTools, 'connectPort', async (_udid: string, targetPort: number) => {
     const sock = net.connect(Number(targetPort), '127.0.0.1');
     await new Promise<void>((resolve, reject) => {
       sock.once('connect', resolve);

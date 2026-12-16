@@ -3,11 +3,11 @@ import net from 'node:net';
 import {setTimeout as delay} from 'node:timers/promises';
 
 import type {W3CDriverCaps} from '@appium/types';
-import {utilities} from 'appium-ios-device';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
 import {checkPortStatus} from 'portscanner';
 
 import type {FlutterDriver} from '../driver.js';
+import {deviceTools} from '../ios/device.js';
 import type {IsolateSocket} from './isolate_socket.js';
 import {DEFAULT_BACKOFF_TIME_MS, DEFAULT_MAX_RETRY_COUNT} from './log-monitor.js';
 import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from './observatory.js';
@@ -132,7 +132,7 @@ export async function getObservatoryWsUri(
   urlObject.port = localPort;
 
   this.log.info(`Running on iOS real device`);
-  const {udid} = proxydriver.opts;
+  const udid = proxydriver.opts.udid!;
   await requireFreePort.bind(this)(localPort);
   const openSockets = new Set<net.Socket>();
   this.localServer = net.createServer(async (localSocket) => {
@@ -140,7 +140,7 @@ export async function getObservatoryWsUri(
     localSocket.once(`close`, () => openSockets.delete(localSocket));
     let remoteSocket;
     try {
-      remoteSocket = await utilities.connectPort(udid, remotePort);
+      remoteSocket = await deviceTools.connectPort(udid, Number(remotePort));
     } catch {
       localSocket.destroy();
       return;
