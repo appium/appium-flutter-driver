@@ -3,8 +3,7 @@ import {util} from 'appium/support.js';
 
 import type {FlutterDriverHost} from '../driver-host.js';
 import type {FlutterTransport, VmService} from '../transport.js';
-import {decode} from '../util/base64url.js';
-import {FlutterCommandTimeoutError} from '../util/errors.js';
+import {FlutterCommandTimeoutError, decode} from '../util/index.js';
 
 const truncateLength = 500;
 

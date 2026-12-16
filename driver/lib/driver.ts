@@ -12,12 +12,12 @@ import {driverShouldDoProxyCmd, FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME} from 
 import {type Commands, commands, internalCommands} from './commands/index.js';
 import {desiredCapConstraints} from './desired-caps.js';
 import type {FlutterDriverHost} from './driver-host.js';
-import {errorMessage} from './error-message.js';
 import type {NativeDriver, PlatformSession} from './platforms/platform.js';
 import {reconnectAfterAppLaunch} from './sessions/app-launch.js';
 import {prepareClipboardContent} from './sessions/clipboard-content.js';
 import {createSession} from './sessions/session.js';
 import type {FlutterTransport} from './transport.js';
+import {errorMessage} from './util/index.js';
 
 type FluttertDriverConstraints = typeof desiredCapConstraints;
 // Need to not proxy in WebView context

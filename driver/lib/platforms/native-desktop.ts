@@ -1,8 +1,7 @@
 import type {AppiumLogger} from '@appium/types';
 import {errors} from 'appium/driver.js';
 
-import {errorMessage} from '../error-message.js';
-import {normalizePlatformName} from '../platform.js';
+import {errorMessage, normalizePlatformName} from '../util/index.js';
 import {connectSocket} from '../vm/observatory.js';
 import {DesktopVmTransport} from './desktop-vm-transport.js';
 import {

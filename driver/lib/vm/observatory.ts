@@ -4,7 +4,7 @@ import {URL} from 'node:url';
 import type {AppiumLogger} from '@appium/types';
 import {retryInterval} from 'asyncbox';
 
-import {errorMessage} from '../error-message.js';
+import {errorMessage} from '../util/index.js';
 import {DartVmConnectionClosedError, IsolateSocket, normalizeIsolateId} from './isolate_socket.js';
 import {LogMonitor, type LogEntry} from './log-monitor.js';
 

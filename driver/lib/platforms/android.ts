@@ -1,8 +1,7 @@
 import type {StringRecord, W3CDriverCaps} from '@appium/types';
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 
-import {errorMessage} from '../error-message.js';
-import {normalizePlatformName} from '../platform.js';
+import {errorMessage, normalizePlatformName} from '../util/index.js';
 import type {IsolateSocket} from '../vm/isolate_socket.js';
 import type {LogMonitor} from '../vm/log-monitor.js';
 import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from '../vm/observatory.js';

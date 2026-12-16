@@ -1,7 +1,7 @@
 import {errors} from 'appium/driver.js';
 
 import type {DriverReply, FlutterTransport, ScrollUntilRequest, VmService} from '../transport.js';
-import {decode} from '../util/base64url.js';
+import {decode} from '../util/index.js';
 import type {DesktopChromium} from './chromium-browser.js';
 
 /** Flutter driver commands through the Flutter web app of a desktop browser. */

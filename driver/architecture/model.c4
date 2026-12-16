@@ -3,17 +3,9 @@
 // There are no import cycles: helpers use `FlutterDriverHost`, never the driver class.
 model {
   appium-flutter-driver = container 'appium-flutter-driver' {
-    platform = component 'platform' {
-      description 'Normalization of the platform name of the capabilities; imports nothing.'
-      metadata { paths 'lib/platform.ts' }
-    }
     desired-caps = component 'desired-caps' {
       description 'Capability constraints of the driver; imports nothing.'
       metadata { paths 'lib/desired-caps.ts' }
-    }
-    error-message = component 'error-message' {
-      description 'The message of a caught value that is not necessarily an `Error`; imports nothing.'
-      metadata { paths 'lib/error-message.ts' }
     }
     driver-host = component 'driver-host' {
       description 'The driver members that the session and command helpers use, so that they do not import the driver class.'
@@ -28,7 +20,7 @@ model {
       metadata { paths 'lib/transport.ts' }
     }
     util = component 'util' {
-      description 'Neutral helpers that no transport owns: finder decoding and the command timeout error; imports nothing.'
+      description 'Neutral helpers that import nothing of the driver, behind the `lib/util/index.ts` barrel: finder decoding, the command timeout error, the message of a caught value and the platform name normalization.'
       metadata { paths 'lib/util/**' }
     }
     vm = component 'vm' {
@@ -59,14 +51,10 @@ model {
   appium-flutter-driver.driver -> appium-flutter-driver.platforms
   appium-flutter-driver.driver -> appium-flutter-driver.transport
   appium-flutter-driver.driver -> appium-flutter-driver.driver-host
-  appium-flutter-driver.driver -> appium-flutter-driver.error-message
-  appium-flutter-driver.platforms -> appium-flutter-driver.error-message
-  appium-flutter-driver.vm -> appium-flutter-driver.error-message
   appium-flutter-driver.commands -> appium-flutter-driver.driver-host
   appium-flutter-driver.commands -> appium-flutter-driver.sessions
   appium-flutter-driver.sessions -> appium-flutter-driver.driver-host
   appium-flutter-driver.sessions -> appium-flutter-driver.platforms
-  appium-flutter-driver.platforms -> appium-flutter-driver.platform
   appium-flutter-driver.platforms -> appium-flutter-driver.sessions
   appium-flutter-driver.driver-host -> appium-flutter-driver.platforms
   appium-flutter-driver.driver-host -> appium-flutter-driver.desired-caps
@@ -78,4 +66,6 @@ model {
   appium-flutter-driver.commands -> appium-flutter-driver.transport
   appium-flutter-driver.platforms -> appium-flutter-driver.util
   appium-flutter-driver.commands -> appium-flutter-driver.util
+  appium-flutter-driver.driver -> appium-flutter-driver.util
+  appium-flutter-driver.vm -> appium-flutter-driver.util
 }

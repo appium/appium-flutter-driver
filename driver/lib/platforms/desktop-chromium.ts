@@ -1,6 +1,6 @@
 import {errors} from 'appium/driver.js';
 
-import {normalizePlatformName} from '../platform.js';
+import {normalizePlatformName} from '../util/index.js';
 import {DesktopChromium} from './chromium-browser.js';
 import {ChromiumTransport} from './chromium-transport.js';
 import {

@@ -32,7 +32,7 @@ import {deviceTools} from '../lib/platforms/ios-device.js';
 import {IosSession} from '../lib/platforms/ios.js';
 import {nativeDesktopEndpoint} from '../lib/platforms/native-desktop.js';
 import type {PlatformSession} from '../lib/platforms/platform.js';
-import {FlutterCommandTimeoutError} from '../lib/util/errors.js';
+import {FlutterCommandTimeoutError} from '../lib/util/index.js';
 import type {LogEntry} from '../lib/vm/log-monitor.js';
 import {connectSocket, startVmServiceLogMonitor} from '../lib/vm/observatory.js';
 import {asHost, FakeVmService, browserTransport, noopLog, socketOf, tcpPort, vmTransport} from './server.js';
