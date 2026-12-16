@@ -211,13 +211,14 @@ export class IsolateSocket extends EventEmitter {
   }
 
   private onMessage(data: WebSocket.RawData) {
-    let message: {id?: number; result?: unknown; error?: unknown};
+    let message: {id?: number; result?: unknown; error?: unknown} | null;
     try {
       message = JSON.parse(data.toString());
     } catch {
       return;
     }
-    if (typeof message.id !== 'number') {
+    // Any JSON value is valid: only an object with a numeric id is a reply
+    if (message === null || typeof message !== 'object' || typeof message.id !== 'number') {
       return;
     }
     const call = this.settle(message.id);

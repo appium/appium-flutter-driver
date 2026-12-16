@@ -167,3 +167,22 @@ it('keeps the cause of a drop when the reconnects fail', {timeout: 5000}, async 
     await vm.close();
   }
 });
+
+it('ignores frames that are not replies', {timeout: 5000}, async () => {
+  const vm = new FakeVmService({host: '127.0.0.1', port: 0});
+  await new Promise<void>((resolve) => vm.on('listening', resolve));
+  vm.register('getVM', (_params, caller) => {
+    for (const frame of ['null', '7', '"text"', '[]', '{"method":"streamNotify"}', 'not json']) {
+      caller.send(frame);
+    }
+    return {isolates: []};
+  });
+  const socket = new IsolateSocket(`ws://127.0.0.1:${tcpPort(vm.wss)}/ws`);
+  try {
+    await new Promise((resolve) => socket.once('open', resolve));
+    assert.deepEqual(await socket.getVM(), {isolates: []});
+  } finally {
+    socket.dispose();
+    await vm.close();
+  }
+});
