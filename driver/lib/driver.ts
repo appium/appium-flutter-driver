@@ -5,18 +5,8 @@ import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
 import {BaseDriver, errors, runWithCommandTimeout} from 'appium/driver.js';
 
-import {getClipboard, setClipboard} from './commands/clipboard.js';
-import {
-  driverShouldDoProxyCmd,
-  FLUTTER_CONTEXT_NAME,
-  getContexts,
-  getCurrentContext,
-  NATIVE_CONTEXT_NAME,
-  setContext,
-} from './commands/context.js';
-import {clear, click, getText, setValue} from './commands/element.js';
-import {execute} from './commands/execute.js';
-import {getScreenshot} from './commands/screen.js';
+import {driverShouldDoProxyCmd, FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME} from './commands/context.js';
+import {type Commands, commands, internalCommands} from './commands/index.js';
 import {desiredCapConstraints} from './desired-caps.js';
 import type {FlutterDriverHost} from './driver-host.js';
 import {log as logger} from './logger.js';
@@ -27,7 +17,6 @@ import type {DesktopChromium} from './sessions/desktop-chromium.js';
 import type {IsolateSocket} from './sessions/isolate_socket.js';
 import type {LogMonitor} from './sessions/log-monitor.js';
 import {detachNativeDesktop} from './sessions/native-desktop.js';
-import {executeElementCommand, executeGetVMCommand, executeGetIsolateCommand} from './sessions/observatory.js';
 import {createSession} from './sessions/session.js';
 
 type FluttertDriverConstraints = typeof desiredCapConstraints;
@@ -81,6 +70,8 @@ async function executeProxiedCommand(
 const desktopUnsupportedCommands = new Set(['installApp', 'activateApp', 'terminateApp', 'setOrientation']);
 const vmOnlyUnsupportedCommands = new Set(['back', 'getOrientation', 'getClipboard', 'setClipboard']);
 
+// Merged with an interface that types the commands (see the end of the file)
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements FlutterDriverHost {
   /** @internal VM-only desktop attach without a proxy driver. Exclusive with `_desktopChromium`; reset on deletion. */
   public _nativeDesktop = false;
@@ -109,31 +100,6 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements Flu
   public _logmon: LogMonitor | null;
   /** @internal The name of the current context. */
   public _currentContext = FLUTTER_CONTEXT_NAME;
-
-  /** @internal Sends a Flutter driver command for an element. */
-  public _executeElementCommand = executeElementCommand;
-  /** @internal Fetches the VM metadata. */
-  public _executeGetVMCommand = executeGetVMCommand;
-  /** @internal Fetches the isolate metadata. */
-  public _executeGetIsolateCommand = executeGetIsolateCommand;
-
-  public execute = execute;
-  public executeAsync = execute;
-
-  public click = click;
-  public getText = getText;
-  public setValue = setValue;
-  public clear = clear;
-  public getScreenshot = getScreenshot;
-
-  public getContexts = getContexts;
-  public getCurrentContext = getCurrentContext;
-  public setContext = setContext;
-
-  public getClipboard = getClipboard;
-  public setClipboard = setClipboard;
-
-  private driverShouldDoProxyCmd = driverShouldDoProxyCmd;
 
   constructor(opts, shouldValidateCaps: boolean) {
     super(opts, shouldValidateCaps);
@@ -307,7 +273,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements Flu
     }
     const isClipboardExecute =
       cmd === 'execute' && this._proxydriver && (mobileMethod === 'getClipboard' || mobileMethod === 'setClipboard');
-    if (isClipboardExecute || this.driverShouldDoProxyCmd(cmd)) {
+    if (isClipboardExecute || driverShouldDoProxyCmd.call(this, cmd)) {
       return executeProxiedCommand.call(this, cmd, args, mobileMethod, Boolean(isClipboardExecute));
     }
     return super.executeCommand(cmd, ...args);
@@ -336,5 +302,17 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements Flu
     return this._proxyWebViewActive;
   }
 }
+
+// Merged with the class: the signatures of the commands that are assigned to its prototype below
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging
+interface FlutterDriver extends Commands {
+  /** @internal Sends a Flutter driver command for an element. */
+  _executeElementCommand: FlutterDriverHost['_executeElementCommand'];
+  /** @internal Fetches the VM metadata. */
+  _executeGetVMCommand: FlutterDriverHost['_executeGetVMCommand'];
+  /** @internal Fetches the isolate metadata. */
+  _executeGetIsolateCommand: FlutterDriverHost['_executeGetIsolateCommand'];
+}
+Object.assign(FlutterDriver.prototype, commands, internalCommands);
 
 export {FlutterDriver};
