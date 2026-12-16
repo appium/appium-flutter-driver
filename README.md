@@ -42,18 +42,18 @@ If you'd like to test a release app, which can be released from app store as-is,
 
 ## Supported platforms and versions
 
-The minimum versions come from the dependencies listed below. The last column shows the versions that passed this project's CI on December 15, 2026.
+The minimum versions come from the dependencies listed below.
 
-| Target | Minimum version | Tested in CI |
-| --- | --- | --- |
-| Flutter SDK | No explicit minimum | 3.41.6 |
-| Android | 8.0 (API 26) with [UiAutomator2](https://appium.github.io/appium-uiautomator2-driver/latest/getting-started/#system-requirements) | [Android 14 (API 34) emulator](https://github.com/appium/appium-flutter-driver/actions/runs/49674796501/job/153008441810) |
-| iOS | 26.0 for full [XCUITest 13.x support](https://appium.github.io/appium-xcuitest-driver/latest/getting-started/system-requirements/#device-os-to-driver) | [iOS 26.2 simulator](https://github.com/appium/appium-flutter-driver/actions/runs/49674796501/job/153008441700) |
-| Chrome on macOS, Windows, and Linux | Previous stable release (rolling) | [158.0.8127.88 on Ubuntu](https://github.com/appium/appium-flutter-driver/actions/runs/49674796756/job/153008211438) |
-| ChromeDriver | 2.32.0 for W3C sessions in [`appium-chromedriver` 11.2.7](https://github.com/appium/appium-android/blob/0c18332758239a17476798125db57e74aaceb374/packages/chromedriver/lib/commands/session.ts#L9-L11) | [158.0.8127.88 on Ubuntu](https://github.com/appium/appium-flutter-driver/actions/runs/49674796756/job/153008211438) |
-| Microsoft Edge on Windows | Previous stable release (rolling) | [159.0.4402.55 on Windows Server 2025](https://github.com/appium/appium-flutter-driver/actions/runs/49674796756/job/153008210843) |
-| Native macOS apps | macOS 12 (Flutter 3.50) | [macOS 15.8.3](https://github.com/appium/appium-flutter-driver/actions/runs/49674796440/job/153008213282) |
-| Native Windows apps | Windows 10 (Flutter 3.50) | [Windows Server 2025](https://github.com/appium/appium-flutter-driver/actions/runs/49674796440/job/153008213835) |
+| Target | Minimum version |
+| --- | --- |
+| Flutter SDK | No explicit minimum |
+| Android | 8.0 (API 26) with [UiAutomator2](https://appium.github.io/appium-uiautomator2-driver/latest/getting-started/#system-requirements) |
+| iOS | 26.0 for full [XCUITest 13.x support](https://appium.github.io/appium-xcuitest-driver/latest/getting-started/system-requirements/#device-os-to-driver) |
+| Chrome on macOS, Windows, and Linux | Previous stable release (rolling) |
+| ChromeDriver | 2.32.0 for W3C sessions in [`appium-chromedriver` 11.2.7](https://github.com/appium/appium-android/blob/0c18332758239a17476798125db57e74aaceb374/packages/chromedriver/lib/commands/session.ts#L9-L11) |
+| Microsoft Edge on Windows | Previous stable release (rolling) |
+| Native macOS apps | macOS 12 (Flutter 3.50) |
+| Native Windows apps | Windows 10 (Flutter 3.50) |
 
 - **Flutter SDK** — Appium Flutter Driver has historically worked with Flutter [1.x](https://github.com/appium/appium-flutter-driver/issues/14#issuecomment-525193418), [2.x](https://github.com/appium/appium-flutter-driver/issues/687), and 3.x. For the `FLUTTER` context, [enable the Flutter driver extension](#usage-and-requirement) in a debug or profile build on mobile or a debug build on native desktop. Release builds do not support this context.
 - **iOS** — XCUITest 13.x fully supports iOS 26.x and 27.x. iOS 15–18 may work but are untested with this driver version. The sample app's deployment target is iOS 15.0.
