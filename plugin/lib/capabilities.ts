@@ -232,12 +232,18 @@ export function pinAndroidVmServicePort(caps: W3CCaps, source: CapsSource, port:
 
 /** Puts the VM service extras in front of `args`, dropping earlier ones for the same flags. */
 export function withVmServiceExtras(args: string, port: number): string {
-  // Only the matched flags go; the rest of the user's arguments stay as they are
-  const kept = args
-    .replace(/(?:^|\s+)--ei\s+vm-service-port\s+\S+/g, '')
-    .replace(/(?:^|\s+)--ez\s+disable-service-auth-codes\s+\S+/g, '')
-    .trim();
-  return `--ei vm-service-port ${port} --ez disable-service-auth-codes true${kept ? ` ${kept}` : ''}`;
+  // Split into shell-like words (quoted text stays in one word) and drop only the flags that really are flags
+  const words = args.match(/(?:"(?:[^"\\]|\\.)*"|'[^']*'|\S)+/g) ?? [];
+  const kept: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const [flag, name] = [words[i], words[i + 1]];
+    if ((flag === '--ei' && name === 'vm-service-port') || (flag === '--ez' && name === 'disable-service-auth-codes')) {
+      i += 2;
+    } else {
+      kept.push(flag);
+    }
+  }
+  return ['--ei vm-service-port', String(port), '--ez disable-service-auth-codes true', ...kept].join(' ');
 }
 
 /** Reads a value from the capabilities a host driver returned, with or without the `appium:` prefix. */

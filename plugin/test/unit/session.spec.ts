@@ -90,6 +90,24 @@ describe('FlutterSession', () => {
     assert.ok(Date.now() - started < 1500);
   });
 
+  describe('deadline', () => {
+    it('covers all steps together, not each one', async () => {
+      vm.delay = 150; // connect, getVM, getIsolate: 300 ms of replies against a 200 ms deadline
+      open({connectTimeout: 200});
+      const started = Date.now();
+      await assert.rejects(session.ensureConnected('io.example.app'), FlutterConnectTimeoutError);
+      assert.ok(Date.now() - started < 400, `took ${Date.now() - started} ms`);
+    });
+
+    it('covers a device call that never answers', async () => {
+      bridge.forwardDelay = Infinity;
+      open({connectTimeout: 200});
+      const started = Date.now();
+      await assert.rejects(session.ensureConnected('io.example.app'), /forward/);
+      assert.ok(Date.now() - started < 400, `took ${Date.now() - started} ms`);
+    });
+  });
+
   describe('identity check', () => {
     it('accepts any process of the app', async () => {
       bridge.pids = [5, 77];

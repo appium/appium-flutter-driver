@@ -4,6 +4,7 @@ import {
   DriverExtensionNotFoundError,
   FlutterConnectTimeoutError,
   VmConnectError,
+  VmRequestTimeoutError,
 } from './errors.js';
 import type {Logger} from './types.js';
 import {VmClient} from './vm/client.js';
@@ -102,13 +103,13 @@ export class FlutterSession {
         throw new Error('The Flutter session is closed');
       }
       try {
-        await this.attempt(appId, Math.min(MAX_ATTEMPT_MS, Math.max(deadline - Date.now(), 1)));
+        await this.attempt(appId, Math.min(deadline, Date.now() + MAX_ATTEMPT_MS));
         return;
       } catch (err) {
         lastError = err as Error;
         if (lastError instanceof AppProcessMismatchError || lastError instanceof DriverExtensionNotFoundError) {
           diagnosis = lastError;
-        } else if (!(lastError instanceof VmConnectError && /timed out/.test(lastError.message))) {
+        } else if (!isTimeout(lastError)) {
           diagnosis = undefined;
         }
         this.options.log.debug(`Connecting to the Dart VM service failed: ${lastError.message}`);
@@ -125,20 +126,22 @@ export class FlutterSession {
     throw diagnosis ?? new FlutterConnectTimeoutError(connectTimeout, lastError);
   }
 
-  private async attempt(appId: string | undefined, timeoutMs: number): Promise<void> {
+  /** One try; every step, device calls included, must be done by `deadline` (ms since the epoch). */
+  private async attempt(appId: string | undefined, deadline: number): Promise<void> {
+    const left = () => Math.max(deadline - Date.now(), 1);
     const {bridge, vmServiceUrl, devicePort} = this.options;
     if (vmServiceUrl === undefined) {
       if (devicePort === undefined) {
         throw new Error('Neither a VM service port nor a VM service URL is known');
       }
       // Forwarding again is cheap and brings back a forward that a restarted adb server or device dropped
-      this.localPort = await bridge.forward(devicePort);
+      this.localPort = await within(deadline, 'the port forward', bridge.forward(devicePort));
     }
-    const client = await VmClient.connect(this.urlOf(this.localPort), {connectTimeout: timeoutMs});
+    const client = await VmClient.connect(this.urlOf(this.localPort), {connectTimeout: left()});
     this.client = client;
-    const vm = await getVm(client, timeoutMs);
+    const vm = await getVm(client, left());
     if (appId && typeof vm.pid === 'number') {
-      const pids = await bridge.appPids(appId);
+      const pids = await within(deadline, 'the process lookup', bridge.appPids(appId));
       if (!pids.includes(vm.pid)) {
         throw new AppProcessMismatchError(appId, vm.pid, pids);
       }
@@ -148,7 +151,7 @@ export class FlutterSession {
     this.isolateId = await selectDriverIsolate(client, {
       required: this.options.isolateId,
       preferred: this.lastIsolateId,
-      timeout: timeoutMs,
+      deadline,
     });
     this.lastIsolateId = this.isolateId;
     if (this.closed) {
@@ -171,5 +174,24 @@ export class FlutterSession {
 
   private urlOf(localPort: number | undefined): string {
     return this.options.vmServiceUrl ?? `ws://127.0.0.1:${localPort}/ws`;
+  }
+}
+
+/** Whether the failure only says that time ran out, which tells nothing about the app. */
+function isTimeout(err: Error): boolean {
+  return err instanceof VmRequestTimeoutError || (err instanceof VmConnectError && /timed out/.test(err.message));
+}
+
+/** Waits for `work`, but not past `deadline` (ms since the epoch). */
+async function within<T>(deadline: number, what: string, work: Promise<T>): Promise<T> {
+  const ms = Math.max(deadline - Date.now(), 1);
+  let timer: NodeJS.Timeout | undefined;
+  const expired = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new VmRequestTimeoutError(what, ms)), ms);
+  });
+  try {
+    return await Promise.race([work, expired]);
+  } finally {
+    clearTimeout(timer);
   }
 }

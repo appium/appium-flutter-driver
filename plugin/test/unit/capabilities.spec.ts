@@ -165,6 +165,17 @@ describe('withVmServiceExtras', () => {
     );
   });
 
+  it('does not touch flag-like text inside quoted values', () => {
+    assert.equal(
+      withVmServiceExtras('--es message "use --ei vm-service-port 123 here" --ei vm-service-port 5', 2),
+      '--ei vm-service-port 2 --ez disable-service-auth-codes true --es message "use --ei vm-service-port 123 here"',
+    );
+    assert.equal(
+      withVmServiceExtras("--es m 'a --ez disable-service-auth-codes false'", 2),
+      "--ei vm-service-port 2 --ez disable-service-auth-codes true --es m 'a --ez disable-service-auth-codes false'",
+    );
+  });
+
   it('replaces extras for the same flags', () => {
     assert.equal(
       withVmServiceExtras('--ei vm-service-port 1 --es a b --ez disable-service-auth-codes false', 2),

@@ -110,7 +110,8 @@ describe('FlutterPlugin', () => {
   });
 
   it('uses the adb server of the request when the options do not name one', async () => {
-    await create(android({connectTimeout: 300}, {'appium:adbPort': 5038, 'appium:remoteAdbHost': 'adb.example.com'}));
+    const extra = {'appium:adbPort': 5038, 'appium:remoteAdbHost': 'adb.example.com'};
+    await create(android({connectTimeout: 300, vmServiceUrl: vm.url}, extra));
     assert.equal(plugin.bridgeSpecs[0].adbPort, 5038);
     assert.equal(plugin.bridgeSpecs[0].remoteAdbHost, 'adb.example.com');
   });
@@ -118,6 +119,19 @@ describe('FlutterPlugin', () => {
   it('prefers the adb options of `appium:flutter`', async () => {
     await create(android({connectTimeout: 300, adbPort: 5039}, {'appium:adbPort': 5038}));
     assert.equal(plugin.bridgeSpecs[0].adbPort, 5039);
+  });
+
+  it('cannot forward the VM service port through a remote adb server', async () => {
+    const remote = {'appium:remoteAdbHost': 'adb.example.com'};
+    await assert.rejects(create(android({connectTimeout: 300}, remote)), /forward it yourself.*vmServiceUrl/);
+    assert.deepEqual(seen, []);
+    await create(android({connectTimeout: 300, vmServiceUrl: vm.url}, remote));
+    assert.equal(plugin.bridgeSpecs[0].remoteAdbHost, 'adb.example.com');
+  });
+
+  it('forwards through a local adb server given by name', async () => {
+    await create(android({connectTimeout: 300}, {'appium:remoteAdbHost': 'localhost'}));
+    assert.deepEqual(bridge.forwards, [48000]);
   });
 
   it('rejects capability sets for different platforms', async () => {
@@ -129,7 +143,7 @@ describe('FlutterPlugin', () => {
   });
 
   it('passes the adb options to the bridge', async () => {
-    await create(android({connectTimeout: 300, adbPort: 5038, remoteAdbHost: 'adb.example.com'}));
+    await create(android({connectTimeout: 300, adbPort: 5038, remoteAdbHost: 'adb.example.com', vmServiceUrl: vm.url}));
     assert.deepEqual(plugin.bridgeSpecs[0], {
       platform: 'android',
       udid: 'emulator-5554',

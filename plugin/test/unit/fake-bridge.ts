@@ -8,11 +8,17 @@ export class FakeBridge implements DeviceBridge {
   /** Process ids of the app; `undefined` follows the fake VM's pid. */
   pids?: number[];
   readonly pidQueries: string[] = [];
+  /** Milliseconds `forward` takes (`Infinity` never answers). */
+  forwardDelay = 0;
 
   constructor(private readonly vm: FakeVm) {}
 
   async forward(devicePort: number): Promise<number> {
     this.forwards.push(devicePort);
+    if (this.forwardDelay > 0) {
+      // unref: a forward that never answers must not keep the test process alive
+      await new Promise((resolve) => setTimeout(resolve, Math.min(this.forwardDelay, 2 ** 31 - 1)).unref());
+    }
     return this.vm.listeningPort;
   }
 

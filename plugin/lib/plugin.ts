@@ -20,6 +20,8 @@ import type {DeviceBridge} from './device/bridge.js';
 import {FlutterSession} from './session.js';
 import type {Next} from './types.js';
 
+const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '::1'];
+
 /** What a device bridge is built from. */
 export interface BridgeSpec {
   platform: 'android';
@@ -52,6 +54,15 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
         `'${FLUTTER_CAP}' supports Android sessions only for now (platformName: ${platformOf(strippedCaps) ?? 'not set'})`,
       );
     }
+    const adbPort = options.adbPort ?? numberOrUndefined(requestCap(strippedCaps, 'adbPort'));
+    const remoteAdbHost = options.remoteAdbHost ?? stringOrUndefined(requestCap(strippedCaps, 'remoteAdbHost'));
+    if (remoteAdbHost && !LOCAL_HOSTS.includes(remoteAdbHost) && !options.vmServiceUrl) {
+      // adb opens the forward on the machine of its server, which this host cannot reach
+      throw new errors.SessionNotCreatedError(
+        `With 'remoteAdbHost' (${remoteAdbHost}) the VM service port cannot be forwarded to this host: ` +
+          `forward it yourself and set '${FLUTTER_CAP}.vmServiceUrl'`,
+      );
+    }
     // Pin the VM service port at launch, so no log has to be scanned for its URL
     const devicePort = options.vmServiceUrl ? undefined : (options.vmServicePort ?? (await this.allocatePort()));
     // next() reuses this very caps object, so patch it in place to keep the rest of the plugin chain running.
@@ -67,9 +78,8 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
     const bridge = this.createBridge({
       platform,
       udid: resultCap(resultCaps, 'udid'),
-      // The host reaches the device through its own adb server, whose address is in the request
-      adbPort: options.adbPort ?? numberOrUndefined(requestCap(strippedCaps, 'adbPort')),
-      remoteAdbHost: options.remoteAdbHost ?? stringOrUndefined(requestCap(strippedCaps, 'remoteAdbHost')),
+      adbPort,
+      remoteAdbHost,
     });
     this.resultAppId = resultCap(resultCaps, 'appPackage');
     this._options = options;
