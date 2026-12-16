@@ -42,7 +42,12 @@ export class AppiumHost {
       {env},
     );
     const host = new AppiumHost(home, port, proc);
-    await host.waitUntilReady();
+    try {
+      await host.waitUntilReady();
+    } catch (err) {
+      await host.stop();
+      throw err;
+    }
     return host;
   }
 
@@ -72,8 +77,11 @@ export class AppiumHost {
   }
 
   async stop(): Promise<void> {
-    this.proc.kill('SIGTERM');
-    await new Promise((resolve) => this.proc.once('exit', resolve));
+    if (this.proc.exitCode === null) {
+      const exited = new Promise((resolve) => this.proc.once('exit', resolve));
+      this.proc.kill('SIGTERM');
+      await exited;
+    }
     rmSync(this.home, {recursive: true, force: true});
   }
 

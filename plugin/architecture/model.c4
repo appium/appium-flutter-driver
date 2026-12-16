@@ -1,7 +1,5 @@
-// Component boundaries of the plugin, checked by `archward` (see AGENTS.md).
-// Each component owns the files in `metadata.paths`; each `a -> b` ALLOWS a to import b.
-// Components for folders that have no code yet are listed so that new files land in the right place;
-// add their edges in the PR that adds the code (unused edges fail the check).
+// Component boundaries, checked by `archward` (see AGENTS.md): `a -> b` ALLOWS a to import b.
+// Components without code yet are listed so new files land in the right place; add their edges with the code.
 model {
   flutter-plugin = container '@appium/flutter-plugin' {
     bonjour = component 'bonjour' {

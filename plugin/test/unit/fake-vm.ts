@@ -32,11 +32,7 @@ export interface FakeVmOptions {
   path?: string;
 }
 
-/**
- * A stand-in for the Dart VM service of a Flutter debug app: a ws JSON-RPC server that answers
- * `getVM`, `getIsolate`, `streamListen` and `ext.flutter.driver` with scripted replies.
- * It can drop connections, delay replies and be replaced by a "restarted" app on the same port.
- */
+/** A fake Dart VM service (ws JSON-RPC) with scripted replies; can delay, drop connections and "restart" the app. */
 export class FakeVm {
   readonly requests: VmRequest[] = [];
   pid: number;
@@ -63,7 +59,7 @@ export class FakeVm {
     this.server = server;
     this.port = (server.address() as AddressInfo).port;
     server.on('connection', (socket) => {
-      socket.on('message', (raw) => void this.answer(socket, raw.toString()));
+      socket.on('message', (raw) => void this.answer(socket, raw.toString()).catch(() => socket.terminate()));
     });
     return this;
   }
@@ -117,7 +113,14 @@ export class FakeVm {
   }
 
   private async answer(socket: WebSocket, raw: string): Promise<void> {
-    const {id, method, params = {}} = JSON.parse(raw) as {id: number; method: string; params?: Params};
+    let parsed: {id: number; method: string; params?: Params};
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      socket.send(JSON.stringify({jsonrpc: '2.0', id: null, error: {code: -32700, message: 'Parse error'}}));
+      return;
+    }
+    const {id, method, params = {}} = parsed;
     const request = {method, params};
     this.requests.push(request);
     if (this.delay > 0) {

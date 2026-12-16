@@ -144,10 +144,11 @@ export function extractFlutterCaps(w3c: W3CCaps): FlutterCapsExtraction {
     if (!(FLUTTER_CAP in entry)) {
       continue;
     }
-    if (options === undefined) {
-      options = parseFlutterOptions(entry[FLUTTER_CAP]);
-      source = entrySource;
+    if (options !== undefined) {
+      throw new errors.InvalidArgumentError(`'${FLUTTER_CAP}' must be set only once`);
     }
+    options = parseFlutterOptions(entry[FLUTTER_CAP]);
+    source = entrySource;
     delete entry[FLUTTER_CAP];
   }
   if (typeof source === 'number' && (caps.firstMatch?.length ?? 0) > 1) {
@@ -179,13 +180,9 @@ function assertNonEmptyString(name: string, value: unknown): asserts value is st
   }
 }
 
-function assertInteger(
-  name: string,
-  value: unknown,
-  min: number,
-  max = Number.MAX_SAFE_INTEGER,
-): asserts value is number {
-  if (!Number.isInteger(value) || (value as number) < min || (value as number) > max) {
-    throw new errors.InvalidArgumentError(`'${FLUTTER_CAP}.${name}' must be an integer between ${min} and ${max}`);
+function assertInteger(name: string, value: unknown, min: number, max?: number): asserts value is number {
+  if (!Number.isInteger(value) || (value as number) < min || (value as number) > (max ?? Infinity)) {
+    const range = max === undefined ? `>= ${min}` : `between ${min} and ${max}`;
+    throw new errors.InvalidArgumentError(`'${FLUTTER_CAP}.${name}' must be an integer ${range}`);
   }
 }

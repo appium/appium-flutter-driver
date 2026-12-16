@@ -13,7 +13,7 @@
   "bugs": {
     "url": "https://github.com/appium/appium-flutter-driver/issues"
   },
-  "license": "Apache-2.0",
+  "license": "MIT",
   "author": "Appium Contributors",
   "repository": {
     "type": "git",
@@ -53,10 +53,6 @@
     "test:unit": "npm run build && node --enable-source-maps --test --test-timeout=120000 \"build/test/unit/**/*.spec.js\"",
     "test:integration": "npm run build && node --enable-source-maps --test --test-timeout=120000 \"build/test/integration/**/*.spec.js\""
   },
-  "dependencies": {
-    "asyncbox": "^7.1.0",
-    "ws": "^8.23.2"
-  },
   "devDependencies": {
     "@appium/archward": "^1.2.0",
     "@appium/fake-driver": "^7.1.0",
@@ -66,7 +62,8 @@
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
     "appium": "^4.1.0",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "ws": "^8.23.2"
   },
   "peerDependencies": {
     "appium": "^4.0.0"

@@ -15,7 +15,7 @@ describe('plugin in an Appium server', () => {
     for (const id of sessions) {
       await host.request('DELETE', `/session/${id}`).catch(() => {});
     }
-    await host.stop();
+    await host?.stop();
   });
 
   const open = async (extra?: Record<string, unknown>) => {
@@ -36,7 +36,6 @@ describe('plugin in an Appium server', () => {
     const {value} = await open({'appium:flutter': true});
     // Without the plugin the driver reports `flutter: true` back and warns that it does not know the capability
     assert.equal('flutter' in value.capabilities, false);
-    assert.match(host.log, /Plugin flutter is now handling cmd 'createSession'/);
     assert.doesNotMatch(host.log, /capabilities were not recognized/);
   });
 

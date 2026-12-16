@@ -41,6 +41,17 @@ describe('FlutterPlugin', () => {
     assert.equal(plugin._options, undefined);
   });
 
+  it('forgets the session even when the driver fails to delete it', async () => {
+    await create({alwaysMatch: {'appium:flutter': true}});
+    await assert.rejects(
+      plugin.deleteSession(async () => {
+        throw new Error('delete failed');
+      }),
+      /delete failed/,
+    );
+    assert.equal(plugin._options, undefined);
+  });
+
   it('forgets the session on delete and on unexpected shutdown', async () => {
     await create({alwaysMatch: {'appium:flutter': true}});
     assert.equal(await plugin.deleteSession(async () => 'deleted'), 'deleted');

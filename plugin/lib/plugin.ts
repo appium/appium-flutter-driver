@@ -26,8 +26,11 @@ export class FlutterPlugin extends BasePlugin {
 
   /** Ends the plugin's part of the session, then the driver session. */
   async deleteSession(next: Next): Promise<unknown> {
-    this._options = undefined;
-    return await next();
+    try {
+      return await next();
+    } finally {
+      this._options = undefined;
+    }
   }
 
   /** Ends the plugin's part of the session when the driver session dies. */

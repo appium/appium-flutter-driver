@@ -41,7 +41,7 @@ describe('parseFlutterOptions', () => {
 
   it('validates every option', () => {
     const bad: [Record<string, unknown>, RegExp][] = [
-      [{connectTimeout: 0}, /connectTimeout/],
+      [{connectTimeout: 0}, /connectTimeout' must be an integer >= 1$/],
       [{connectTimeout: '5'}, /connectTimeout/],
       [{vmServicePort: 0}, /vmServicePort/],
       [{vmServicePort: 70000}, /vmServicePort/],
@@ -102,6 +102,11 @@ describe('extractFlutterCaps', () => {
   it('rejects the capability in one of several firstMatch entries', () => {
     const w3c = {alwaysMatch: {}, firstMatch: [{'appium:flutter': true}, {platformName: 'iOS'}]};
     assert.throws(() => extractFlutterCaps(w3c as any), /alwaysMatch/);
+  });
+
+  it('rejects the capability in alwaysMatch and firstMatch together', () => {
+    const w3c = {alwaysMatch: {'appium:flutter': true}, firstMatch: [{'appium:flutter': true}]};
+    assert.throws(() => extractFlutterCaps(w3c as any), /only once/);
   });
 
   it('reports invalid options', () => {
