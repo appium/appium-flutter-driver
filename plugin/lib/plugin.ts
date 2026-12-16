@@ -10,7 +10,8 @@ import {
   resultCap,
   type W3CCaps,
 } from './capabilities.js';
-import {commands} from './commands/index.js';
+import type {CommandHost} from './commands/host.js';
+import {type Commands, commands} from './commands/index.js';
 import {FLUTTER_CAP, FLUTTER_CONTEXT} from './constants.js';
 import {AndroidBridge} from './device/android.js';
 import type {DeviceBridge} from './device/bridge.js';
@@ -27,7 +28,9 @@ export interface BridgeSpec {
 }
 
 /** Adds a `FLUTTER` context to UiAutomator2 sessions; commands there go to the app's Flutter driver extension. */
-export class FlutterPlugin extends BasePlugin {
+// Merged with an interface that types the mixed-in commands (see the end of the file)
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging
+export class FlutterPlugin extends BasePlugin implements CommandHost {
   /** @internal Options of the session; set only when it opted in with `appium:flutter`. */
   _options?: FlutterOptions;
   /** @internal The connection to the app's Dart VM service. */
@@ -149,4 +152,7 @@ export class FlutterPlugin extends BasePlugin {
   }
 }
 
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging
+export interface FlutterPlugin extends Commands {}
+// The command signatures merge into the class above; the implementations are assigned here
 Object.assign(FlutterPlugin.prototype, commands);

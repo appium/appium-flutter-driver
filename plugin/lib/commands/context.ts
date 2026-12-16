@@ -2,31 +2,30 @@ import type {ExternalDriver} from '@appium/types';
 import {errors} from 'appium/driver.js';
 
 import {FLUTTER_CAP, FLUTTER_CONTEXT, NATIVE_CONTEXT} from '../constants.js';
-import type {FlutterPlugin} from '../plugin.js';
 import type {Next} from '../types.js';
+import type {CommandHost} from './host.js';
 
-declare module '../plugin.js' {
-  interface FlutterPlugin {
-    getContexts(next: Next): Promise<string[]>;
-    getCurrentContext(next: Next): Promise<string>;
-    setContext(next: Next, driver: ExternalDriver, name: string): Promise<unknown>;
-  }
+/** The context commands as the plugin exposes them. */
+export interface ContextCommands {
+  getContexts(next: Next): Promise<string[]>;
+  getCurrentContext(next: Next): Promise<string>;
+  setContext(next: Next, driver: ExternalDriver, name: string): Promise<unknown>;
 }
 
 /** Appends `FLUTTER` to the driver's contexts when the session opted in. */
-export async function getContexts(this: FlutterPlugin, next: Next): Promise<string[]> {
+export async function getContexts(this: CommandHost, next: Next): Promise<string[]> {
   const contexts = (await next()) as string[];
   return this._session ? [...contexts, FLUTTER_CONTEXT] : contexts;
 }
 
 /** Reports `FLUTTER` while that context is active. */
-export async function getCurrentContext(this: FlutterPlugin, next: Next): Promise<string> {
+export async function getCurrentContext(this: CommandHost, next: Next): Promise<string> {
   return this._inFlutterContext ? FLUTTER_CONTEXT : await next();
 }
 
 /** Switches to or from `FLUTTER`; entering it connects to the app and puts the host driver in `NATIVE_APP`. */
 export async function setContext(
-  this: FlutterPlugin,
+  this: CommandHost,
   next: Next,
   driver: ExternalDriver,
   name: string,

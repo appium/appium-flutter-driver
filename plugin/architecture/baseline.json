@@ -2,11 +2,6 @@
   "boundaries": [],
   "cycles": {
     "runtime": [],
-    "typeOnly": [
-      {
-        "cycle": ["lib/commands/context.ts", "lib/plugin.ts", "lib/commands/index.ts"],
-        "reason": "Mixin: the command module types `this` as its host (FlutterPlugin), which attaches it."
-      }
-    ]
+    "typeOnly": []
   }
 }
