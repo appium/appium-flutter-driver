@@ -3,6 +3,7 @@ import {assertionCommands} from './assertions.js';
 import {extensionCommands} from './extensions.js';
 import {geometryCommands} from './geometry.js';
 import {gestureCommands} from './gestures.js';
+import {scrollCommands} from './scroll.js';
 import {syncCommands} from './sync.js';
 import {textCommands} from './text.js';
 import {vmCommands} from './vm.js';
@@ -20,6 +21,7 @@ export const table: Readonly<Record<string, Handler>> = {
   ...extensionCommands,
   ...geometryCommands,
   ...gestureCommands,
+  ...scrollCommands,
   ...syncCommands,
   ...textCommands,
   ...vmCommands,

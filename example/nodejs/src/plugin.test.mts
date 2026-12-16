@@ -67,7 +67,14 @@ test(`${platform} Flutter plugin commands`, {timeout: 20 * 60_000}, async (t) =>
 
     await step('text entry, clearing, and submitting', () => scenarios.textEntry(driver));
 
-    // TODO: the scroll commands are ported with the scroll redesign
+    const scroll = {dyScroll: -200, durationMilliseconds: 200, waitTimeoutMilliseconds: 20000};
+    await step('scrolls the list', () => scenarios.scrollList(driver));
+    await step('scrolls until an item is visible', () =>
+      scenarios.scrollUntil(driver, 'scrollUntilVisible', 'Item 15', scroll),
+    );
+    await step('scrolls until an item is tappable', () =>
+      scenarios.scrollUntil(driver, 'scrollUntilTapable', 'Item 35', scroll),
+    );
 
     await step('registered application command extensions', () => scenarios.commandExtensions(driver));
 

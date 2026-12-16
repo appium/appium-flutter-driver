@@ -45,6 +45,16 @@ A finder argument is a finder id, a W3C element object (not the legacy `{ELEMENT
 | `setTextEntryEmulation` | enabled | Reply. |
 | `sendTextInputAction` | one of Flutter's `TextInputAction` names | Needs Flutter 3.19. |
 
+**Scrolling**
+
+| Script | Arguments | Result |
+|---|---|---|
+| `scroll` | scrollable finder, `{dx, dy, durationMilliseconds, frequency}` (one of `dx` and `dy` nonzero; frequency defaults to 60 Hz) | Reply. |
+| `scrollIntoView` | finder, `{alignment, timeout}` (alignment defaults to 0) | Reply. The item must be built already. |
+| `scrollUntilVisible`, `scrollUntilTapable` | scrollable finder, `{item, alignment, dxScroll, dyScroll, durationMilliseconds, frequency, waitTimeoutMilliseconds}` (one of `dxScroll` and `dyScroll` nonzero; duration defaults to 100 ms, frequency to 60 Hz, `waitTimeoutMilliseconds` to 60000) | The `scrollIntoView` reply. |
+
+`scrollUntil*` works in steps that run one after the other: a 300 ms look for the item, then one gesture. It ends with a `timeout` error when the item has not shown up after `waitTimeoutMilliseconds`, and no step, not even one without a reply, can keep it longer. A gesture that the app does not finish in time is not an error: the command looks again. When the item is there, the command scrolls it into view with `alignment`.
+
 **Geometry and diagnostics**
 
 | Script | Arguments | Result |
@@ -75,7 +85,7 @@ A finder argument is a finder id, a W3C element object (not the legacy `{ELEMENT
 | `getTextWithCommandExtension`, `dragAndDropWithCommandExtension` | the extension's parameters | Reply. |
 | `customCommandExtension` | `{command, args}` | The extension's response. |
 
-Not ported yet: the scroll scripts (`scroll`, `scrollIntoView`, `scrollUntilVisible`, `scrollUntilTapable`). `flutter:launchApp` of the old driver (Instruments, real iOS devices) is not ported: use `mobile: launchApp` of the XCUITest driver.
+`flutter:launchApp` of the old driver (Instruments, real iOS devices) is not ported: use `mobile: launchApp` of the XCUITest driver.
 
 ## Other scripts
 
