@@ -44,7 +44,7 @@
     "appium-android-driver": "^16.1.4",
     "appium-chromedriver": "^11.2.7",
     "appium-flutter-finder": "^0.3.0",
-    "appium-ios-remotexpc": "6.2.5",
+    "appium-ios-remotexpc": "^6.2.5",
     "appium-uiautomator2-driver": "^10.4.1",
     "appium-xcuitest-driver": "^13.8.2",
     "asyncbox": "^7.1.0",
