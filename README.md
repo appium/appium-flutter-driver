@@ -577,15 +577,6 @@ For debugging or testing in other programming languages, you can use the APK ava
 - Appium Inspector does not work with FLUTTER context
 - `enableFlutterDriverExtension()` must be called before calling `WidgetsFlutterBinding.ensureInitialized` to avoid `Binding is already initialized to WidgetsFlutterBinding` error which could cause `"ext.flutter.driver" is not found in "extensionRPCs"` error. [issue](https://github.com/appium/appium-flutter-driver/issues/756)
 
-## TODO?
-
-- [ ] switching context between Flutter and [AndroidView](https://api.flutter.dev/flutter/widgets/AndroidView-class.html)
-- [ ] switching context between Flutter and [UiKitView](https://api.flutter.dev/flutter/widgets/UiKitView-class.html)
-- [ ] Web: `FLUTTER_WEB` context?
-- [ ] macOS: with https://github.com/appium/appium-mac2-driver
-- [ ] Windws?
-- [ ] Linux?
-
 ## Release appium-flutter-driver
 
 Changes to the driver on `main` trigger `release.yml`. After approval of the
