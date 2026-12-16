@@ -1,0 +1,23 @@
+# Agent guide: `plugin/`
+
+## Architecture
+
+`architecture/*.c4` is the source of truth for the component boundaries of this package. CI runs
+`npm run arch:check` ([`@appium/archward`](https://www.npmjs.com/package/@appium/archward)).
+
+- Before adding or moving code, find the owning component (`metadata.paths`) and respect its allowed dependencies.
+  New files must be covered by a component's `paths`.
+- Fix a failing check by changing the code. Add an edge to the model only when the new dependency is intended, in the
+  same change, and explain why in the PR description. Never add `baseline.json` entries to silence a check.
+- Remove `baseline.json` entries when you fix the violation they cover (`npm run arch:baseline`).
+- `vm`, `device` and `bonjour` must not import `appium`, the plugin, sessions or each other. Only `plugin`, `commands`,
+  `capabilities` and `error-mapping` import `appium`.
+- The only tolerated type-only cycles are the baselined mixin cycles (command modules type `this` as the plugin); each
+  carries a `reason`. Do not set `typeOnlyCycles: "ignore"`.
+- Preview the diagrams with `npx likec4 start architecture`.
+
+## Development
+
+- `npm test` builds and runs the unit specs (`test/unit`) and the integration specs (`test/integration`, the plugin
+  in an Appium server in front of a fake host driver); `test:unit` and `test:integration` run one of them.
+- Run `npm run lint`, `npm run format:check` and `npm run arch:check` before pushing.

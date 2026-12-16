@@ -1,0 +1,53 @@
+name: Plugin CI
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'plugin/**'
+      - '.github/workflows/plugin.yml'
+    branches: [ main ]
+  pull_request:
+    paths:
+      - 'plugin/**'
+      - '.github/workflows/plugin.yml'
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  node_matrix:
+    uses: appium/appium-workflows/.github/workflows/node-lts-matrix.yml@main
+
+  build:
+    needs:
+    - node_matrix
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ${{ fromJSON(needs.node_matrix.outputs.versions) }}
+    defaults:
+      run:
+        working-directory: plugin
+    steps:
+    - uses: actions/checkout@v7
+    - name: Use Node.js ${{ matrix.node-version }}
+      uses: actions/setup-node@v7
+      with:
+        node-version: ${{ matrix.node-version }}
+    - run: npm install
+      name: Install dependencies
+    - run: npm run lint
+      name: Lint
+    - run: npm run format:check
+      name: Format check
+    - run: npm run arch:check
+      name: Check architecture
+    - run: npm test
+      name: Unit and integration tests
