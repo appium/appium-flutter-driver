@@ -73,6 +73,26 @@ it('skips the reconnect for mobile: launchApp when skipAttachObservatoryUrl is s
   assert.equal(driver._proxydriver.executeCommand.mock.callCount(), 1);
 });
 
+it('reconnects after mobile: startActivity and skips it when skipAttachObservatoryUrl is set', async () => {
+  const driver = fakeDriver();
+  const params = {appPackage: 'com.example.app', appActivity: '.MainActivity'};
+
+  await assert.rejects(
+    FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: startActivity', [params]),
+    /mandatory syslog service/,
+  );
+  assert.deepEqual(driver._proxydriver.executeCommand.mock.calls[0].arguments, [
+    'execute',
+    'mobile: startActivity',
+    [params],
+  ]);
+
+  await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: startActivity', [
+    {...params, skipAttachObservatoryUrl: true},
+  ]);
+  assert.equal(driver._proxydriver.executeCommand.mock.callCount(), 2);
+});
+
 // The reconnect can wait for the Dart VM Service URL far longer than newCommandTimeout, so the
 // timeout must be paused for the whole command and restarted even when the reconnect fails.
 it('pauses newCommandTimeout while launching and reconnecting', async () => {
