@@ -62,7 +62,6 @@
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
     "appium": "^4.1.0",
-    "typescript": "^6.0.3",
     "ws": "^8.23.2"
   },
   "peerDependencies": {
