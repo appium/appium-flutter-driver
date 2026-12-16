@@ -93,6 +93,76 @@ it('reconnects after mobile: startActivity and skips it when skipAttachObservato
   assert.equal(driver._proxydriver.executeCommand.mock.callCount(), 2);
 });
 
+// An Android session whose UiAutomator2 forwards the VM service port through adb
+function androidDriver() {
+  const driver = fakeDriver();
+  const forwarded: unknown[][] = [];
+  driver._internalCaps = {
+    platformName: 'Android',
+    maxRetryCount: 1,
+    retryBackoffTime: 1,
+  };
+  Object.assign(driver._proxydriver, {adb: {forwardPort: async (...args: unknown[]) => forwarded.push(args)}});
+  const {emitter, logmon} = createLogMonitor();
+  driver._logmon = logmon;
+  const announce = (port: number) =>
+    emitter.emit('output', {
+      timestamp: Date.now(),
+      level: 'I',
+      message: `flutter: The Dart VM service is listening on http://127.0.0.1:${port}/`,
+    });
+  return {driver, forwarded, announce};
+}
+
+async function startVmService() {
+  const server = new FakeVmService({host: '127.0.0.1', port: 0});
+  await new Promise<void>((resolve) => server.on('listening', resolve));
+  server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}));
+  server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}));
+  return server;
+}
+
+it('reuses the URL of the running Android app after mobile: startActivity announces nothing new', async () => {
+  const server = await startVmService();
+  const port = tcpPort(server.wss);
+  const {driver, forwarded, announce} = androidDriver();
+  announce(port);
+
+  try {
+    await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: startActivity', [
+      {intent: 'com.example.app/.MainActivity'},
+    ]);
+    assert.deepEqual(forwarded, [[`${port}`, `${port}`]]);
+    assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
+    assert.equal(driver._socket?.isolateId, 'isolates/1');
+  } finally {
+    driver._socket?.close();
+    await server.close();
+  }
+});
+
+it('connects to the new URL when mobile: startActivity restarts the Android app', async () => {
+  const server = await startVmService();
+  const port = tcpPort(server.wss);
+  const {driver, forwarded, announce} = androidDriver();
+  announce(1);
+  driver._proxydriver.executeCommand = mock.fn(async () => {
+    announce(port);
+  });
+
+  try {
+    await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: startActivity', [
+      {intent: 'com.example.app/.MainActivity'},
+    ]);
+    assert.deepEqual(forwarded, [[`${port}`, `${port}`]]);
+    assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
+    assert.equal(driver._socket?.isolateId, 'isolates/1');
+  } finally {
+    driver._socket?.close();
+    await server.close();
+  }
+});
+
 // The reconnect can wait for the Dart VM Service URL far longer than newCommandTimeout, so the
 // timeout must be paused for the whole command and restarted even when the reconnect fails.
 it('pauses newCommandTimeout while launching and reconnecting', async () => {
