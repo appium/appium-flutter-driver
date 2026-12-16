@@ -1,6 +1,7 @@
 import type {StringRecord, W3CDriverCaps} from '@appium/types';
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 
+import {errorMessage} from '../error-message.js';
 import {normalizePlatformName} from '../platform.js';
 import type {IsolateSocket} from '../vm/isolate_socket.js';
 import type {LogMonitor} from '../vm/log-monitor.js';
@@ -81,7 +82,7 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     try {
       await this.native.adb?.removePortForward(this.forwardedPort);
     } catch (e) {
-      this.log.warn(`Could not remove the port forward for ${this.forwardedPort}: ${e.message}`);
+      this.log.warn(`Could not remove the port forward for ${this.forwardedPort}: ${errorMessage(e)}`);
     }
   }
 
@@ -107,7 +108,7 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
       monitor.restoreLastMatch(previous);
       return await connect();
     } catch (e) {
-      this.log.debug(`Could not reuse the previous Android VM service URL: ${e.message}`);
+      this.log.debug(`Could not reuse the previous Android VM service URL: ${errorMessage(e)}`);
       // Keep any newer announcement for the caller's next connection attempt.
       if (monitor.lastMatch === previous) {
         monitor.clearlastMatch();

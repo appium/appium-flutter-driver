@@ -6,6 +6,7 @@ import type {W3CDriverCaps} from '@appium/types';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
 import {net as appiumNet} from 'appium/support.js';
 
+import {errorMessage} from '../error-message.js';
 import {normalizePlatformName} from '../platform.js';
 import {DEFAULT_BACKOFF_TIME_MS, DEFAULT_MAX_RETRY_COUNT} from '../vm/log-monitor.js';
 import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from '../vm/observatory.js';
@@ -141,7 +142,7 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
     } catch (err) {
       throw new Error(
         `Failed to launch '${bundleId}'. Launching needs a RemoteXPC tunnel for the device: ` +
-          `start it with 'sudo appium driver run xcuitest tunnel-creation'. Original error: ${err.message}`,
+          `start it with 'sudo appium driver run xcuitest tunnel-creation'. Original error: ${errorMessage(err)}`,
         {cause: err},
       );
     }
@@ -224,7 +225,7 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
       await listeningPromise;
     } catch (e) {
       this.localServer = null;
-      throw new Error(`Cannot listen on the local port ${localPort}. Original error: ${e.message}`, {
+      throw new Error(`Cannot listen on the local port ${localPort}. Original error: ${errorMessage(e)}`, {
         cause: e,
       });
     }
@@ -244,7 +245,7 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
       await new Promise<void>((resolve) => {
         serverToClose.close((err) => {
           if (err) {
-            this.log.error(`Error occurred while closing the local server: ${err.message}`);
+            this.log.error(`Error occurred while closing the local server: ${errorMessage(err)}`);
             return resolve(); // Resolve even if there's an error to avoid hanging
           }
           this.log.info(`Previous local server closed`);

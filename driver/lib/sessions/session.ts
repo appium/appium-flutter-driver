@@ -39,7 +39,7 @@ function unsupportedPlatformMessage(platformName: string): string {
 export const createSession: any = async function (
   this: FlutterDriverHost,
   sessionId: string,
-  caps,
+  caps: Record<string, any>,
   w3cCaps: W3CDriverCaps,
 ) {
   try {

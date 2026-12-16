@@ -4,6 +4,7 @@ import {URL} from 'node:url';
 import type {AppiumLogger} from '@appium/types';
 import {retryInterval} from 'asyncbox';
 
+import {errorMessage} from '../error-message.js';
 import {DartVmConnectionClosedError, IsolateSocket, normalizeIsolateId} from './isolate_socket.js';
 import {LogMonitor, type LogEntry} from './log-monitor.js';
 
@@ -71,7 +72,7 @@ interface ConnectionOptions {
 
 function instrumentSocketCall(driver: LogHost, socket: IsolateSocket) {
   const originalCall = socket.call.bind(socket);
-  socket.call = async (...args: any[]) => {
+  socket.call = async (...args: Parameters<IsolateSocket['call']>) => {
     try {
       return await originalCall(...args);
     } catch (e) {
@@ -147,7 +148,7 @@ class ConnectionAttempt {
       await waitForDriverIsolate(this.driver, this.socket, this.isolateId, this.options);
       this.resolve(this.socket);
     } catch (error) {
-      this.fail(`Cannot set up the connection to ${this.host}: ${error.message}`);
+      this.fail(`Cannot set up the connection to ${this.host}: ${errorMessage(error)}`);
     }
   };
 

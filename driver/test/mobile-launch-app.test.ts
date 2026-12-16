@@ -14,7 +14,7 @@ import type {PlatformSession} from '../lib/platforms/platform.js';
 import {reConnectFlutterDriver} from '../lib/sessions/session.js';
 import type {LogMonitor} from '../lib/vm/log-monitor.js';
 import {startVmServiceLogMonitor} from '../lib/vm/observatory.js';
-import {FakeVmService, noopLog, tcpPort} from './server.js';
+import {asHost, FakeVmService, noopLog, tcpPort} from './server.js';
 
 // Records the order of proxy calls and newCommandTimeout changes.
 function fakeDriver(platform: 'iOS' | 'Android' = 'iOS') {
@@ -522,7 +522,7 @@ for (const platform of ['Android', 'iOS'] as const) {
     };
 
     try {
-      const reconnect = reConnectFlutterDriver.call(driver, driver._internalCaps, false);
+      const reconnect = reConnectFlutterDriver.call(asHost(driver), driver._internalCaps, false);
       const outcome = reconnect.then(
         () => null,
         (e: Error) => e,
