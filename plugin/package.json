@@ -55,6 +55,7 @@
     "test:integration": "npm run build && node --enable-source-maps --test --test-timeout=120000 \"build/test/integration/**/*.spec.js\""
   },
   "dependencies": {
+    "appium-adb": "^17.3.3",
     "ws": "^8.23.2"
   },
   "devDependencies": {

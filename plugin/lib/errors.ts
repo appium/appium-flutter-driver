@@ -6,6 +6,27 @@ export class VmConnectError extends Error {
   }
 }
 
+/** The app did not become reachable through the Dart VM service in time. */
+export class FlutterConnectTimeoutError extends Error {
+  constructor(timeoutMs: number, lastError?: Error) {
+    super(
+      `Could not connect to the Flutter app within ${timeoutMs} ms${lastError ? `: ${lastError.message}` : ''}. ` +
+        `Is it a debug or profile build, started by this session?`,
+    );
+    this.name = 'FlutterConnectTimeoutError';
+  }
+}
+
+/** The Dart VM service belongs to another process than the app under test. */
+export class AppProcessMismatchError extends Error {
+  constructor(appId: string, vmPid: number, appPids: number[]) {
+    super(
+      `The Dart VM service is served by process ${vmPid}, but ${appId} runs as ${appPids.join(', ') || 'no process'}`,
+    );
+    this.name = 'AppProcessMismatchError';
+  }
+}
+
 /** The connection dropped before a request got its reply, or a request was made while it was down. */
 export class VmConnectionClosedError extends Error {
   constructor(details = '') {

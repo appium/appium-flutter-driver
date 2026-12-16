@@ -28,7 +28,7 @@ export interface FakeVmOptions {
   /** Isolates the VM reports; each answers `getIsolate` with the Flutter driver extension unless listed in `noDriver`. */
   isolates?: string[];
   noDriver?: string[];
-  /** Path (after the host) the service listens on; the real one is `/<authCode>/ws`. */
+  /** Path the service listens on: `/ws` when auth codes are disabled, else `/<authCode>/ws`. */
   path?: string;
 }
 
@@ -45,7 +45,7 @@ export class FakeVm {
   private server?: WebSocketServer;
   private port = 0;
 
-  constructor({pid = 4242, isolates = ['isolates/1'], noDriver = [], path = '/auth=/ws'}: FakeVmOptions = {}) {
+  constructor({pid = 4242, isolates = ['isolates/1'], noDriver = [], path = '/ws'}: FakeVmOptions = {}) {
     this.pid = pid;
     this.isolates = isolates;
     this.noDriver = new Set(noDriver);
@@ -66,6 +66,11 @@ export class FakeVm {
 
   get url(): string {
     return `ws://127.0.0.1:${this.port}${this.path}`;
+  }
+
+  /** Clients connected right now. */
+  get connectionCount(): number {
+    return this.server?.clients.size ?? 0;
   }
 
   get listeningPort(): number {

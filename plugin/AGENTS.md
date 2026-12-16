@@ -12,8 +12,8 @@
 - Remove `baseline.json` entries when you fix the violation they cover (`npm run arch:baseline`).
 - `vm`, `device` and `bonjour` must not import `appium`, the plugin, sessions or each other. Only `plugin`, `commands`,
   `capabilities` and `error-mapping` import `appium` (`test/unit/imports.spec.ts` checks it for `vm`, `device` and `bonjour`, since the model cannot).
-- The only tolerated type-only cycles are the baselined mixin cycles (command modules type `this` as the plugin); each
-  carries a `reason`. Do not set `typeOnlyCycles: "ignore"`.
+- There are no tolerated import cycles, type-only ones included: command modules type `this` as `CommandHost`
+  (`commands/host.ts`) instead of importing the plugin class. Do not set `typeOnlyCycles: "ignore"`.
 - Preview the diagrams with `npx likec4 start architecture`.
 
 ## Development

@@ -1,0 +1,95 @@
+import {ADB} from 'appium-adb';
+
+import type {DeviceBridge} from './bridge.js';
+
+const ADB_EXEC_TIMEOUT_MS = 20_000;
+
+/** The adb operations the bridge uses. */
+export interface AdbTools {
+  forwardPort(systemPort: string | number, devicePort: string | number): Promise<void>;
+  removePortForward(systemPort: string | number): Promise<void>;
+  listAppProcessIds(pkg: string): Promise<number[]>;
+}
+
+export interface AndroidBridgeOptions {
+  /** A free local port for a port forward. */
+  allocatePort: () => Promise<number>;
+  udid?: string;
+  adbPort?: number;
+  remoteAdbHost?: string;
+  /** Creates the adb instance; `appium-adb` by default. */
+  createAdb?: () => Promise<AdbTools>;
+}
+
+/** Android device access through its own `appium-adb` instance, independent of the host driver's. */
+export class AndroidBridge implements DeviceBridge {
+  private adb?: AdbTools;
+  /** Local port per device port. */
+  private readonly forwards = new Map<number, number>();
+  private released = false;
+  /** Ends when the forward in progress is done: forwards run one at a time. */
+  private tail: Promise<void> = Promise.resolve();
+
+  constructor(private readonly options: AndroidBridgeOptions) {}
+
+  async forward(devicePort: number): Promise<number> {
+    const previous = this.tail;
+    let done!: () => void;
+    this.tail = new Promise<void>((resolve) => (done = resolve));
+    await previous;
+    try {
+      return await this.forwardNow(devicePort);
+    } finally {
+      done();
+    }
+  }
+
+  async appPids(appId: string): Promise<number[]> {
+    return await (await this.getAdb()).listAppProcessIds(appId);
+  }
+
+  async release(): Promise<void> {
+    this.released = true;
+    const adb = this.adb;
+    const ports = [...this.forwards.values()];
+    this.forwards.clear();
+    if (!adb) {
+      return;
+    }
+    // The device may be gone already; one failed removal must not keep the others
+    await Promise.allSettled(ports.map((port) => adb.removePortForward(port)));
+  }
+
+  private async forwardNow(devicePort: number): Promise<number> {
+    this.assertNotReleased();
+    const adb = await this.getAdb();
+    // The same pair again is harmless, and restores a forward that adb lost
+    const localPort = this.forwards.get(devicePort) ?? (await this.options.allocatePort());
+    this.assertNotReleased();
+    await adb.forwardPort(localPort, devicePort);
+    if (this.released) {
+      // The session ended while adb was working: nobody else will remove this one
+      await adb.removePortForward(localPort).catch(() => {});
+      this.assertNotReleased();
+    }
+    this.forwards.set(devicePort, localPort);
+    return localPort;
+  }
+
+  private assertNotReleased(): void {
+    if (this.released) {
+      throw new Error('The Android bridge is released');
+    }
+  }
+
+  private async getAdb(): Promise<AdbTools> {
+    this.adb ??= await (this.options.createAdb?.() ??
+      ADB.createADB({
+        udid: this.options.udid,
+        adbPort: this.options.adbPort,
+        remoteAdbHost: this.options.remoteAdbHost,
+        adbExecTimeout: ADB_EXEC_TIMEOUT_MS,
+      }));
+    return this.adb;
+  }
+}

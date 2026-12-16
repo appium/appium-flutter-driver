@@ -57,10 +57,22 @@ model {
   }
 
   flutter-plugin.capabilities -> flutter-plugin.constants
+  flutter-plugin.commands -> flutter-plugin.constants
+  flutter-plugin.commands -> flutter-plugin.capabilities
+  flutter-plugin.commands -> flutter-plugin.session
+  flutter-plugin.commands -> flutter-plugin.types
+  flutter-plugin.session -> flutter-plugin.device
+  flutter-plugin.session -> flutter-plugin.errors
+  flutter-plugin.session -> flutter-plugin.types
+  flutter-plugin.session -> flutter-plugin.vm
   flutter-plugin.vm -> flutter-plugin.errors
   flutter-plugin.index -> flutter-plugin.capabilities
   flutter-plugin.index -> flutter-plugin.constants
   flutter-plugin.index -> flutter-plugin.plugin
   flutter-plugin.plugin -> flutter-plugin.capabilities
+  flutter-plugin.plugin -> flutter-plugin.commands
+  flutter-plugin.plugin -> flutter-plugin.constants
+  flutter-plugin.plugin -> flutter-plugin.device
+  flutter-plugin.plugin -> flutter-plugin.session
   flutter-plugin.plugin -> flutter-plugin.types
 }

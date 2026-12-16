@@ -36,19 +36,22 @@ export interface SelectIsolateOptions {
   required?: string | number;
   /** Isolate to keep using across a reconnect; falls back to any isolate when it is gone or lacks the extension. */
   preferred?: string | number;
+  /** Time (ms since the epoch) by which the whole selection must be done. */
+  deadline?: number;
 }
 
 /** Picks the isolate that serves the Flutter driver extension. */
 export async function selectDriverIsolate(client: VmClient, options: SelectIsolateOptions = {}): Promise<string> {
-  const {required, preferred} = options;
+  const {required, preferred, deadline} = options;
+  const timeout = () => (deadline === undefined ? undefined : Math.max(deadline - Date.now(), 1));
   if (required !== undefined) {
     const id = normalizeIsolateId(required);
-    if (!(await hasDriverExtension(client, id))) {
+    if (!(await hasDriverExtension(client, id, timeout()))) {
       throw new DriverExtensionNotFoundError(id);
     }
     return id;
   }
-  const isolates = (await getVm(client)).isolates;
+  const isolates = (await getVm(client, timeout())).isolates;
   if (!Array.isArray(isolates)) {
     throw new DriverExtensionNotFoundError();
   }
@@ -61,7 +64,7 @@ export async function selectDriverIsolate(client: VmClient, options: SelectIsola
         ];
   for (const isolate of ordered) {
     try {
-      if (await hasDriverExtension(client, isolate.id)) {
+      if (await hasDriverExtension(client, isolate.id, timeout())) {
         return isolate.id;
       }
     } catch (err) {
