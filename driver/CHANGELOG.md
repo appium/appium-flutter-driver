@@ -1,3 +1,9 @@
+## [6.0.6](https://github.com/appium/appium-flutter-driver/compare/v6.0.5...v6.0.6) (2026-12-16)
+
+### Miscellaneous Chores
+
+* **driver:** port the doctor checks to TypeScript ([#1031](https://github.com/appium/appium-flutter-driver/issues/1031)) ([62f6af3](https://github.com/appium/appium-flutter-driver/commit/62f6af38fb3a1080eaf2b1685f68a192302d820f))
+
 ## [6.0.5](https://github.com/appium/appium-flutter-driver/compare/v6.0.4...v6.0.5) (2026-12-16)
 
 ### Miscellaneous Chores
