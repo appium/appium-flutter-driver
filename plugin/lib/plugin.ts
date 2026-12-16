@@ -1,6 +1,7 @@
 import type {ExternalDriver} from '@appium/types';
 import {errors} from 'appium/driver.js';
 import {BasePlugin} from 'appium/plugin.js';
+import {net} from 'appium/support.js';
 
 import {
   extractFlutterCaps,
@@ -15,7 +16,6 @@ import {type Commands, commands} from './commands/index.js';
 import {FLUTTER_CAP, FLUTTER_CONTEXT} from './constants.js';
 import {AndroidBridge} from './device/android.js';
 import type {DeviceBridge} from './device/bridge.js';
-import {findFreePort} from './device/ports.js';
 import {FlutterSession} from './session.js';
 import type {Next} from './types.js';
 
@@ -111,12 +111,12 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
 
   /** A free port for the VM service; overridable in tests. */
   protected async allocatePort(): Promise<number> {
-    return await findFreePort();
+    return await net.getFreePort();
   }
 
   /** Device access for the session; overridable in tests. */
   protected createBridge(spec: BridgeSpec): DeviceBridge {
-    return new AndroidBridge(spec);
+    return new AndroidBridge({...spec, allocatePort: () => this.allocatePort()});
   }
 
   /**

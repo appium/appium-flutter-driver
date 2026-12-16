@@ -1,11 +1,12 @@
 import {ADB} from 'appium-adb';
 
 import type {DeviceBridge} from './bridge.js';
-import {findFreePort} from './ports.js';
 
 const ADB_EXEC_TIMEOUT_MS = 20_000;
 
 export interface AndroidBridgeOptions {
+  /** A free local port for a port forward. */
+  allocatePort: () => Promise<number>;
   udid?: string;
   adbPort?: number;
   remoteAdbHost?: string;
@@ -20,7 +21,7 @@ export class AndroidBridge implements DeviceBridge {
 
   async forward(devicePort: number): Promise<number> {
     const adb = await this.getAdb();
-    const localPort = await findFreePort();
+    const localPort = await this.options.allocatePort();
     await adb.forwardPort(localPort, devicePort);
     this.forwards.add(localPort);
     return localPort;
@@ -42,7 +43,12 @@ export class AndroidBridge implements DeviceBridge {
   }
 
   private async getAdb(): Promise<ADB> {
-    this.adb ??= await ADB.createADB({...this.options, adbExecTimeout: ADB_EXEC_TIMEOUT_MS});
+    this.adb ??= await ADB.createADB({
+      udid: this.options.udid,
+      adbPort: this.options.adbPort,
+      remoteAdbHost: this.options.remoteAdbHost,
+      adbExecTimeout: ADB_EXEC_TIMEOUT_MS,
+    });
     return this.adb;
   }
 }
