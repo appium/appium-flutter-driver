@@ -1,7 +1,7 @@
 import {errors} from 'appium/driver.js';
 
 import type {DriverReply, FlutterTransport, ScrollUntilRequest, VmService} from '../transport.js';
-import {decode} from '../vm/base64url.js';
+import {decode} from '../util/base64url.js';
 import type {DesktopChromium} from './chromium-browser.js';
 
 /** Flutter driver commands through the Flutter web app of a desktop browser. */
@@ -28,8 +28,8 @@ export class ChromiumTransport implements FlutterTransport {
 
   /** Drags the scrollable with pointer actions while the browser polls the finder. */
   public async scrollUntil(request: ScrollUntilRequest): Promise<unknown> {
-    const {command, item, remainingMs} = request;
-    const {dxScroll = 0, dyScroll = 0, durationMilliseconds: duration = 100, frequency = 60} = request.options;
+    const {command, item, gesture, remainingMs} = request;
+    const {dx: dxScroll, dy: dyScroll, durationMilliseconds: duration, frequency = 60} = gesture;
     const center = await request.centerOf(remainingMs());
     if (!Number.isFinite(duration) || duration < 0 || !Number.isFinite(frequency) || frequency <= 0) {
       throw new errors.InvalidArgumentError('Scroll duration must be non-negative and frequency must be positive');

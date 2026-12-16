@@ -1,7 +1,7 @@
 import type {AppiumLogger} from '@appium/types';
 
 import type {LogMonitor} from '../vm/log-monitor.js';
-import {MobileVmTransport} from '../vm/vm-transport.js';
+import {MobileVmTransport} from './mobile-vm-transport.js';
 import type {NativeDriver} from './platform.js';
 
 /** What the mobile platform sessions share: the native driver, the capabilities and the device log monitor. */

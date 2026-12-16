@@ -145,15 +145,12 @@ function createScrollDeadline(timeout?: number) {
 const scrollUntil =
   (wait: typeof waitFor, command: 'waitFor' | 'waitForTappable') =>
   async (self: FlutterDriverHost, element: string, opts: ScrollUntilOptions) => {
-    const options = parseScrollUntilOptions(opts);
-    const {item, alignment, gesture, timeout} = options;
+    const {item, alignment, gesture, timeout} = parseScrollUntilOptions(opts);
     // FIXME: Introduce a shared finite default for mobile and Chromium in a future breaking release.
     const deadline = createScrollDeadline(timeout);
     return await getTransport(self).scrollUntil({
       command,
-      element,
       item,
-      options: opts,
       gesture,
       remainingMs: deadline.remainingMs,
       waitForReply: deadline.waitForReply,

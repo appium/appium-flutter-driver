@@ -9,10 +9,10 @@ import {FlutterDriver} from '../lib/driver.js';
 import {AndroidSession} from '../lib/platforms/android.js';
 import {deviceTools} from '../lib/platforms/ios-device.js';
 import {IosSession} from '../lib/platforms/ios.js';
+import type {MobileVmTransport} from '../lib/platforms/mobile-vm-transport.js';
 import type {PlatformSession} from '../lib/platforms/platform.js';
 import type {LogMonitor} from '../lib/vm/log-monitor.js';
 import {startVmServiceLogMonitor} from '../lib/vm/observatory.js';
-import type {MobileVmTransport} from '../lib/vm/vm-transport.js';
 import {FakeVmService, noopLog, tcpPort} from './server.js';
 
 // Records the order of proxy calls and newCommandTimeout changes.

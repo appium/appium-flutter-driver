@@ -5,7 +5,9 @@ import type {AddressInfo} from 'node:net';
 import {WebSocketServer, type WebSocket} from 'ws';
 
 import {ChromiumTransport} from '../lib/platforms/chromium-transport.js';
-import {DesktopVmTransport, MobileVmTransport, type VmTransport} from '../lib/vm/vm-transport.js';
+import {DesktopVmTransport} from '../lib/platforms/desktop-vm-transport.js';
+import {MobileVmTransport} from '../lib/platforms/mobile-vm-transport.js';
+import type {VmTransport} from '../lib/vm/vm-transport.js';
 
 export function tcpPort(server: {address(): AddressInfo | string | null}): number {
   const address = server.address();

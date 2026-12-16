@@ -1,14 +1,10 @@
-import {setTimeout as delay} from 'node:timers/promises';
-
 import type {AppiumLogger} from '@appium/types';
-import {errors} from 'appium/driver.js';
 
 import type {DriverReply, FlutterTransport, ScrollUntilRequest, VmService} from '../transport.js';
 import type {IsolateSocket} from './isolate_socket.js';
 
 // ScreenshotFormat.png of flutter_driver
 const PNG_FORMAT = '4';
-const MAX_DESKTOP_FINDER_WAIT_MS = 250;
 
 /** Flutter driver commands through the Dart VM Service of the app. */
 export abstract class VmTransport implements FlutterTransport, VmService {
@@ -99,91 +95,5 @@ export abstract class VmTransport implements FlutterTransport, VmService {
       throw new Error('There is no connection to the Dart VM Service');
     }
     return this.socket;
-  }
-}
-
-/** The VM transport of a mobile app, where the scrolling gestures go through the native driver. */
-export class MobileVmTransport extends VmTransport {
-  /** Collects the garbage of every isolate. */
-  public async forceGC(): Promise<void> {
-    const response = (await this.call('_collectAllGarbage', {isolateId: this.isolateId})) as {type: string};
-    if (response.type !== 'Success') {
-      throw new Error(`Could not forceGC, response was ${JSON.stringify(response)}`);
-    }
-  }
-
-  /** Scrolls while the finder is pending, so that a failure during a gesture is retained. */
-  public async scrollUntil(request: ScrollUntilRequest): Promise<unknown> {
-    const {gesture, remainingMs, waitForReply} = request;
-    // Observe the finder immediately so a failure during a gesture is retained.
-    const finderTimeout = remainingMs();
-    const target = request.wait(finderTimeout, finderTimeout);
-    let pending = true;
-    const finishWait = () => {
-      pending = false;
-    };
-    void target.then(finishWait, finishWait);
-    while (pending) {
-      const ms = remainingMs();
-      if (ms !== undefined && gesture.durationMilliseconds >= ms) {
-        await waitForReply(target, ms);
-        break;
-      }
-      try {
-        await waitForReply(request.drag(ms), ms);
-      } catch (error) {
-        if (error instanceof errors.TimeoutError || error instanceof errors.InvalidArgumentError) {
-          throw error;
-        }
-        // A transient gesture error can be retried while the finder is pending.
-        await delay(Math.min(10, remainingMs() ?? 10));
-      }
-    }
-    await target;
-    const ms = remainingMs();
-    return waitForReply(request.intoView(ms, ms), ms);
-  }
-}
-
-/** The VM transport of a desktop app, where the app is scrolled through the Flutter driver only. */
-export class DesktopVmTransport extends VmTransport {
-  /** Collects the garbage of the main isolate, and checks the allocation profile that the VM returns. */
-  public async forceGC(): Promise<void> {
-    const result = await this.call('getAllocationProfile', {isolateId: this.isolateId, gc: true});
-    if (result?.type !== 'AllocationProfile') {
-      throw new Error('The Dart VM did not return an allocation profile after garbage collection');
-    }
-  }
-
-  /** Probes the finder before each drag, because a newly built item can still be outside the hit-test area. */
-  public async scrollUntil(request: ScrollUntilRequest): Promise<unknown> {
-    const {gesture, remainingMs, waitForReply} = request;
-    const gestureFits = (ms?: number) => ms === undefined || gesture.durationMilliseconds < ms;
-    for (;;) {
-      const ms = remainingMs();
-      if (!gestureFits(ms)) {
-        await waitForReply(request.wait(ms, ms), ms);
-        break;
-      }
-
-      // Reserve enough of the command timeout for the next drag.
-      const finderBudget = (ms ?? Infinity) - gesture.durationMilliseconds;
-      const probeMs = Math.min(MAX_DESKTOP_FINDER_WAIT_MS, Math.max(1, finderBudget));
-      try {
-        await waitForReply(request.wait(probeMs, ms), ms);
-        break;
-      } catch (error) {
-        if (!(error instanceof errors.TimeoutError)) {
-          throw error;
-        }
-      }
-
-      const dragMs = remainingMs();
-      if (gestureFits(dragMs)) {
-        await waitForReply(request.drag(dragMs), dragMs);
-      }
-    }
-    const ms = remainingMs();
-    return waitForReply(request.intoView(ms, ms), ms);
   }
 }

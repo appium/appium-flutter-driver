@@ -3,7 +3,7 @@ import {errors} from 'appium/driver.js';
 
 import {normalizePlatformName} from '../platform.js';
 import {connectSocket} from '../vm/observatory.js';
-import {DesktopVmTransport} from '../vm/vm-transport.js';
+import {DesktopVmTransport} from './desktop-vm-transport.js';
 import {
   COMMANDS_WITHOUT_NATIVE_DRIVER,
   type Platform,

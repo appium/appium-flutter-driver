@@ -16,17 +16,17 @@ export interface VmService {
   getIsolate(isolateId: string | number): Promise<any>;
 }
 
-/** A scroll until a widget is visible or tappable, as the transport sees it. */
+/**
+ * A scroll until a widget is visible or tappable, as the transport sees it.
+ * The command layer owns the validation and the deadline; a transport owns only how it polls and drags,
+ * and uses the members that it needs.
+ */
 export interface ScrollUntilRequest {
   /** The finder condition to wait for. */
   command: 'waitFor' | 'waitForTappable';
-  /** The finder of the scrollable. */
-  element: string;
   /** The finder of the widget to scroll to. */
   item: string;
-  /** The options of the caller. */
-  options: {dxScroll?: number; dyScroll?: number; durationMilliseconds?: number; frequency?: number};
-  /** The validated drag gesture. */
+  /** The validated drag gesture, with the defaults applied. */
   gesture: {dx: number; dy: number; durationMilliseconds: number; frequency?: number};
   /** The milliseconds left until the timeout; undefined without a timeout. Throws when it has passed. */
   remainingMs(): number | undefined;

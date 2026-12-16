@@ -3,8 +3,8 @@ import {util} from 'appium/support.js';
 
 import type {FlutterDriverHost} from '../driver-host.js';
 import type {FlutterTransport, VmService} from '../transport.js';
-import {decode} from '../vm/base64url.js';
-import {FlutterCommandTimeoutError} from '../vm/errors.js';
+import {decode} from '../util/base64url.js';
+import {FlutterCommandTimeoutError} from '../util/errors.js';
 
 const truncateLength = 500;
 
@@ -56,6 +56,17 @@ export function sendFlutterCommand(
   return getTransport(driver).send(args, replyTimeout);
 }
 
+/**
+ * Sends a Flutter driver command, optionally targeted at a finder, through the session transport.
+ * @param command The Flutter driver command name.
+ * @param elementBase64 The base64 finder (or a W3C element reference) that the command targets.
+ * @param extraArgs Extra arguments of the command.
+ * @param replyTimeout How long to wait for the reply; null waits as long as the command's own timeout.
+ * @returns The `response` of the Flutter driver extension.
+ * @throws {FlutterCommandTimeoutError} The command timed out waiting for its condition.
+ * @throws {errors.InvalidArgumentError} The element is neither a base64 finder nor an element reference.
+ * @throws {Error} The session has no transport, the app sent no reply, or the extension reported an error.
+ */
 export async function executeElementCommand(
   this: FlutterDriverHost,
   command: string,

@@ -23,8 +23,12 @@ model {
       description 'How Flutter driver commands reach the app: the `FlutterTransport` interface that the Dart VM Service and the browser implement; imports nothing.'
       metadata { paths 'lib/transport.ts' }
     }
+    util = component 'util' {
+      description 'Neutral helpers that no transport owns: finder decoding and the command timeout error; imports nothing.'
+      metadata { paths 'lib/util/**' }
+    }
     vm = component 'vm' {
-      description 'Dart VM Service specifics: the JSON-RPC socket, isolate selection, the device log monitor and the VM transports. Knows nothing about platforms or the driver.'
+      description 'Dart VM Service specifics: the JSON-RPC socket, isolate selection, the device log monitor and the abstract VM transport. Knows nothing about platforms or the driver.'
       metadata { paths 'lib/vm/**' }
     }
     sessions = component 'sessions' {
@@ -65,4 +69,6 @@ model {
   appium-flutter-driver.platforms -> appium-flutter-driver.transport
   appium-flutter-driver.commands -> appium-flutter-driver.vm
   appium-flutter-driver.commands -> appium-flutter-driver.transport
+  appium-flutter-driver.platforms -> appium-flutter-driver.util
+  appium-flutter-driver.commands -> appium-flutter-driver.util
 }
