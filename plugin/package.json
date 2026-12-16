@@ -1,6 +1,7 @@
 {
   "name": "@appium/flutter-plugin",
   "version": "0.0.0",
+  "private": true,
   "description": "Appium plugin that adds a FLUTTER context to UiAutomator2 and XCUITest sessions, driven by the Flutter driver extension in the app",
   "keywords": [
     "android",
