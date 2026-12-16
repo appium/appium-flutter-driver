@@ -38,3 +38,64 @@ export function optionalTimeoutArg(value: unknown, name = 'timeout'): number | u
   }
   return value;
 }
+
+/**
+ * Reads a finder given in any of the forms the old driver accepted: an id, an element object, a raw finder
+ * object, or `{key}`, `{text}` or `{label}`.
+ * @param value The finder.
+ * @param name The argument's name for the error message.
+ * @throws InvalidArgumentError when the value is no finder.
+ */
+export function finderInputArg(value: unknown, name = 'finder'): FinderArg {
+  if (value && typeof value === 'object' && !elementIdOf(value)) {
+    const input = value as Record<string, unknown>;
+    const finder = rawFinder(input);
+    if (finder) {
+      return {id: Buffer.from(JSON.stringify(finder)).toString('base64url'), finder};
+    }
+  }
+  return finderArg(value, name);
+}
+
+/**
+ * Reads a required boolean argument.
+ * @param value The argument.
+ * @param message The error message when it is not a boolean.
+ */
+export function booleanArg(value: unknown, message: string): boolean {
+  if (typeof value !== 'boolean') {
+    throw new errors.InvalidArgumentError(message);
+  }
+  return value;
+}
+
+/**
+ * Reads an optional options object; nothing gives an empty one.
+ * @param value The argument.
+ * @param name The argument's name for the error message.
+ */
+export function optionsArg(value: unknown, name = 'options'): Record<string, unknown> {
+  if (value === undefined || value === null) {
+    return {};
+  }
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new errors.InvalidArgumentError(`${name} must be an object`);
+  }
+  return value as Record<string, unknown>;
+}
+
+function rawFinder(input: Record<string, unknown>): Finder | undefined {
+  if (typeof input.finderType === 'string') {
+    return input as Finder;
+  }
+  if (typeof input.key === 'string') {
+    return {finderType: 'ByValueKey', keyValueString: input.key, keyValueType: 'String'};
+  }
+  if (typeof input.text === 'string') {
+    return {finderType: 'ByText', text: input.text};
+  }
+  if (typeof input.label === 'string') {
+    return {finderType: 'ByTooltipMessage', text: input.label};
+  }
+  return undefined;
+}

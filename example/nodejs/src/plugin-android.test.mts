@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {byType} from 'appium-flutter-finder';
 import {remote} from 'webdriverio';
 
 import * as scenarios from './scenarios.mts';
@@ -32,37 +31,37 @@ test('android Flutter plugin commands', {timeout: 15 * 60_000}, async (t) => {
   });
   const step = scenarios.steps(t, driver);
   try {
-    const {button, count, field} = scenarios.keys;
-    const editableText = byType('EditableText');
+    const {button, count} = scenarios.keys;
     assert.equal(await driver.getContext(), 'FLUTTER');
     assert.equal(await driver.execute('flutter:waitFor', button, 30000), button);
 
-    await step('session health and the VM service', async () => {
-      assert.equal(await driver.execute('flutter:checkHealth'), 'ok');
+    await step('finder waits, assertions, and element gestures', () => scenarios.finderAndGestures(driver));
+
+    await step('session health, VM service, and application data', async () => {
       assert.match(await driver.execute('flutter:getVMServiceUrl'), /^ws:\/\/127\.0\.0\.1:\d+\/ws$/);
+      const isolate = await driver.execute('flutter:getIsolate');
+      const vm = await driver.execute('flutter:getVMInfo');
+      assert.ok(vm.isolates.some((entry: {id: string}) => entry.id === isolate.id));
+      await driver.execute('flutter:clearTimeline');
       assert.equal(await driver.execute('flutter:checkCondition', 'waitFor', button, 5000), true);
+      await scenarios.healthAndData(driver);
     });
 
-    await step('reads and taps elements', async () => {
-      assert.equal(await driver.getElementText(count), '0');
-      await driver.elementClick(button);
-      assert.equal(await driver.getElementText(count), '1');
-    });
-
-    await step('enters and clears text', async () => {
-      await driver.elementSendKeys(field, 'initial');
-      assert.equal(await driver.getElementText(editableText), 'initial');
-      await driver.elementClear(field);
-      assert.equal(await driver.getElementText(editableText), '');
-    });
+    await step('geometry, diagnostics, and semantics', () => scenarios.geometry(driver));
 
     await step('screenshot in the FLUTTER context', () => scenarios.screenshot(driver));
+
+    await step('text entry, clearing, and submitting', () => scenarios.textEntry(driver));
+
+    // TODO: the scroll commands are ported with the scroll redesign
+
+    await step('registered application command extensions', () => scenarios.commandExtensions(driver));
 
     await step('switches between the native and Flutter contexts', async () => {
       assert.deepEqual(await driver.getContexts(), ['NATIVE_APP', 'FLUTTER']);
       await driver.switchContext('NATIVE_APP');
       try {
-        assert.match(await driver.getPageSource(), /hierarchy/);
+        assert.match(await driver.getPageSource(), /Long pressed/);
         await scenarios.screenshot(driver);
       } finally {
         await driver.switchContext('FLUTTER');
@@ -71,12 +70,24 @@ test('android Flutter plugin commands', {timeout: 15 * 60_000}, async (t) => {
       assert.equal(await driver.execute('flutter:checkHealth'), 'ok');
     });
 
+    await step('keeps the Flutter session across rotations', async () => {
+      try {
+        await driver.setOrientation('LANDSCAPE');
+        assert.equal(await driver.getOrientation(), 'LANDSCAPE');
+        await driver.execute('flutter:waitFor', button, 15000);
+      } finally {
+        await driver.setOrientation('PORTRAIT');
+      }
+      assert.equal(await driver.getOrientation(), 'PORTRAIT');
+      await driver.execute('flutter:waitFor', button, 15000);
+    });
+
     await step('keeps the state of a running app that is brought back', async () => {
-      assert.equal(await driver.getElementText(count), '1');
+      const before = await driver.getElementText(count);
       await driver.execute('mobile: pressKey', {keycode: 3}); // HOME
       await driver.execute('mobile: activateApp', {appId});
       await driver.execute('flutter:waitFor', button, 30000);
-      assert.equal(await driver.getElementText(count), '1');
+      assert.equal(await driver.getElementText(count), before);
     });
 
     await step('reconnects after the app is terminated and activated again', async () => {

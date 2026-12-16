@@ -15,8 +15,27 @@ export interface DriverReply {
 }
 
 /**
+ * Sends a command to the Flutter driver extension and returns its reply, failed or not.
+ * @param timeoutMs Deadline for the VM reply; the default of the client applies when absent.
+ * @throws DriverCommandError when the extension sends no reply at all.
+ */
+export async function requestDriver(
+  client: VmClient,
+  isolateId: string,
+  request: DriverRequest,
+  timeoutMs?: number,
+): Promise<DriverReply> {
+  const reply = await client.call<DriverReply | null>(DRIVER_EXTENSION, {...request, isolateId}, timeoutMs);
+  if (!reply) {
+    throw new DriverCommandError(request.command, 'no reply');
+  }
+  return reply;
+}
+
+/**
  * Sends a command to the Flutter driver extension and returns its `response`.
  * @param timeoutMs Deadline for the VM reply; the default of the client applies when absent.
+ * @throws DriverCommandError when the extension reports a failure (a timeout of the command as its subclass).
  */
 export async function sendDriverCommand(
   client: VmClient,
@@ -24,10 +43,7 @@ export async function sendDriverCommand(
   request: DriverRequest,
   timeoutMs?: number,
 ): Promise<any> {
-  const reply = await client.call<DriverReply | null>(DRIVER_EXTENSION, {...request, isolateId}, timeoutMs);
-  if (!reply) {
-    throw new DriverCommandError(request.command, 'no reply');
-  }
+  const reply = await requestDriver(client, isolateId, request, timeoutMs);
   if (reply.isError) {
     // The driver reports its own wait timeouts as a plain message with a command-specific prefix
     if (
