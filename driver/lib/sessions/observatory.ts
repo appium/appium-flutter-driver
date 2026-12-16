@@ -5,13 +5,13 @@ import {util} from 'appium/support.js';
 import {retryInterval} from 'asyncbox';
 
 import type {FlutterDriverHost} from '../driver-host.js';
-
-/** What the connection to the Dart VM Service needs from its owner. */
-type LogHost = Pick<FlutterDriverHost, 'log'>;
 import {decode} from './base64url.js';
 import {FlutterCommandTimeoutError} from './errors.js';
 import {DartVmConnectionClosedError, IsolateSocket, normalizeIsolateId} from './isolate_socket.js';
 import {LogMonitor, type LogEntry} from './log-monitor.js';
+
+/** What the connection to the Dart VM Service needs from its owner. */
+type LogHost = Pick<FlutterDriverHost, 'log'>;
 
 const truncateLength = 500;
 // Dart 3 VM service announcement in Android logcat and iOS syslog.

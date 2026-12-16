@@ -1,3 +1,4 @@
+import {normalizePlatformName} from '../platform.js';
 import {AndroidPlatform} from './android.js';
 import {IosPlatform} from './ios.js';
 import type {Platform} from './platform.js';
@@ -7,6 +8,6 @@ const platforms: readonly Platform[] = [new AndroidPlatform(), new IosPlatform()
 
 /** The platform that serves the `platformName` (any case), if there is one. */
 export function findPlatform(platformName: unknown): Platform | undefined {
-  const name = typeof platformName === 'string' ? platformName.toLowerCase() : '';
+  const name = normalizePlatformName(platformName);
   return platforms.find((platform) => platform.matches(name));
 }

@@ -152,23 +152,8 @@ export class AndroidPlatform implements Platform {
 }
 
 /**
- * Android analogue of iOS's `injectDartVmServicePortFlags`. iOS injects engine switches via
- * `processArguments`; Android has no such launch-args channel, but Flutter's Android embedding
- * (`FlutterShellArgs.fromIntent`) reads two launch-intent extras:
- *
- *   * `vm-service-port` (int) → the `--vm-service-port=<port>` engine switch — binds the Dart VM
- *     service to that exact port instead of a random one.
- *   * `disable-service-auth-codes` (bool) → `--disable-service-auth-codes` — drops the random
- *     auth-code path so the well-known `ws://<host>:<port>/ws` URL is reachable.
- *
- * uiautomator2 appends `optionalIntentArguments` to the `am start` that launches the app, so when
- * `dartVmServicePort` is set we add `--ei vm-service-port <port> --ez disable-service-auth-codes
- * true` to the launch arguments. UiAutomator2 receives the cloned `w3cCaps`. Write the merged
- * arguments to its `alwaysMatch` and remove that key from `firstMatch` to avoid duplicate keys.
- * Preserve other intent extras and replace any existing VM service port with the requested port.
- *
- * @param caps The processed capabilities of the driver session.
- * @param w3cCaps The raw W3C capabilities forwarded to UiAutomator2.
+ * Pins the VM service port through the launch intent extras, as iOS does through its launch arguments.
+ * The merged arguments go to `alwaysMatch` of the UiAutomator2 capabilities, and `firstMatch` loses the key.
  */
 function injectDartVmServicePortIntentArgs(caps: Record<string, any>, w3cCaps: W3CDriverCaps): void {
   const port = caps.dartVmServicePort;

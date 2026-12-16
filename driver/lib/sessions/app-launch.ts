@@ -7,10 +7,10 @@ export async function reconnectAfterAppLaunch(
   launchFn: () => Promise<void>,
   allowExistingSession = false,
 ) {
-  const monitor = this._platformSession?.logMonitor ?? null;
-  const previousMatch = monitor?.lastMatch ?? null;
-  monitor?.reset();
+  const previousMatch = this._platformSession?.logMonitor?.lastMatch ?? null;
+  this._platformSession?.logMonitor?.reset();
   await launchFn();
+  const monitor = this._platformSession?.logMonitor;
   if (allowExistingSession && monitor && !monitor.lastMatch && previousMatch) {
     monitor.restoreLastMatch(previousMatch);
     try {
