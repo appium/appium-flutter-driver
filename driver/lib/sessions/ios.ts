@@ -6,7 +6,7 @@ import type {W3CDriverCaps} from '@appium/types';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
 import {net as appiumNet} from 'appium/support.js';
 
-import type {FlutterDriver} from '../driver.js';
+import type {FlutterDriverHost} from '../driver-host.js';
 import {deviceTools} from '../ios/device.js';
 import type {IsolateSocket} from './isolate_socket.js';
 import {DEFAULT_BACKOFF_TIME_MS, DEFAULT_MAX_RETRY_COUNT} from './log-monitor.js';
@@ -24,7 +24,7 @@ const DISABLE_SERVICE_AUTH_CODES_FLAG = `--disable-service-auth-codes`;
  * Starts the iOS proxy driver and connects to the Dart VM Service.
  */
 export async function startIOSSession(
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   caps: Record<string, any>,
   w3cCaps: W3CDriverCaps,
 ): Promise<[XCUITestDriver, IsolateSocket | null]> {
@@ -52,7 +52,7 @@ export async function startIOSSession(
  * Connects an iOS session to the Dart VM Service.
  */
 export async function connectIOSSession(
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   iosdriver: XCUITestDriver,
   caps: Record<string, any>,
   clearLog: boolean = false,
@@ -89,7 +89,7 @@ const isPortPinned = (caps: Record<string, any>) =>
  * announced in the iOS device log.
  */
 export async function getObservatoryWsUri(
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   proxydriver: XCUITestDriver,
   caps: Record<string, any>,
   clearLog: boolean = false,
@@ -184,7 +184,7 @@ export async function getObservatoryWsUri(
 }
 
 async function ensureDeviceLogCaptureStarted(
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   iosdriver: XCUITestDriver,
   caps: Record<string, any>,
 ): Promise<void> {
@@ -239,7 +239,7 @@ function injectDartVmServicePortFlags(caps: Record<string, any>, w3cCaps: W3CDri
   }
 }
 
-async function requireFreePort(this: FlutterDriver, port: number) {
+async function requireFreePort(this: FlutterDriverHost, port: number) {
   // Try to close existing local server if it exists
   if (this.localServer) {
     this.log.info(`Closing existing local server on port ${port}`);

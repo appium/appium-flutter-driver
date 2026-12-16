@@ -1,9 +1,9 @@
-import type {FlutterDriver} from '../driver.js';
+import type {FlutterDriverHost} from '../driver-host.js';
 import {reConnectFlutterDriver} from './session.js';
 
 /** Preserve VM service logs emitted during launch, optionally reusing a running app's URL. */
 export async function reconnectAfterAppLaunch(
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   launchFn: () => Promise<void>,
   allowExistingSession = false,
 ) {

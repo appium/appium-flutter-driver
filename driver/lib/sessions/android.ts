@@ -1,7 +1,7 @@
 import type {StringRecord, W3CDriverCaps} from '@appium/types';
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 
-import type {FlutterDriver} from '../driver.js';
+import type {FlutterDriverHost} from '../driver-host.js';
 import type {IsolateSocket} from './isolate_socket.js';
 import type {LogMonitor} from './log-monitor.js';
 import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from './observatory.js';
@@ -13,7 +13,7 @@ const DISABLE_SERVICE_AUTH_CODES_EXTRA = `disable-service-auth-codes`;
  * Starts the Android proxy driver and connects to the Dart VM Service.
  */
 export async function startAndroidSession(
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   caps: Record<string, any>,
   w3cCaps: W3CDriverCaps,
 ): Promise<[AndroidUiautomator2Driver, IsolateSocket | null]> {
@@ -45,7 +45,7 @@ export async function startAndroidSession(
  * Connects an Android session to the Dart VM Service.
  */
 export async function connectAndroidSession(
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   androiddriver: AndroidUiautomator2Driver,
   caps: Record<string, any>,
   clearLog: boolean = false,
@@ -66,7 +66,7 @@ export async function connectAndroidSession(
 }
 
 async function tryPreviousVmAnnouncement(
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   androiddriver: AndroidUiautomator2Driver,
   caps: Record<string, any>,
   monitor: LogMonitor,
@@ -102,7 +102,7 @@ async function tryPreviousVmAnnouncement(
  * Resolves the Dart VM Service WebSocket URL and configures ADB port forwarding.
  */
 export async function getObservatoryWsUri(
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   proxydriver: AndroidUiautomator2Driver,
   caps: StringRecord,
 ): Promise<string> {

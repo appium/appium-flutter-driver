@@ -1,6 +1,6 @@
 import {errors} from 'appium/driver.js';
 
-import type {FlutterDriver} from '../driver.js';
+import type {FlutterDriverHost} from '../driver-host.js';
 import {reconnectAfterAppLaunch} from '../sessions/app-launch.js';
 import {normalizeIsolateId} from '../sessions/isolate_socket.js';
 import {sendFlutterCommand} from '../sessions/observatory.js';
@@ -35,7 +35,7 @@ export type TextInputAction = (typeof TEXT_INPUT_ACTIONS)[number];
 const VALID_TEXT_INPUT_ACTIONS: ReadonlySet<string> = new Set(TEXT_INPUT_ACTIONS);
 
 // Define types for better type safety
-type CommandHandler = (driver: FlutterDriver, ...args: any[]) => Promise<any>;
+type CommandHandler = (driver: FlutterDriverHost, ...args: any[]) => Promise<any>;
 type CommandMap = Record<string, CommandHandler>;
 
 interface DragAndDropParams {
@@ -227,7 +227,7 @@ const commandHandlers: CommandMap = {
       findBy: params.findBy,
     }),
 };
-export const execute = async function (this: FlutterDriver, rawCommand: string, args: any[]) {
+export const execute = async function (this: FlutterDriverHost, rawCommand: string, args: any[]) {
   const matching = rawCommand.match(flutterCommandRegex);
   if (!matching) {
     throw new errors.UnsupportedOperationError(`Command not supported: "${rawCommand}"`);

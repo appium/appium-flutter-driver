@@ -5,7 +5,7 @@ import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
 import {BaseDriver, errors, runWithCommandTimeout} from 'appium/driver.js';
 
-import {getClipboard, setClipboard, prepareClipboardContent} from './commands/clipboard.js';
+import {getClipboard, setClipboard} from './commands/clipboard.js';
 import {
   driverShouldDoProxyCmd,
   FLUTTER_CONTEXT_NAME,
@@ -18,9 +18,11 @@ import {clear, click, getText, setValue} from './commands/element.js';
 import {execute} from './commands/execute.js';
 import {getScreenshot} from './commands/screen.js';
 import {desiredCapConstraints} from './desired-caps.js';
+import type {FlutterDriverHost} from './driver-host.js';
 import {log as logger} from './logger.js';
 import {normalizePlatformName, PLATFORM} from './platform.js';
 import {reconnectAfterAppLaunch} from './sessions/app-launch.js';
+import {prepareClipboardContent} from './sessions/clipboard-content.js';
 import type {DesktopChromium} from './sessions/desktop-chromium.js';
 import type {IsolateSocket} from './sessions/isolate_socket.js';
 import type {LogMonitor} from './sessions/log-monitor.js';
@@ -79,7 +81,7 @@ async function executeProxiedCommand(
 const desktopUnsupportedCommands = new Set(['installApp', 'activateApp', 'terminateApp', 'setOrientation']);
 const vmOnlyUnsupportedCommands = new Set(['back', 'getOrientation', 'getClipboard', 'setClipboard']);
 
-class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
+class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements FlutterDriverHost {
   /** VM-only desktop attach without a proxy driver. Mutually exclusive with desktopChromium and reset on deletion. */
   public nativeDesktop = false;
   public socket: IsolateSocket | null;
@@ -124,8 +126,8 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
 
   public getCurrentContext = getCurrentContext;
   public setContext = setContext;
-  protected _logmon: LogMonitor | null;
-  protected currentContext = FLUTTER_CONTEXT_NAME;
+  public _logmon: LogMonitor | null;
+  public currentContext = FLUTTER_CONTEXT_NAME;
   private driverShouldDoProxyCmd = driverShouldDoProxyCmd;
 
   constructor(opts, shouldValidateCaps: boolean) {

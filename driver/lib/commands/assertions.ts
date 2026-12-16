@@ -1,6 +1,6 @@
 import {errors} from 'appium/driver.js';
 
-import type {FlutterDriver} from '../driver.js';
+import type {FlutterDriverHost} from '../driver-host.js';
 import {byText, byTooltip, byValueKey, type RawFinder, serializeFinder} from './finders.js';
 
 export type FinderInput =
@@ -53,7 +53,7 @@ function getFinderBase64(input: FinderInput): string {
 
 // Generic helper to wrap assert commands
 async function executeAssertion(
-  driver: FlutterDriver,
+  driver: FlutterDriverHost,
   command: string,
   input: FinderInput,
   timeout = 5000,
@@ -73,11 +73,11 @@ async function executeAssertion(
 }
 
 // Exported assertion commands
-export const assertVisible = async (driver: FlutterDriver, input: FinderInput, timeout = 5000): Promise<void> =>
+export const assertVisible = async (driver: FlutterDriverHost, input: FinderInput, timeout = 5000): Promise<void> =>
   await executeAssertion(driver, 'waitFor', input, timeout, {visible: true});
 
-export const assertNotVisible = async (driver: FlutterDriver, input: FinderInput, timeout = 5000): Promise<void> =>
+export const assertNotVisible = async (driver: FlutterDriverHost, input: FinderInput, timeout = 5000): Promise<void> =>
   await executeAssertion(driver, 'waitForAbsent', input, timeout);
 
-export const assertTappable = async (driver: FlutterDriver, input: FinderInput, timeout = 5000): Promise<void> =>
+export const assertTappable = async (driver: FlutterDriverHost, input: FinderInput, timeout = 5000): Promise<void> =>
   await executeAssertion(driver, 'waitForTappable', input, timeout);

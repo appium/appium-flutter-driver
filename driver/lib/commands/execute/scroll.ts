@@ -2,7 +2,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 import {errors} from 'appium/driver.js';
 
-import type {FlutterDriver} from '../../driver.js';
+import type {FlutterDriverHost} from '../../driver-host.js';
 import {decode} from '../../sessions/base64url.js';
 import type {DesktopChromium} from '../../sessions/desktop-chromium.js';
 import {waitFor, waitForTappable} from './wait.js';
@@ -10,7 +10,7 @@ import {waitFor, waitForTappable} from './wait.js';
 const MAX_TIMER_MS = 2_147_483_647;
 
 export const scroll = async (
-  self: FlutterDriver,
+  self: FlutterDriverHost,
   elementBase64: string,
   opts: {
     dx: number;
@@ -52,7 +52,7 @@ export const scroll = async (
 };
 
 export const longTap = async (
-  self: FlutterDriver,
+  self: FlutterDriverHost,
   elementBase64: string,
   options: {
     durationMilliseconds?: number;
@@ -209,7 +209,7 @@ async function scrollUntilInBrowser(
 const MAX_DESKTOP_FINDER_WAIT_MS = 250;
 
 async function scrollUntilOnNativeDesktop(
-  self: FlutterDriver,
+  self: FlutterDriverHost,
   element: string,
   wait: typeof waitFor,
   {item, gesture}: ReturnType<typeof parseScrollUntilOptions>,
@@ -244,7 +244,7 @@ async function scrollUntilOnNativeDesktop(
 }
 
 async function scrollUntilOnMobile(
-  self: FlutterDriver,
+  self: FlutterDriverHost,
   element: string,
   wait: typeof waitFor,
   {item, gesture}: ReturnType<typeof parseScrollUntilOptions>,
@@ -279,7 +279,7 @@ async function scrollUntilOnMobile(
 
 const scrollUntil =
   (wait: typeof waitFor, command: 'waitFor' | 'waitForTappable') =>
-  async (self: FlutterDriver, element: string, opts: ScrollUntilOptions) => {
+  async (self: FlutterDriverHost, element: string, opts: ScrollUntilOptions) => {
     const options = parseScrollUntilOptions(opts);
     const {item, alignment, timeout} = options;
     // FIXME: Introduce a shared finite default for mobile and Chromium in a future breaking release.
@@ -310,7 +310,7 @@ export const scrollUntilVisible = scrollUntil(waitFor, 'waitFor');
 export const scrollUntilTapable = scrollUntil(waitForTappable, 'waitForTappable');
 
 export const scrollIntoView = async (
-  self: FlutterDriver,
+  self: FlutterDriverHost,
   elementBase64: string,
   opts: {
     alignment: number;

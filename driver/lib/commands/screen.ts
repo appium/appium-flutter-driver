@@ -1,10 +1,10 @@
-import type {FlutterDriver} from '../driver.js';
+import type {FlutterDriverHost} from '../driver-host.js';
 import type {IsolateSocket} from '../sessions/isolate_socket.js';
 
 // ScreenshotFormat.png of flutter_driver
 const PNG_FORMAT = '4';
 
-export const getScreenshot = async function (this: FlutterDriver) {
+export const getScreenshot = async function (this: FlutterDriverHost) {
   if (this.desktopChromium) {
     return this.desktopChromium.screenshot();
   }

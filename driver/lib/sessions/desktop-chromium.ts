@@ -4,7 +4,7 @@ import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
 import {waitForCondition} from 'asyncbox';
 
-import {prepareClipboardContent} from '../commands/clipboard.js';
+import {prepareClipboardContent} from './clipboard-content.js';
 import {FlutterCommandTimeoutError} from './errors.js';
 
 const DEFAULT_BROWSER_TIMEOUT_MS = 10000;

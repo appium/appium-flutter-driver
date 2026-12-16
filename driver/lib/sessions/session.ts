@@ -1,7 +1,7 @@
 import type {W3CDriverCaps} from '@appium/types';
 import {errors} from 'appium/driver.js';
 
-import type {FlutterDriver} from '../driver.js';
+import type {FlutterDriverHost} from '../driver-host.js';
 import {normalizePlatformName, PLATFORM} from '../platform.js';
 import {startAndroidSession, connectAndroidSession} from './android.js';
 import {DesktopChromium} from './desktop-chromium.js';
@@ -9,7 +9,7 @@ import {startIOSSession, connectIOSSession} from './ios.js';
 import {startNativeDesktopSession, reconnectNativeDesktop} from './native-desktop.js';
 
 export const reConnectFlutterDriver = async function (
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   caps: Record<string, any>,
   clearLog: boolean = true,
 ) {
@@ -49,7 +49,7 @@ export const reConnectFlutterDriver = async function (
 };
 
 export const createSession: any = async function (
-  this: FlutterDriver,
+  this: FlutterDriverHost,
   sessionId: string,
   caps,
   w3cCaps: W3CDriverCaps,
@@ -59,7 +59,7 @@ export const createSession: any = async function (
       await startNativeDesktopSession.call(this, caps);
       return [sessionId, this.opts];
     }
-    let proxy: NonNullable<FlutterDriver['proxydriver']>;
+    let proxy: NonNullable<FlutterDriverHost['proxydriver']>;
     switch (normalizePlatformName(caps.platformName)) {
       case 'mac':
       case 'linux':

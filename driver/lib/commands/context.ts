@@ -1,16 +1,16 @@
 import {errors} from 'appium/driver.js';
 
-import type {FlutterDriver} from '../driver.js';
+import type {FlutterDriverHost} from '../driver-host.js';
 import {log} from '../logger.js';
 
 export const FLUTTER_CONTEXT_NAME = `FLUTTER`;
 export const NATIVE_CONTEXT_NAME = `NATIVE_APP`;
 
-export const getCurrentContext = async function (this: FlutterDriver): Promise<string> {
+export const getCurrentContext = async function (this: FlutterDriverHost): Promise<string> {
   return this.currentContext;
 };
 
-export const setContext = async function (this: FlutterDriver, context: string) {
+export const setContext = async function (this: FlutterDriverHost, context: string) {
   if ((this.desktopChromium || this.nativeDesktop) && context !== FLUTTER_CONTEXT_NAME) {
     throw new errors.UnsupportedOperationError('Desktop sessions only support the FLUTTER context');
   }
@@ -35,7 +35,7 @@ export const setContext = async function (this: FlutterDriver, context: string) 
   }
 };
 
-export const getContexts = async function (this: FlutterDriver): Promise<string[]> {
+export const getContexts = async function (this: FlutterDriverHost): Promise<string[]> {
   const nativeContext = await this.proxydriver?.getContexts();
   if (nativeContext) {
     return [...(nativeContext as string[]), FLUTTER_CONTEXT_NAME];
@@ -44,7 +44,7 @@ export const getContexts = async function (this: FlutterDriver): Promise<string[
   }
 };
 
-export const driverShouldDoProxyCmd = function (this: FlutterDriver, command: string): boolean {
+export const driverShouldDoProxyCmd = function (this: FlutterDriverHost, command: string): boolean {
   if (!this.proxydriver) {
     return false;
   }
