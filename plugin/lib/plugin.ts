@@ -88,7 +88,10 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
       remoteAdbHost,
     });
     this.resultAppId = resultCap(resultCaps, 'appPackage');
-    this._intentArguments = resultCap(resultCaps, 'optionalIntentArguments');
+    // The driver echoes what it was given; fall back to the request (pinned port included) if it does not
+    this._intentArguments =
+      resultCap(resultCaps, 'optionalIntentArguments') ??
+      stringOrUndefined(requestCap(caps, 'optionalIntentArguments'));
     this._options = options;
     this._session = new FlutterSession({
       bridge,

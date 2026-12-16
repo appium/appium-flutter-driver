@@ -24,14 +24,14 @@ describe('commands in the FLUTTER context', () => {
   const driverRequests = () =>
     vm.received('ext.flutter.driver').map(({params: {isolateId: _isolate, ...rest}}) => rest);
 
-  const start = async (flutter: object = {connectTimeout: 300}, resultCaps: object = {}) => {
+  const start = async (flutter: object = {connectTimeout: 300}, resultCaps: object = {}, requestCaps: object = {}) => {
     await plugin.createSession(
       async () => ({
         protocol: 'W3C',
         value: ['sid', {udid: 'emulator-5554', appPackage: 'io.example.app', ...resultCaps}, 'W3C'],
       }),
       driver,
-      {alwaysMatch: {platformName: 'Android', 'appium:flutter': flutter}} as any,
+      {alwaysMatch: {platformName: 'Android', 'appium:flutter': flutter, ...requestCaps}} as any,
     );
   };
 
@@ -207,6 +207,12 @@ describe('commands in the FLUTTER context', () => {
 
     it('keeps the other launch arguments of the session', async () => {
       await start({connectTimeout: 300}, {optionalIntentArguments: `${extras} --es mode test`});
+      await activate('io.example.app');
+      assert.deepEqual(bridge.launches, [['io.example.app', `${extras} --es mode test`]]);
+    });
+
+    it('falls back to the requested launch arguments when the driver does not report them', async () => {
+      await start({connectTimeout: 300}, {}, {'appium:optionalIntentArguments': '--es mode test'});
       await activate('io.example.app');
       assert.deepEqual(bridge.launches, [['io.example.app', `${extras} --es mode test`]]);
     });
