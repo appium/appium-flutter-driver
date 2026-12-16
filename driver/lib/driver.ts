@@ -22,7 +22,7 @@ import {desiredCapConstraints} from './desired-caps.js';
 import {log as logger} from './logger.js';
 import {PLATFORM} from './platform.js';
 import {reconnectAfterAppLaunch} from './sessions/app-launch.js';
-import {DesktopChromium} from './sessions/desktop-chromium.js';
+import type {DesktopChromium} from './sessions/desktop-chromium.js';
 import type {IsolateSocket} from './sessions/isolate_socket.js';
 import type {LogMonitor} from './sessions/log-monitor.js';
 import {detachNativeDesktop} from './sessions/native-desktop.js';
@@ -84,7 +84,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
   /** VM-only desktop attach without a proxy driver. Mutually exclusive with desktopChromium and reset on deletion. */
   public nativeDesktop = false;
   public socket: IsolateSocket | null;
-  public locatorStrategies = [`key`, `css selector`];
+  public override locatorStrategies = [`key`, `css selector`];
   public proxydriver: XCUITestDriver | AndroidUiautomator2Driver | null;
   public desktopChromium?: DesktopChromium;
 
@@ -148,13 +148,15 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
    * @param w3cCaps Client capabilities. Native launch options are added to a separate copy.
    * @returns The session ID and negotiated capabilities.
    */
-  public async createSession(w3cCaps: W3CDriverCaps): Promise<DefaultCreateSessionResult<FluttertDriverConstraints>> {
+  public override async createSession(
+    w3cCaps: W3CDriverCaps,
+  ): Promise<DefaultCreateSessionResult<FluttertDriverConstraints>> {
     const [sessionId, caps] = await super.createSession(w3cCaps);
     this.internalCaps = caps;
     return createSession.call(this, sessionId, caps, structuredClone(w3cCaps));
   }
 
-  public async deleteSession() {
+  public override async deleteSession() {
     this.log.info(`Deleting Flutter Driver session`);
 
     this._logmon?.stop();
@@ -246,7 +248,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     return this.proxydriver!.setOrientation(orientation as Orientation);
   }
 
-  public validateLocatorStrategy(strategy: string) {
+  public override validateLocatorStrategy(strategy: string) {
     // @todo refactor DRY
     if (this.currentContext === `NATIVE_APP`) {
       return this.proxydriver?.validateLocatorStrategy(strategy);
@@ -260,7 +262,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     return result;
   }
 
-  public async executeCommand(cmd: string, ...args: any[]) {
+  public override async executeCommand(cmd: string, ...args: any[]) {
     const mobileMethod = getMobileMethodName(cmd, args[0]);
     if (this.nativeDesktop || this.desktopChromium) {
       if (
@@ -305,7 +307,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     return super.executeCommand(cmd, ...args);
   }
 
-  public getProxyAvoidList(): RouteMatcher[] {
+  public override getProxyAvoidList(): RouteMatcher[] {
     if ([FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME].includes(this.currentContext)) {
       return [];
     }
@@ -313,7 +315,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     return WEBVIEW_NO_PROXY;
   }
 
-  public proxyActive(): boolean {
+  public override proxyActive(): boolean {
     // In WebView context, all request should got to each driver
     // so that they can handle http request properly.
     // On iOS, WebView context is handled by XCUITest driver while Android is by chromedriver.
@@ -322,7 +324,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> {
     return this.proxyWebViewActive && this.proxydriver?.constructor.name !== XCUITestDriver.name;
   }
 
-  public canProxy(): boolean {
+  public override canProxy(): boolean {
     // As same as proxyActive, all request should got to each driver
     // so that they can handle http request properly
     return this.proxyWebViewActive;
