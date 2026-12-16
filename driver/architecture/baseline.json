@@ -1,1 +1,7 @@
-{"boundaries": [], "cycles": {"runtime": [], "typeOnly": []}}
+{
+  "boundaries": [],
+  "cycles": {
+    "runtime": [],
+    "typeOnly": []
+  }
+}
