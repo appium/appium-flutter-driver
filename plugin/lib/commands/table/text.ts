@@ -4,7 +4,7 @@ import type {CommandContext} from '../call.js';
 import {booleanArg} from './args.js';
 
 /** Mirrors Flutter's `TextInputAction` (packages/flutter_driver/lib/src/common/text_input_action.dart). */
-export const TEXT_INPUT_ACTIONS = [
+const TEXT_INPUT_ACTIONS = [
   'none',
   'unspecified',
   'done',

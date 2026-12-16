@@ -61,8 +61,9 @@ describe('flutter: scripts', () => {
       assert.deepEqual([last()?.finderType, last()?.text], ['ByTooltipMessage', 'Tip']);
       await run('assertVisible', BUTTON);
       assert.equal(last()?.keyValueString, 'increment');
-      await run('assertVisible', {ELEMENT: button});
+      await run('assertVisible', {'element-6066-11e4-a52e-4f735466cecf': button});
       assert.equal(last()?.keyValueString, 'increment');
+      await assert.rejects(run('assertVisible', {ELEMENT: button}), {name: 'InvalidArgumentError'});
       await assert.rejects(run('assertVisible', {other: 1}), {name: 'InvalidArgumentError'});
       await assert.rejects(run('assertVisible'), {name: 'InvalidArgumentError'});
     });
@@ -205,7 +206,19 @@ describe('flutter: scripts', () => {
       assert.deepEqual(last(), {...BUTTON, dx: 0, dy: 0, duration: 600_000, frequency: 30, command: 'scroll'});
       await run('longTap', button);
       assert.deepEqual([last()?.duration, last()?.frequency], [1_000_000, 60]);
-      await assert.rejects(run('longTap', button, {durationMilliseconds: '1'}), {name: 'InvalidArgumentError'});
+      for (const bad of [
+        {durationMilliseconds: '1'},
+        {durationMilliseconds: -1},
+        {durationMilliseconds: Infinity},
+        {durationMilliseconds: NaN},
+        {frequency: 0},
+        {frequency: -30},
+        {frequency: Infinity},
+      ]) {
+        await assert.rejects(run('longTap', button, bad), {name: 'InvalidArgumentError'}, JSON.stringify(bad));
+      }
+      await run('longTap', button, {durationMilliseconds: 0});
+      assert.equal(last()?.duration, 0);
     });
   });
 
@@ -266,10 +279,11 @@ describe('flutter: scripts', () => {
       assert.equal(await run('getVMServiceUrl'), vm.url);
     });
 
-    it('clears the timeline with whichever method the VM has', async () => {
+    it('clears the timeline with the public VM method', async () => {
       vm.on('clearVMTimeline', () => ({type: 'Success'}));
       assert.equal(await run('clearTimeline'), null);
-      vm.on('clearVMTimeline', () => ({type: 'Other'})).on('_clearVMTimeline', () => ({type: 'Other'}));
+      assert.deepEqual(vm.received('_clearVMTimeline'), []);
+      vm.on('clearVMTimeline', () => ({type: 'Other'}));
       await assert.rejects(run('clearTimeline'), {name: 'UnknownError', message: /Could not clear the timeline/});
     });
 

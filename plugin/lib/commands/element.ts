@@ -50,7 +50,7 @@ export async function getText(this: CommandHost, next: Next, driver: ExternalDri
  * The arguments are named: Appium appends the session id after the element id.
  * @param next Continues with the host driver.
  * @param driver The host driver.
- * @param text The text, a string or a list of strings that are joined.
+ * @param text The text, one string.
  * @param elementId The finder id (or host element id).
  */
 export async function setValue(
@@ -60,7 +60,7 @@ export async function setValue(
   text: unknown,
   elementId: string,
 ) {
-  return await onElement(this, next, driver, elementId, (ctx, finder) => enterText(ctx, finder, textOf(text)));
+  return await onElement(this, next, driver, elementId, (ctx, finder) => enterText(ctx, finder, text));
 }
 
 /**
@@ -84,10 +84,10 @@ async function onElement<T>(
   elementId: string,
   run: (ctx: CommandContext, finder: Finder) => Promise<T>,
 ): Promise<T> {
-  const finder = decodeFinder(elementId);
   if (!host._session) {
     return await next();
   }
+  const finder = decodeFinder(elementId);
   if (!host._inFlutterContext) {
     if (finder) {
       throw new errors.InvalidContextError(`Finders work in the ${FLUTTER_CONTEXT} context: switch to it first`);
@@ -104,19 +104,12 @@ async function onElement<T>(
 
 const tap = (ctx: CommandContext, finder: Finder) => ctx.command('tap', {finder});
 
-async function enterText(ctx: CommandContext, finder: Finder, text: string): Promise<null> {
+async function enterText(ctx: CommandContext, finder: Finder, text: unknown): Promise<null> {
+  if (typeof text !== 'string') {
+    // Checked before the tap, so invalid input does not focus the field
+    throw new errors.InvalidArgumentError(`Invalid text: ${JSON.stringify(text)}`);
+  }
   await tap(ctx, finder); // acquire focus
   await ctx.command('enter_text', {args: {text}});
   return null;
-}
-
-/** Joins the text of a `setValue` call, which is a string or a list of strings. */
-function textOf(value: unknown): string {
-  if (typeof value === 'string') {
-    return value;
-  }
-  if (Array.isArray(value) && value.every((part) => typeof part === 'string')) {
-    return value.join('');
-  }
-  throw new errors.InvalidArgumentError(`Invalid text: ${JSON.stringify(value)}`);
 }

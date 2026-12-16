@@ -1,12 +1,14 @@
-import type {Element} from '@appium/types';
 import {util} from 'appium/support.js';
 
 /** A decoded finder: the JSON object the finder libraries encode into an element id. */
 export type Finder = Record<string, unknown> & {finderType: string};
 
-/** The id string of an element reference (an id or a W3C/legacy element object), if it is one. */
+/** The id string of an element reference (an id or a W3C element object), if it is one; legacy `ELEMENT` objects are not. */
 export function elementIdOf(input: unknown): string | undefined {
-  const id = util.unwrapElement(input as string | Element);
+  if (typeof input === 'string') {
+    return input;
+  }
+  const id = util.isPlainObject(input) ? input[util.W3C_WEB_ELEMENT_IDENTIFIER] : undefined;
   return typeof id === 'string' ? id : undefined;
 }
 

@@ -5,13 +5,12 @@ import {decodeFinder, elementIdOf, type Finder} from '../../finders.js';
 /**
  * Reads a finder argument of a `flutter:` script.
  * @param value The finder id or an element object.
- * @param name The argument's name for the error message.
  * @throws InvalidArgumentError when the value is no finder.
  */
-export function finderArg(value: unknown, name = 'finder'): Finder {
+export function finderArg(value: unknown): Finder {
   const finder = decodeFinder(value);
   if (!finder) {
-    throw new errors.InvalidArgumentError(`${name} must be a finder created by an appium-flutter-finder library`);
+    throw new errors.InvalidArgumentError('finder must be a finder created by an appium-flutter-finder library');
   }
   return finder;
 }
@@ -36,10 +35,9 @@ export function optionalTimeoutArg(value: unknown, name = 'timeout'): number | u
  * Reads a finder given in any of the forms the old driver accepted: an id, an element object, a raw finder
  * object, or `{key}`, `{text}` or `{label}`.
  * @param value The finder.
- * @param name The argument's name for the error message.
  * @throws InvalidArgumentError when the value is no finder.
  */
-export function finderInputArg(value: unknown, name = 'finder'): Finder {
+export function finderInputArg(value: unknown): Finder {
   if (value && typeof value === 'object' && !elementIdOf(value)) {
     const input = value as Record<string, unknown>;
     const finder = rawFinder(input);
@@ -47,7 +45,7 @@ export function finderInputArg(value: unknown, name = 'finder'): Finder {
       return finder;
     }
   }
-  return finderArg(value, name);
+  return finderArg(value);
 }
 
 /**

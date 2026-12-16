@@ -12,7 +12,7 @@ const DEFAULT_DRIVER_TIMEOUT_MS = 5000;
 const REPLY_SLACK_MS = 10_000;
 
 /** The arguments of a Flutter driver command. */
-export interface DriverCall {
+interface DriverCall {
   /** Finder the command applies to. */
   finder?: Finder;
   /** Further arguments of the command. */

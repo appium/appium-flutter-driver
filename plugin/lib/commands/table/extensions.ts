@@ -15,6 +15,6 @@ export const extensionCommands = {
     if (typeof command !== 'string' || !command.trim()) {
       throw new errors.InvalidArgumentError('customCommandExtension requires a non-empty command name');
     }
-    return ctx.command(command, {args: optionsArg(args ?? {}, 'args')});
+    return ctx.command(command, {args: optionsArg(args, 'args')});
   },
 };

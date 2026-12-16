@@ -10,7 +10,10 @@ type Wait = (typeof WAITS)[number];
 
 /** `flutter:waitFor`, `waitForAbsent` and `waitForTappable`: resolve with the finder once the condition holds. */
 export const waitCommands = Object.fromEntries(
-  WAITS.map((name) => [name, (ctx: CommandContext, args: unknown[]) => wait(ctx, name, args)]),
+  WAITS.map((name) => [
+    name,
+    (ctx: CommandContext, [finder, timeout]: unknown[]) => wait(ctx, name, finder, optionalTimeoutArg(timeout)),
+  ]),
 );
 
 /**
@@ -26,7 +29,7 @@ export async function checkCondition(ctx: CommandContext, [condition, finder, ti
     );
   }
   try {
-    await wait(ctx, condition as Wait, [finder, optionalTimeoutArg(timeout) ?? DEFAULT_CHECK_TIMEOUT_MS]);
+    await wait(ctx, condition as Wait, finder, optionalTimeoutArg(timeout) ?? DEFAULT_CHECK_TIMEOUT_MS);
     return true;
   } catch (err) {
     if (err instanceof DriverCommandTimeoutError) {
@@ -36,7 +39,7 @@ export async function checkCondition(ctx: CommandContext, [condition, finder, ti
   }
 }
 
-async function wait(ctx: CommandContext, command: Wait, [finder, timeout]: unknown[]): Promise<unknown> {
-  await ctx.command(command, {finder: finderArg(finder), timeout: optionalTimeoutArg(timeout)});
+async function wait(ctx: CommandContext, command: Wait, finder: unknown, timeout?: number): Promise<unknown> {
+  await ctx.command(command, {finder: finderArg(finder), timeout});
   return finder;
 }

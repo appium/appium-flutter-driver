@@ -8,10 +8,10 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 /** Parameters of a VM service request. */
-export type VmParams = Record<string, unknown>;
+type VmParams = Record<string, unknown>;
 
 /** A VM service notification (a message without an id), such as a stream event. */
-export interface VmEvent {
+interface VmEvent {
   /** Name of the notification. */
   method: string;
   /** Its parameters. */
@@ -19,7 +19,7 @@ export interface VmEvent {
 }
 
 /** Time limits of a {@link VmClient}. */
-export interface VmClientOptions {
+interface VmClientOptions {
   /** ms to open the socket. */
   connectTimeout?: number;
   /** Default ms to wait for a reply. */

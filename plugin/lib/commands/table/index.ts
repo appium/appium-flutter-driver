@@ -9,7 +9,7 @@ import {vmCommands} from './vm.js';
 import {checkCondition, waitCommands} from './wait.js';
 
 /** A `flutter:` script: gets the arguments of the call, which it parses itself. */
-export type Handler = (ctx: CommandContext, args: unknown[]) => unknown;
+export type Handler = (ctx: CommandContext, args: unknown[]) => Promise<unknown>;
 
 /**
  * Every `flutter:<name>` script the plugin serves. To add one: write the handler in a file here, parsing its
