@@ -1,3 +1,9 @@
+## [6.0.5](https://github.com/appium/appium-flutter-driver/compare/v6.0.4...v6.0.5) (2026-12-16)
+
+### Miscellaneous Chores
+
+* **driver:** drop appium-flutter-finder ([#1030](https://github.com/appium/appium-flutter-driver/issues/1030)) ([1017dc1](https://github.com/appium/appium-flutter-driver/commit/1017dc1c5cdabde8b925c71a768e976d63528435))
+
 ## [6.0.4](https://github.com/appium/appium-flutter-driver/compare/v6.0.3...v6.0.4) (2026-12-16)
 
 ### Miscellaneous Chores
