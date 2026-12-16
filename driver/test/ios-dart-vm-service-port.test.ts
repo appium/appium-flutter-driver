@@ -9,7 +9,6 @@ import {Server} from 'rpc-websockets';
 
 import {FlutterDriver} from '../build/lib/driver.js';
 import {connectIOSSession, getObservatoryWsUri, startIOSSession} from '../build/lib/sessions/ios.js';
-import {LogMonitor} from '../build/lib/sessions/log-monitor.js';
 import {startVmServiceLogMonitor} from '../build/lib/sessions/observatory.js';
 import {noopLog, tcpPort} from './server.js';
 
@@ -93,6 +92,20 @@ const vmServiceLine = (url: string) => ({
   message: `flutter: The Dart VM service is listening on ${url}`,
 });
 
+it('does not restore a VM service URL emitted just before reset', async () => {
+  const logs = new EventEmitter();
+  const monitor = startVmServiceLogMonitor(logs);
+  logs.emit('output', vmServiceLine('http://127.0.0.1:51234/old=/'));
+  monitor.reset();
+  // Let any pending filter callback run before checking the reset.
+  await Promise.resolve();
+  assert.equal(monitor.lastMatch, null);
+
+  const fresh = vmServiceLine('http://127.0.0.1:51235/new=/');
+  logs.emit('output', fresh);
+  assert.equal(monitor.lastMatch, fresh);
+});
+
 it('keeps the Dart 3 VM service URL when unrelated or obsolete log lines follow it', async () => {
   const logs = new EventEmitter();
   const monitor = startVmServiceLogMonitor(logs);
@@ -104,14 +117,13 @@ it('keeps the Dart 3 VM service URL when unrelated or obsolete log lines follow 
   ]) {
     logs.emit('output', {timestamp: 0, level: 'INFO', message});
   }
-  await new Promise((resolve) => setImmediate(resolve));
 
   const url = await getObservatoryWsUri.call({log: noopLog, _logmon: monitor}, simulator, {maxRetryCount: 1});
   assert.equal(url, 'ws://[::1]:51234/_token-1=/ws');
 });
 
 it('does not wait for the device log when dartVmServicePort is pinned', async () => {
-  const logmon = new LogMonitor(new EventEmitter(), async () => false).start();
+  const logmon = startVmServiceLogMonitor(new EventEmitter());
   const waitForLastMatchExist = mock.method(logmon, 'waitForLastMatchExist');
   const driver = {log: noopLog, _logmon: logmon};
 
@@ -131,7 +143,6 @@ it('reads the VM service URL from the device log when the port is not pinned', a
   const logs = new EventEmitter();
   const logmon = startVmServiceLogMonitor(logs);
   logs.emit('output', vmServiceLine('http://127.0.0.1:50123/abc=/'));
-  await new Promise((resolve) => setImmediate(resolve));
 
   const url = await getObservatoryWsUri.call({log: noopLog, _logmon: logmon}, simulator, {
     maxRetryCount: 1,
@@ -142,7 +153,7 @@ it('reads the VM service URL from the device log when the port is not pinned', a
 });
 
 it('fails when the port is not pinned and the device log has no VM service line', async () => {
-  const logmon = new LogMonitor(new EventEmitter(), async () => false).start();
+  const logmon = startVmServiceLogMonitor(new EventEmitter());
 
   await assert.rejects(
     getObservatoryWsUri.call({log: noopLog, _logmon: logmon}, simulator, {maxRetryCount: 1, retryBackoffTime: 1}),

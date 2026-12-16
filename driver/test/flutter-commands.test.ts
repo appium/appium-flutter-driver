@@ -30,7 +30,7 @@ import {getScreenshot} from '../build/lib/commands/screen.js';
 import {FlutterDriver} from '../build/lib/driver.js';
 import {FlutterCommandTimeoutError} from '../build/lib/sessions/errors.js';
 import type {IsolateSocket} from '../build/lib/sessions/isolate_socket.js';
-import {LogMonitor, type LogEntry} from '../build/lib/sessions/log-monitor.js';
+import type {LogEntry} from '../build/lib/sessions/log-monitor.js';
 import {nativeDesktopEndpoint} from '../build/lib/sessions/native-desktop.js';
 import {connectSocket, executeElementCommand, startVmServiceLogMonitor} from '../build/lib/sessions/observatory.js';
 import {noopLog, tcpPort} from './server.js';
@@ -760,7 +760,7 @@ describe('Flutter commands', () => {
       const server = await startVmServer();
       const port = tcpPort(server.wss);
 
-      const monitor = new LogMonitor(new EventEmitter(), async () => true);
+      const monitor = startVmServiceLogMonitor(new EventEmitter());
       const entry = (pid: number, remotePort: number): LogEntry => ({
         timestamp: Date.now(),
         level: 'I',
@@ -846,7 +846,6 @@ describe('Flutter commands', () => {
         const callChannel = t.mock.fn(async () => {
           assert.equal(logmon.lastMatch, null, 'clear the old URL before starting the app');
           emitUrl(`http://127.0.0.1:${port}/`);
-          await new Promise((resolve) => setImmediate(resolve));
         });
         const close = t.mock.fn();
         const startInstrumentService = t.mock.method(services, 'startInstrumentService', async () => ({
@@ -856,7 +855,6 @@ describe('Flutter commands', () => {
 
         try {
           emitUrl('http://127.0.0.1:1/old=/');
-          await new Promise((resolve) => setImmediate(resolve));
 
           await execute.call(driver, 'flutter:launchApp', ['com.example.app', {arguments: args, environment: env}]);
 

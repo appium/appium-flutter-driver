@@ -265,7 +265,7 @@ export async function executeElementCommand(
 }
 
 export function startVmServiceLogMonitor(logs: EventEmitter): LogMonitor {
-  return new LogMonitor(logs, async (entry) => extractObservatoryUrl(entry) !== null).start();
+  return new LogMonitor(logs, (entry) => extractObservatoryUrl(entry) !== null).start();
 }
 
 export async function waitForVmServiceUrl(

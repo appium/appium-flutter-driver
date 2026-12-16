@@ -1,6 +1,7 @@
 import type {EventEmitter} from 'node:events';
 
 import {retryInterval} from 'asyncbox';
+
 export interface LogEntry {
   timestamp: number;
   level: string;
@@ -10,13 +11,14 @@ export interface LogEntry {
 export const DEFAULT_MAX_RETRY_COUNT = 10;
 export const DEFAULT_BACKOFF_TIME_MS = 3000;
 
-export type Filter = (x: LogEntry) => Promise<boolean>;
+// Finish matching before emit() returns so a reset cannot be undone by a pending match.
+export type Filter = (entry: LogEntry) => boolean;
 
 export class LogMonitor {
   private readonly _logsEmitter: EventEmitter;
   private readonly _filter: Filter;
   private _lastMatch: LogEntry | null;
-  private _outputListener: ((logEntry: LogEntry) => any) | null;
+  private _outputListener: ((logEntry: LogEntry) => void) | null;
 
   constructor(logsEmitter: EventEmitter, filter: Filter) {
     this._logsEmitter = logsEmitter;
@@ -83,8 +85,8 @@ export class LogMonitor {
     return this;
   }
 
-  private async _onOutput(logEntry: LogEntry): Promise<void> {
-    if (await this._filter(logEntry)) {
+  private _onOutput(logEntry: LogEntry): void {
+    if (this._filter(logEntry)) {
       this._lastMatch = logEntry;
     }
   }

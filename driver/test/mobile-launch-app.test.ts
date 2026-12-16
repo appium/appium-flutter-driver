@@ -104,7 +104,6 @@ it('pauses newCommandTimeout during activateApp and reuses the active Dart VM Se
     level: 'I',
     message: `flutter: The Dart VM service is listening on http://127.0.0.1:${port}/`,
   });
-  await new Promise((resolve) => setImmediate(resolve));
 
   try {
     await FlutterDriver.prototype.executeCommand.call(driver, 'activateApp', 'com.example.app');
@@ -128,7 +127,6 @@ it('falls back to waiting for a new observatory log when the previous URL is dea
     level: 'I',
     message: 'flutter: The Dart VM service is listening on http://127.0.0.1:1/dead=/',
   });
-  await new Promise((resolve) => setImmediate(resolve));
 
   setTimeout(() => {
     emitter.emit('output', {
@@ -155,7 +153,6 @@ it('captures a new Dart VM Service URL emitted while mobile: launchApp is execut
     level: 'I',
     message: 'flutter: The Dart VM service is listening on http://127.0.0.1:1/old=/',
   });
-  await new Promise((resolve) => setImmediate(resolve));
 
   driver.proxydriver.executeCommand = mock.fn(async () => {
     driver.events.push('proxy');
@@ -164,7 +161,6 @@ it('captures a new Dart VM Service URL emitted while mobile: launchApp is execut
       level: 'I',
       message: 'flutter: The Dart VM service is listening on http://127.0.0.1:2/new=/',
     });
-    await new Promise((resolve) => setImmediate(resolve));
   });
 
   await assert.rejects(
@@ -210,7 +206,6 @@ it('closes existing socket and forwarding connections before restarting localSer
     level: 'I',
     message: `flutter: The Dart VM service is listening on http://127.0.0.1:${remotePort}/`,
   });
-  await new Promise((resolve) => setImmediate(resolve));
 
   const beforeExitListeners = process.listenerCount('beforeExit');
   try {
