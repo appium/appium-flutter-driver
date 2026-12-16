@@ -88,6 +88,20 @@ export class FakeVm {
     return this.requests.filter((r) => r.method === method);
   }
 
+  /** Sends a notification (a message without an id) to every client, such as a stream event. */
+  notify(method: string, params: Params): void {
+    for (const socket of this.server?.clients ?? []) {
+      socket.send(JSON.stringify({jsonrpc: '2.0', method, params}));
+    }
+  }
+
+  /** Sends a raw frame to every client. */
+  sendRaw(frame: string): void {
+    for (const socket of this.server?.clients ?? []) {
+      socket.send(frame);
+    }
+  }
+
   /** Closes every connection, as when the app dies; the server keeps listening. */
   drop(): void {
     for (const socket of this.server?.clients ?? []) {

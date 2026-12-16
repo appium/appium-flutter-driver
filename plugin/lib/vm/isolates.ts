@@ -1,0 +1,75 @@
+import {DriverExtensionNotFoundError, VmRpcError} from '../errors.js';
+import type {VmClient} from './client.js';
+
+/** The driver extension's service name. */
+export const DRIVER_EXTENSION = 'ext.flutter.driver';
+
+/** An isolate as `getVM` lists it. */
+export interface IsolateRef {
+  id: string;
+  name?: string;
+  isolateGroupId?: string;
+}
+
+/** What the plugin reads from `getVM`. */
+export interface VmInfo {
+  pid?: number;
+  isolates?: IsolateRef[];
+}
+
+/** Dart VM object ids carry the `isolates/` prefix; some tools pass the bare number. */
+export function normalizeIsolateId(id: string | number): string {
+  return /^\d+$/.test(String(id)) ? `isolates/${id}` : String(id);
+}
+
+export async function getVm(client: VmClient, timeoutMs?: number): Promise<VmInfo> {
+  return await client.call<VmInfo>('getVM', {}, timeoutMs);
+}
+
+export async function hasDriverExtension(client: VmClient, isolateId: string, timeoutMs?: number): Promise<boolean> {
+  const isolate = await client.call<{extensionRPCs?: string[] | null}>('getIsolate', {isolateId}, timeoutMs);
+  return Array.isArray(isolate?.extensionRPCs) && isolate.extensionRPCs.includes(DRIVER_EXTENSION);
+}
+
+export interface SelectIsolateOptions {
+  /** Required isolate: it is used if it has the extension, or the selection fails. */
+  required?: string | number;
+  /** Isolate to keep using across a reconnect; falls back to any isolate when it is gone or lacks the extension. */
+  preferred?: string | number;
+}
+
+/** Picks the isolate that serves the Flutter driver extension. */
+export async function selectDriverIsolate(client: VmClient, options: SelectIsolateOptions = {}): Promise<string> {
+  const {required, preferred} = options;
+  if (required !== undefined) {
+    const id = normalizeIsolateId(required);
+    if (!(await hasDriverExtension(client, id))) {
+      throw new DriverExtensionNotFoundError(id);
+    }
+    return id;
+  }
+  const isolates = (await getVm(client)).isolates;
+  if (!Array.isArray(isolates)) {
+    throw new DriverExtensionNotFoundError();
+  }
+  const ordered =
+    preferred === undefined
+      ? isolates
+      : [
+          ...isolates.filter((i) => normalizeIsolateId(i.id) === normalizeIsolateId(preferred)),
+          ...isolates.filter((i) => normalizeIsolateId(i.id) !== normalizeIsolateId(preferred)),
+        ];
+  for (const isolate of ordered) {
+    try {
+      if (await hasDriverExtension(client, isolate.id)) {
+        return isolate.id;
+      }
+    } catch (err) {
+      // An isolate that is starting or exiting answers with an error; connection failures still propagate
+      if (!(err instanceof VmRpcError)) {
+        throw err;
+      }
+    }
+  }
+  throw new DriverExtensionNotFoundError();
+}
