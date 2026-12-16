@@ -165,21 +165,39 @@ export function extractFlutterCaps(w3c: W3CCaps): FlutterCapsExtraction {
   return {options, caps: caps as W3CCaps, source};
 }
 
-/** Lower-cased `platformName` of the first capability set that has one. */
+/** Lower-cased `platformName` of the capability sets; they must not name different platforms. */
 export function platformOf(w3c: W3CCaps): string | undefined {
   const {alwaysMatch, firstMatch} = w3c as LooseW3CCaps;
-  const candidates = [alwaysMatch, ...(firstMatch ?? [])];
-  const name = candidates.map((c) => (util.isPlainObject(c) ? c.platformName : undefined)).find(Boolean);
-  return typeof name === 'string' ? name.toLowerCase() : undefined;
+  const names = new Set(
+    [alwaysMatch, ...(firstMatch ?? [])]
+      .map((c) => (util.isPlainObject(c) ? c.platformName : undefined))
+      .filter((name): name is string => typeof name === 'string')
+      .map((name) => name.toLowerCase()),
+  );
+  if (names.size > 1) {
+    throw new errors.InvalidArgumentError(
+      `'${FLUTTER_CAP}' needs one platform, but the capabilities name: ${[...names].join(', ')}`,
+    );
+  }
+  return [...names][0];
+}
+
+/** Value of a request capability (`appium:<name>`) from `alwaysMatch`, else from the first `firstMatch` entry that has it. */
+export function requestCap(w3c: W3CCaps, name: string): unknown {
+  const {alwaysMatch, firstMatch} = w3c as LooseW3CCaps;
+  for (const entry of [alwaysMatch, ...(firstMatch ?? [])]) {
+    if (util.isPlainObject(entry) && `appium:${name}` in entry) {
+      return entry[`appium:${name}`];
+    }
+  }
+  return undefined;
 }
 
 const OPTIONAL_INTENT_ARGUMENTS_CAP = 'appium:optionalIntentArguments';
 
 /**
- * Makes the app serve its Dart VM service on `port` without an auth code, by adding intent extras to
- * `appium:optionalIntentArguments` (UiAutomator2). Extras for the same flags that the caller set are replaced.
- * Goes to the entry that carried the capability, or to every `firstMatch` candidate when `alwaysMatch` requested
- * Flutter but a candidate has its own `appium:optionalIntentArguments` (Appium rejects the same key in both).
+ * Adds the VM service extras to `appium:optionalIntentArguments`, in the entry that carried the capability (every
+ * `firstMatch` candidate if one has its own value: Appium rejects the key in both places).
  */
 export function pinAndroidVmServicePort(caps: W3CCaps, source: CapsSource, port: number): W3CCaps {
   const result = structuredClone(caps) as LooseW3CCaps;
@@ -214,10 +232,10 @@ export function pinAndroidVmServicePort(caps: W3CCaps, source: CapsSource, port:
 
 /** Puts the VM service extras in front of `args`, dropping earlier ones for the same flags. */
 export function withVmServiceExtras(args: string, port: number): string {
+  // Only the matched flags go; the rest of the user's arguments stay as they are
   const kept = args
-    .replace(/--ei\s+vm-service-port\s+\S+/g, '')
-    .replace(/--ez\s+disable-service-auth-codes\s+\S+/g, '')
-    .replace(/\s+/g, ' ')
+    .replace(/(?:^|\s+)--ei\s+vm-service-port\s+\S+/g, '')
+    .replace(/(?:^|\s+)--ez\s+disable-service-auth-codes\s+\S+/g, '')
     .trim();
   return `--ei vm-service-port ${port} --ez disable-service-auth-codes true${kept ? ` ${kept}` : ''}`;
 }

@@ -41,9 +41,10 @@ export async function setContext(
       `The ${FLUTTER_CONTEXT} context is only available when the session was created with '${FLUTTER_CAP}'`,
     );
   }
-  // The host would reject the name; leave its webview, if any, first
-  await driver.setContext?.(NATIVE_CONTEXT);
+  // Connect before touching the host, so that a failure leaves the context as it was
   await session.ensureConnected(this._appId(driver));
+  // The host would reject the name; leave its webview, if any
+  await driver.setContext?.(NATIVE_CONTEXT);
   this._inFlutterContext = true;
   return null;
 }

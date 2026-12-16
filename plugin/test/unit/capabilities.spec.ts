@@ -6,6 +6,7 @@ import {
   parseFlutterOptions,
   pinAndroidVmServicePort,
   platformOf,
+  requestCap,
   resultCap,
   withVmServiceExtras,
 } from '../../lib/capabilities.js';
@@ -127,9 +128,35 @@ describe('platformOf', () => {
     assert.equal(platformOf({alwaysMatch: {}, firstMatch: [{}, {platformName: 'iOS'}]} as any), 'ios');
     assert.equal(platformOf({alwaysMatch: {}} as any), undefined);
   });
+
+  it('rejects capability sets that name different platforms', () => {
+    assert.throws(
+      () => platformOf({alwaysMatch: {}, firstMatch: [{platformName: 'Android'}, {platformName: 'iOS'}]} as any),
+      /needs one platform.*android, ios/,
+    );
+    assert.equal(
+      platformOf({alwaysMatch: {platformName: 'Android'}, firstMatch: [{platformName: 'ANDROID'}]} as any),
+      'android',
+    );
+  });
+});
+
+describe('requestCap', () => {
+  it('reads a prefixed capability from alwaysMatch or the first firstMatch entry that has it', () => {
+    assert.equal(requestCap({alwaysMatch: {'appium:adbPort': 5038}} as any, 'adbPort'), 5038);
+    assert.equal(requestCap({alwaysMatch: {}, firstMatch: [{}, {'appium:adbPort': 1}]} as any, 'adbPort'), 1);
+    assert.equal(requestCap({alwaysMatch: {}} as any, 'adbPort'), undefined);
+  });
 });
 
 describe('withVmServiceExtras', () => {
+  it('leaves the rest of the arguments untouched, whitespace included', () => {
+    assert.equal(
+      withVmServiceExtras('--es msg "a  b" --ei vm-service-port 1', 2),
+      '--ei vm-service-port 2 --ez disable-service-auth-codes true --es msg "a  b"',
+    );
+  });
+
   it('puts the extras in front of the arguments', () => {
     assert.equal(withVmServiceExtras('', 8283), '--ei vm-service-port 8283 --ez disable-service-auth-codes true');
     assert.equal(

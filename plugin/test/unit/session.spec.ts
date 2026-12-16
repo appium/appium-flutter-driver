@@ -174,7 +174,7 @@ describe('FlutterSession', () => {
       assert.equal(session.isConnected, false);
       await session.ensureConnected('io.example.app');
       assert.equal(session.isConnected, true);
-      assert.deepEqual(bridge.forwards, [8283], 'the port forward is reused');
+      assert.deepEqual(bridge.forwards, [8283, 8283], 'the forward is issued again, which restores a lost one');
     });
 
     it('follows an app restart: new process, new isolate', async () => {
@@ -200,6 +200,32 @@ describe('FlutterSession', () => {
   });
 
   describe('close', () => {
+    it('ends a connection attempt in flight without leaking the connection or the forward', async () => {
+      vm.delay = 200;
+      open({connectTimeout: 2000});
+      const connecting = session.ensureConnected('io.example.app');
+      const outcome = assert.rejects(connecting, /closed/);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await session.close();
+      await outcome;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.equal(vm.connectionCount, 0);
+      assert.equal(bridge.releases, 1);
+      assert.equal(session.isConnected, false);
+    });
+
+    it('ends a retrying attempt', async () => {
+      await vm.stop();
+      open({connectTimeout: 5000, retryInterval: 50});
+      const connecting = session.ensureConnected('io.example.app');
+      const outcome = assert.rejects(connecting, /closed/);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const started = Date.now();
+      await session.close();
+      await outcome;
+      assert.ok(Date.now() - started < 2000);
+    });
+
     it('closes the connection, releases the device and refuses further use', async () => {
       open();
       await session.ensureConnected('io.example.app');

@@ -68,6 +68,11 @@ export class FakeVm {
     return `ws://127.0.0.1:${this.port}${this.path}`;
   }
 
+  /** Clients connected right now. */
+  get connectionCount(): number {
+    return this.server?.clients.size ?? 0;
+  }
+
   get listeningPort(): number {
     return this.port;
   }

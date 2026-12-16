@@ -8,6 +8,7 @@ import {
   type FlutterOptions,
   pinAndroidVmServicePort,
   platformOf,
+  requestCap,
   resultCap,
   type W3CCaps,
 } from './capabilities.js';
@@ -66,8 +67,9 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
     const bridge = this.createBridge({
       platform,
       udid: resultCap(resultCaps, 'udid'),
-      adbPort: options.adbPort,
-      remoteAdbHost: options.remoteAdbHost,
+      // The host reaches the device through its own adb server, whose address is in the request
+      adbPort: options.adbPort ?? numberOrUndefined(requestCap(strippedCaps, 'adbPort')),
+      remoteAdbHost: options.remoteAdbHost ?? stringOrUndefined(requestCap(strippedCaps, 'remoteAdbHost')),
     });
     this.resultAppId = resultCap(resultCaps, 'appPackage');
     this._options = options;
@@ -86,7 +88,7 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
         // The host session exists already; do not leave it behind
         await this.stopSession();
         await driver.deleteSession(sessionId).catch((e: Error) => this.log.warn(`Could not end the session: ${e}`));
-        throw err;
+        throw err instanceof Error ? new errors.SessionNotCreatedError(err.message) : err;
       }
       this._inFlutterContext = true;
     }
@@ -120,8 +122,7 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
   }
 
   /**
-   * Package or bundle id of the app under test: the option, then what the host reported, then (in commands, where
-   * `driver` is the host driver) its options.
+   * App id: the option, then the host's result, then (in commands, where `driver` is the host) its options.
    * @internal For the command mixins.
    */
   _appId(driver?: ExternalDriver): string | undefined {
@@ -156,3 +157,11 @@ export class FlutterPlugin extends BasePlugin implements CommandHost {
 export interface FlutterPlugin extends Commands {}
 // The command signatures merge into the class above; the implementations are assigned here
 Object.assign(FlutterPlugin.prototype, commands);
+
+function numberOrUndefined(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined;
+}
+
+function stringOrUndefined(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}

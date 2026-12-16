@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {afterEach, beforeEach, describe, it} from 'node:test';
 
-import {AppProcessMismatchError} from '../../lib/errors.js';
 import {FakeBridge} from './fake-bridge.js';
 import {FakeVm} from './fake-vm.js';
 import {TestPlugin} from './test-plugin.js';
@@ -110,6 +109,25 @@ describe('FlutterPlugin', () => {
     assert.deepEqual(await plugin.getContexts(async () => ['NATIVE_APP']), ['NATIVE_APP', 'FLUTTER']);
   });
 
+  it('uses the adb server of the request when the options do not name one', async () => {
+    await create(android({connectTimeout: 300}, {'appium:adbPort': 5038, 'appium:remoteAdbHost': 'adb.example.com'}));
+    assert.equal(plugin.bridgeSpecs[0].adbPort, 5038);
+    assert.equal(plugin.bridgeSpecs[0].remoteAdbHost, 'adb.example.com');
+  });
+
+  it('prefers the adb options of `appium:flutter`', async () => {
+    await create(android({connectTimeout: 300, adbPort: 5039}, {'appium:adbPort': 5038}));
+    assert.equal(plugin.bridgeSpecs[0].adbPort, 5039);
+  });
+
+  it('rejects capability sets for different platforms', async () => {
+    await assert.rejects(
+      create({alwaysMatch: {'appium:flutter': true}, firstMatch: [{platformName: 'Android'}, {platformName: 'iOS'}]}),
+      /needs one platform/,
+    );
+    assert.deepEqual(seen, []);
+  });
+
   it('passes the adb options to the bridge', async () => {
     await create(android({connectTimeout: 300, adbPort: 5038, remoteAdbHost: 'adb.example.com'}));
     assert.deepEqual(plugin.bridgeSpecs[0], {
@@ -122,7 +140,11 @@ describe('FlutterPlugin', () => {
 
   it('ends the host session and releases the device when the app cannot be reached', async () => {
     await vm.stop();
-    await assert.rejects(create(android()), /Could not connect to the Flutter app within 300 ms/);
+    await assert.rejects(
+      create(android()),
+      (err: Error) =>
+        err.name === 'SessionNotCreatedError' && /Could not connect to the Flutter app within 300 ms/.test(err.message),
+    );
     assert.deepEqual(deleted, ['sid']);
     assert.equal(bridge.releases, 1);
     assert.equal(plugin._session, undefined);
@@ -130,7 +152,7 @@ describe('FlutterPlugin', () => {
 
   it('fails when the VM service belongs to another process', async () => {
     bridge.pids = [999];
-    await assert.rejects(create(android()), AppProcessMismatchError);
+    await assert.rejects(create(android()), /served by process 321, but io\.example\.app runs as 999/);
     assert.deepEqual(deleted, ['sid']);
   });
 
@@ -143,6 +165,14 @@ describe('FlutterPlugin', () => {
     assert.deepEqual(hostContexts, ['NATIVE_APP'], 'the host leaves a webview first');
     assert.equal(plugin._session?.isConnected, true);
     assert.equal(await plugin.getCurrentContext(noNext), 'FLUTTER');
+  });
+
+  it('stays where it was when the connection for FLUTTER fails', async () => {
+    await create(android({connectTimeout: 150, initialContext: 'NATIVE_APP'}));
+    await vm.stop();
+    await assert.rejects(plugin.setContext(noNext, driver, 'FLUTTER'), /Could not connect/);
+    assert.deepEqual(hostContexts, [], 'the host context was not changed');
+    assert.equal(await plugin.getCurrentContext(async () => 'WEBVIEW_1'), 'WEBVIEW_1');
   });
 
   it('leaves the FLUTTER context through the host, and keeps it when the host refuses', async () => {

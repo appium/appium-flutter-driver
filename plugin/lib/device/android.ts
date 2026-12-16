@@ -15,15 +15,17 @@ export interface AndroidBridgeOptions {
 /** Android device access through its own `appium-adb` instance, independent of the host driver's. */
 export class AndroidBridge implements DeviceBridge {
   private adb?: ADB;
-  private readonly forwards = new Set<number>();
+  /** Local port per device port. */
+  private readonly forwards = new Map<number, number>();
 
   constructor(private readonly options: AndroidBridgeOptions) {}
 
   async forward(devicePort: number): Promise<number> {
     const adb = await this.getAdb();
-    const localPort = await this.options.allocatePort();
+    // The same pair again is harmless, and restores a forward that adb lost
+    const localPort = this.forwards.get(devicePort) ?? (await this.options.allocatePort());
     await adb.forwardPort(localPort, devicePort);
-    this.forwards.add(localPort);
+    this.forwards.set(devicePort, localPort);
     return localPort;
   }
 
@@ -33,7 +35,7 @@ export class AndroidBridge implements DeviceBridge {
 
   async release(): Promise<void> {
     const adb = this.adb;
-    const ports = [...this.forwards];
+    const ports = [...this.forwards.values()];
     this.forwards.clear();
     if (!adb) {
       return;

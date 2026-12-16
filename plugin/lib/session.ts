@@ -28,10 +28,7 @@ export interface FlutterSessionOptions {
   retryInterval?: number;
 }
 
-/**
- * The connection of one automation session to the app's Dart VM service. It connects on first use, checks that the
- * VM belongs to the app, and reconnects on the next use after the connection was lost (for example, an app relaunch).
- */
+/** The session's connection to the app's Dart VM service: connects on first use, then reconnects after a loss. */
 export class FlutterSession {
   private client?: VmClient;
   private isolateId?: string;
@@ -83,9 +80,10 @@ export class FlutterSession {
     return this.isolateId;
   }
 
-  /** Ends the session: closes the connection and removes the port forward. */
+  /** Ends the session: waits for a connection attempt in flight, closes the connection and removes the port forward. */
   async close(): Promise<void> {
     this.closed = true;
+    await this.connecting?.catch(() => {});
     const client = this.client;
     this.client = undefined;
     this.isolateId = undefined;
@@ -100,6 +98,9 @@ export class FlutterSession {
     // What the app answered, kept while later attempts only run out of time
     let diagnosis: Error | undefined;
     do {
+      if (this.closed) {
+        throw new Error('The Flutter session is closed');
+      }
       try {
         await this.attempt(appId, Math.min(MAX_ATTEMPT_MS, Math.max(deadline - Date.now(), 1)));
         return;
@@ -126,10 +127,11 @@ export class FlutterSession {
 
   private async attempt(appId: string | undefined, timeoutMs: number): Promise<void> {
     const {bridge, vmServiceUrl, devicePort} = this.options;
-    if (vmServiceUrl === undefined && this.localPort === undefined) {
+    if (vmServiceUrl === undefined) {
       if (devicePort === undefined) {
         throw new Error('Neither a VM service port nor a VM service URL is known');
       }
+      // Forwarding again is cheap and brings back a forward that a restarted adb server or device dropped
       this.localPort = await bridge.forward(devicePort);
     }
     const client = await VmClient.connect(this.urlOf(this.localPort), {connectTimeout: timeoutMs});
@@ -149,6 +151,9 @@ export class FlutterSession {
       timeout: timeoutMs,
     });
     this.lastIsolateId = this.isolateId;
+    if (this.closed) {
+      throw new Error('The Flutter session is closed');
+    }
     client.onClose(() => {
       if (this.client === client) {
         this.client = undefined;
