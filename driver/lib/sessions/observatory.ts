@@ -1,6 +1,7 @@
 import type {EventEmitter} from 'node:events';
 import {URL} from 'node:url';
 
+import {util} from 'appium/support.js';
 import {retryInterval} from 'asyncbox';
 
 import type {FlutterDriver} from '../driver.js';
@@ -206,7 +207,7 @@ export async function connectSocket(
 export async function executeGetIsolateCommand(this: FlutterDriver, isolateId: string | number) {
   this.log.debug(`>>> getIsolate`);
   const isolate = await (this.socket as IsolateSocket).getIsolate(isolateId);
-  this.log.debug(`<<< ${truncate(JSON.stringify(isolate))}`);
+  this.log.debug(`<<< ${util.truncateString(JSON.stringify(isolate), {length: truncateLength, omission: '...'})}`);
   return isolate;
 }
 
@@ -216,7 +217,7 @@ export async function executeGetIsolateCommand(this: FlutterDriver, isolateId: s
 export async function executeGetVMCommand(this: FlutterDriver) {
   this.log.debug(`>>> getVM`);
   const vm = await (this.socket as IsolateSocket).getVM();
-  this.log.debug(`<<< ${truncate(JSON.stringify(vm))}`);
+  this.log.debug(`<<< ${util.truncateString(JSON.stringify(vm), {length: truncateLength, omission: '...'})}`);
   return vm;
 }
 
@@ -293,10 +294,4 @@ export function extractObservatoryUrl(logEntry: LogEntry): URL | null {
   } catch {
     return null;
   }
-}
-
-/** Shortens a log value to `truncateLength` characters, the last three being `...`. */
-function truncate(value: string | undefined): string {
-  const text = value ?? '';
-  return text.length > truncateLength ? `${text.slice(0, truncateLength - 3)}...` : text;
 }
