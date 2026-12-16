@@ -865,7 +865,7 @@ describe('Flutter commands', () => {
       },
     );
   });
-  it('loads the ESM finder from the ESM driver', async (t) => {
+  it('builds the finder of an assertion from its key', async (t) => {
     const driver = new FlutterDriver({}, false);
     const dispatch = t.mock.method(driver, 'executeElementCommand', async () => ({}));
     await execute.call(driver, 'flutter:assertVisible', [{key: 'example'}]);
@@ -1126,8 +1126,8 @@ describe('Flutter commands', () => {
       await assertTappable(flutterDriver, {label: 'Help tooltip'}, 600);
 
       assert.equal(calls.length, 4);
-      assert.deepEqual(JSON.parse(Buffer.from(calls[0][1] as string, 'base64').toString()), rawFinder);
-      assert.deepEqual(JSON.parse(Buffer.from(calls[1][1] as string, 'base64').toString()), rawFinder);
+      assert.deepEqual(JSON.parse(Buffer.from(calls[0][1] as string, 'base64url').toString()), rawFinder);
+      assert.deepEqual(JSON.parse(Buffer.from(calls[1][1] as string, 'base64url').toString()), rawFinder);
       assert.deepEqual(JSON.parse(Buffer.from(calls[2][1] as string, 'base64url').toString()), {
         finderType: 'ByText',
         text: 'Submit',

@@ -1,24 +1,21 @@
-import {byValueKey, byText, byTooltip, type SerializableFinder} from 'appium-flutter-finder';
 import {errors} from 'appium/driver.js';
 
 import type {FlutterDriver} from '../driver.js';
+import {byText, byTooltip, byValueKey, type RawFinder, serializeFinder} from './finders.js';
 
 export type FinderInput =
   | {key: string}
   | {text: string}
   | {label: string}
-  | SerializableFinder
-  | string
-  | {getRawFinder: () => SerializableFinder}; // FlutterElement-like input
-
-// Serialize a finder to base64
-const serializeFinder = (finder: SerializableFinder): string => Buffer.from(JSON.stringify(finder)).toString('base64');
+  | RawFinder
+  | string // an already serialized finder
+  | {getRawFinder: () => RawFinder}; // FlutterElement-like input
 
 // Type guards
-const isRawFinder = (input: any): input is SerializableFinder =>
+const isRawFinder = (input: any): input is RawFinder =>
   input && typeof input === 'object' && typeof input.finderType === 'string';
 
-const isFlutterElementLike = (input: any): input is {getRawFinder: () => SerializableFinder} =>
+const isFlutterElementLike = (input: any): input is {getRawFinder: () => RawFinder} =>
   input && typeof input === 'object' && typeof input.getRawFinder === 'function';
 
 // Convert FinderInput to base64 string
