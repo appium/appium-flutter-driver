@@ -8,6 +8,8 @@ export interface CommandHost {
   _inFlutterContext: boolean;
   /** The `appium:optionalIntentArguments` the app was started with, pinned port included. */
   _intentArguments?: string;
+  /** The platform of the session; set only when it opted in. */
+  _platform?: 'android' | 'ios';
   _appId(driver?: ExternalDriver): string | undefined;
   _activeSession(driver: ExternalDriver): Promise<FlutterSession>;
 }

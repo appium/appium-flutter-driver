@@ -6,7 +6,7 @@ the driver with `webdriverio`. `src/scenarios.mts` holds the checks shared by ev
 | Test | Target | Environment |
 |---|---|---|
 | `src/mobile.test.mts` | Android emulator or iOS simulator | `FLUTTER_TEST_PLATFORM` (`android` or `ios`), `FLUTTER_TEST_APP` (the `.apk` or the simulator `.zip` from the `flutter-test-app-v*` release) |
-| `src/plugin-android.test.mts` | Android emulator, through the UiAutomator2 driver and the `plugin/` | `FLUTTER_TEST_APP` (the `.apk`), `ANDROID_UDID`, `FLUTTER_TEST_CAPS` (extra capabilities, as JSON); run `npm install && npm run build` in `plugin/`, `appium driver install uiautomator2` and `appium plugin install --source=local plugin`, then start Appium with `--use-plugins=flutter` |
+| `src/plugin.test.mts` | Android emulator or iOS simulator, through the UiAutomator2 or XCUITest driver and the `plugin/` | `FLUTTER_TEST_PLATFORM` (`android` or `ios`), `FLUTTER_TEST_APP` (the `.apk` or the simulator `.zip`), `ANDROID_UDID`, `IOS_UDID`, `IOS_DEVICE_NAME`, `IOS_VERSION`, `FLUTTER_TEST_CAPS` (extra capabilities, as JSON); run `npm install && npm run build` in `plugin/`, `appium driver install uiautomator2` or `xcuitest` and `appium plugin install --source=local plugin`, then start Appium with `--use-plugins=flutter` |
 | `src/desktop-chrome.test.mts` | Flutter web in Chrome or Edge | see `.github/workflows/desktop-chrome.yml` |
 | `src/native-desktop.test.mts` | macOS and Windows desktop app | see `.github/workflows/native-desktop.yml` |
 

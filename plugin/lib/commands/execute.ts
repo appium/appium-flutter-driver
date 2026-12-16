@@ -2,13 +2,14 @@ import type {ExternalDriver} from '@appium/types';
 import {errors} from 'appium/driver.js';
 
 import type {Next} from '../types.js';
-import {activateApp} from './app.js';
+import {activateApp, launchApp} from './app.js';
 import {withFlutter} from './call.js';
 import type {CommandHost} from './host.js';
 import {type Handler, table} from './table/index.js';
 
 const FLUTTER_SCRIPT = /^\s*flutter\s*:(.+)/;
 const ACTIVATE_APP_SCRIPT = /^\s*mobile\s*:\s*activateApp\s*$/;
+const LAUNCH_APP_SCRIPT = /^\s*mobile\s*:\s*launchApp\s*$/;
 
 /** The script commands as the plugin exposes them. */
 export interface ExecuteCommands {
@@ -17,8 +18,8 @@ export interface ExecuteCommands {
 }
 
 /**
- * Serves `flutter:<command>` scripts in the `FLUTTER` context and `mobile: activateApp` for the app under test;
- * every other script goes on to the driver.
+ * Serves `flutter:<command>` scripts in the `FLUTTER` context; `mobile: activateApp` and `mobile: launchApp` for
+ * the app under test keep its pinned VM service port. Every other script goes on to the driver.
  */
 export async function execute(
   this: CommandHost,
@@ -29,6 +30,9 @@ export async function execute(
 ): Promise<unknown> {
   if (ACTIVATE_APP_SCRIPT.test(script)) {
     return await activateApp(this, next, driver, args);
+  }
+  if (LAUNCH_APP_SCRIPT.test(script)) {
+    return await launchApp(this, next, driver, args);
   }
   const name = FLUTTER_SCRIPT.exec(script)?.[1].trim();
   if (name === undefined || !this._session) {

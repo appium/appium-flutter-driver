@@ -1,6 +1,6 @@
 # Commands
 
-All of these work in the `FLUTTER` context of a session that opted in with `appium:flutter` (Android only for now). In another context, `flutter:` scripts and finder ids fail with an invalid context error (Appium reports it as `unknown error`) that names the context to switch to; everything else goes to the host driver.
+All of these work in the `FLUTTER` context of a session that opted in with `appium:flutter` (Android and iOS simulators). In another context, `flutter:` scripts and finder ids fail with an invalid context error (Appium reports it as `unknown error`) that names the context to switch to; everything else goes to the host driver.
 
 ## Elements
 
@@ -75,7 +75,7 @@ A finder argument is a finder id, a W3C element object (not the legacy `{ELEMENT
 | `getTextWithCommandExtension`, `dragAndDropWithCommandExtension` | the extension's parameters | Reply. |
 | `customCommandExtension` | `{command, args}` | The extension's response. |
 
-Not ported yet: the scroll scripts (`scroll`, `scrollIntoView`, `scrollUntilVisible`, `scrollUntilTapable`) and `launchApp` (iOS).
+Not ported yet: the scroll scripts (`scroll`, `scrollIntoView`, `scrollUntilVisible`, `scrollUntilTapable`). `flutter:launchApp` of the old driver (Instruments, real iOS devices) is not ported: use `mobile: launchApp` of the XCUITest driver.
 
 ## Other scripts
 

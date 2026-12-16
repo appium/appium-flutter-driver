@@ -34,6 +34,15 @@ describe('commands in the FLUTTER context', () => {
       {alwaysMatch: {platformName: 'Android', 'appium:flutter': flutter, ...requestCaps}} as any,
     );
   };
+  // The simulator bridge cannot start apps: the host's own launch keeps the pinned flags
+  const startIos = async (flutter: object = {connectTimeout: 300}) => {
+    (bridge as {launch?: unknown}).launch = undefined;
+    await plugin.createSession(
+      async () => ({protocol: 'W3C', value: ['sid', {udid: 'SIM-1', bundleId: 'io.example.App'}, 'W3C']}),
+      driver,
+      {alwaysMatch: {platformName: 'iOS', 'appium:flutter': flutter}} as any,
+    );
+  };
 
   beforeEach(async () => {
     vm = await new FakeVm({pid: 321}).start();
@@ -249,6 +258,50 @@ describe('commands in the FLUTTER context', () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       vm.onDriver('get_health', () => reply({status: 'ok'}));
       assert.equal(await run('flutter:checkHealth'), 'ok');
+    });
+  });
+
+  describe('on iOS', () => {
+    const launch = (options: unknown) => plugin.execute(next, driver, 'mobile: launchApp', [options]);
+    const flags = ['--vm-service-port=48000', '--disable-service-auth-codes'];
+
+    it('leaves `mobile: activateApp` to the host, which keeps the pinned port', async () => {
+      await startIos();
+      assert.equal(await plugin.execute(next, driver, 'mobile: activateApp', [{bundleId: 'io.example.App'}]), 'host');
+      assert.equal(await plugin.execute(next, driver, 'mobile: activateApp', [{appId: 'io.example.App'}]), 'host');
+    });
+
+    it('adds the pinned flags to the arguments of `mobile: launchApp`, which the host receives', async () => {
+      await startIos();
+      const options: any = {bundleId: 'io.example.App', arguments: ['--foo', '--vm-service-port=1']};
+      assert.equal(await launch(options), 'host');
+      assert.deepEqual(options.arguments, [...flags, '--foo']);
+      const bare: any = {bundleId: 'io.example.App'};
+      await launch(bare);
+      assert.deepEqual(bare.arguments, flags);
+    });
+
+    it('leaves other apps, other argument shapes and sessions without a pinned port alone', async () => {
+      const other: any = {bundleId: 'com.other.App'};
+      const text: any = {bundleId: 'io.example.App', arguments: '--foo'};
+      assert.equal(await launch(other), 'host', 'no session');
+      await startIos();
+      await launch(other);
+      await launch(text);
+      await launch(undefined);
+      assert.deepEqual([other, text], [{bundleId: 'com.other.App'}, {bundleId: 'io.example.App', arguments: '--foo'}]);
+      await plugin.deleteSession(async () => null);
+      await startIos({connectTimeout: 300, vmServiceUrl: vm.url});
+      const attached: any = {bundleId: 'io.example.App'};
+      await launch(attached);
+      assert.deepEqual(attached, {bundleId: 'io.example.App'});
+    });
+
+    it('does not change `mobile: launchApp` on Android', async () => {
+      await start();
+      const options: any = {bundleId: 'io.example.app'};
+      await launch(options);
+      assert.deepEqual(options, {bundleId: 'io.example.app'});
     });
   });
 

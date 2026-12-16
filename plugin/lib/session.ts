@@ -121,12 +121,20 @@ export class FlutterSession {
     return this.options.devicePort;
   }
 
+  /** Whether the device bridge can start the app itself (see {@link launch}). */
+  get canLaunch(): boolean {
+    return this.options.bridge.launch !== undefined;
+  }
+
   /**
    * Starts or brings forward the app through the device, with extra start arguments.
    * @param appId The app's package.
    * @param intentArguments Extra arguments of the start intent.
    */
   async launch(appId: string, intentArguments: string): Promise<void> {
+    if (!this.options.bridge.launch) {
+      throw new Error('This device cannot start the app itself');
+    }
     await this.options.bridge.launch(appId, intentArguments);
   }
 

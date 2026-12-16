@@ -1,5 +1,6 @@
-// Runs against the Flutter test app on an Android emulator through the UiAutomator2 driver and @appium/flutter-plugin.
-// Needs `appium --use-plugins=flutter`; environment variables are described in example/nodejs/README.md.
+// Runs against the Flutter test app on an Android emulator or an iOS simulator through the UiAutomator2 or XCUITest
+// driver and @appium/flutter-plugin. Needs `appium --use-plugins=flutter`; environment variables are described in
+// example/nodejs/README.md.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
@@ -7,11 +8,13 @@ import {remote} from 'webdriverio';
 
 import * as scenarios from './scenarios.mts';
 
+const platform = process.env.FLUTTER_TEST_PLATFORM;
+assert.ok(platform === 'android' || platform === 'ios', 'FLUTTER_TEST_PLATFORM must be android or ios');
 assert.ok(process.env.FLUTTER_TEST_APP, 'FLUTTER_TEST_APP must point to the app under test');
-const appId = 'io.appium.flutter_test_app';
+const appId = platform === 'android' ? {appId: 'io.appium.flutter_test_app'} : {bundleId: 'io.appium.flutterTestApp'};
 
-// Session creation (app install, UiAutomator2 server) is slow; the steps have their own limits
-test('android Flutter plugin commands', {timeout: 15 * 60_000}, async (t) => {
+// Session creation (app install, UiAutomator2 server or WebDriverAgent) is slow; the steps have their own limits
+test(`${platform} Flutter plugin commands`, {timeout: 20 * 60_000}, async (t) => {
   const driver = await remote({
     hostname: '127.0.0.1',
     port: 4723,
@@ -19,13 +22,24 @@ test('android Flutter plugin commands', {timeout: 15 * 60_000}, async (t) => {
     connectionRetryCount: 0,
     connectionRetryTimeout: 600000,
     capabilities: {
-      platformName: 'Android',
-      'appium:automationName': 'UiAutomator2',
-      'appium:udid': process.env.ANDROID_UDID ?? 'emulator-5554',
-      'appium:deviceName': 'Android',
       'appium:app': process.env.FLUTTER_TEST_APP,
       'appium:newCommandTimeout': 300,
       'appium:flutter': true,
+      ...(platform === 'android'
+        ? {
+            platformName: 'Android',
+            'appium:automationName': 'UiAutomator2',
+            'appium:udid': process.env.ANDROID_UDID ?? 'emulator-5554',
+            'appium:deviceName': 'Android',
+          }
+        : {
+            platformName: 'iOS',
+            'appium:automationName': 'XCUITest',
+            'appium:deviceName': process.env.IOS_DEVICE_NAME,
+            'appium:platformVersion': process.env.IOS_VERSION,
+            'appium:udid': process.env.IOS_UDID,
+            'appium:wdaLaunchTimeout': 240000,
+          }),
       ...JSON.parse(process.env.FLUTTER_TEST_CAPS ?? '{}'),
     },
   });
@@ -84,18 +98,31 @@ test('android Flutter plugin commands', {timeout: 15 * 60_000}, async (t) => {
 
     await step('keeps the state of a running app that is brought back', async () => {
       const before = await driver.getElementText(count);
-      await driver.execute('mobile: pressKey', {keycode: 3}); // HOME
-      await driver.execute('mobile: activateApp', {appId});
+      if (platform === 'android') {
+        await driver.execute('mobile: pressKey', {keycode: 3}); // HOME
+      } else {
+        await driver.execute('mobile: pressButton', {name: 'home'});
+      }
+      await driver.execute('mobile: activateApp', appId);
       await driver.execute('flutter:waitFor', button, 30000);
       assert.equal(await driver.getElementText(count), before);
     });
 
     await step('reconnects after the app is terminated and activated again', async () => {
-      await driver.execute('mobile: terminateApp', {appId});
-      await driver.execute('mobile: activateApp', {appId});
+      await driver.execute('mobile: terminateApp', appId);
+      await driver.execute('mobile: activateApp', appId);
       await driver.execute('flutter:waitFor', button, 30000);
       assert.equal(await driver.getElementText(count), '0');
     });
+
+    if (platform === 'ios') {
+      await step('reconnects after the app is launched again with its own arguments', async () => {
+        await driver.execute('mobile: terminateApp', appId);
+        await driver.execute('mobile: launchApp', {...appId, arguments: ['-appium-test-argument']});
+        await driver.execute('flutter:waitFor', button, 30000);
+        assert.equal(await driver.getElementText(count), '0');
+      });
+    }
   } finally {
     await step.close();
   }
