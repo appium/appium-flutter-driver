@@ -21,14 +21,61 @@ A finder created by an `appium-flutter-finder` library is the element id; there 
 
 Called with `driver.execute('flutter:<name>', ...args)`. Unknown names fail with `unsupported operation`. A finder argument is the finder id or an element object.
 
+A finder argument is a finder id, an element object, or (for the assertions) `{key}`, `{text}`, `{label}` or a raw finder object. Timeouts are in ms. "Reply" means the extension's own `{isError, response}`, returned even when it reports a failure, as the old driver did.
+
+**Waiting and assertions**
+
+| Script | Arguments | Result |
+|---|---|---|
+| `waitFor`, `waitForAbsent`, `waitForTappable` | finder, timeout (optional) | The finder; fails with `timeout` when the condition does not hold in time. |
+| `checkCondition` | `waitFor`, `waitForAbsent` or `waitForTappable`; finder; timeout (default 5000) | `true`, or `false` when the condition did not hold in time. |
+| `assertVisible`, `assertNotVisible`, `assertTappable` | finder, timeout (default 5000) | `null`; fails with `timeout` or `unknown error` naming the assertion. |
+| `waitForCondition` | condition name | |
+| `waitUntilNoTransientCallbacks` | timeout (optional) | |
+| `waitForFirstFrame` | | |
+| `setFrameSync` | enabled, timeout | Reply. |
+
+**Gestures and text**
+
+| Script | Arguments | Result |
+|---|---|---|
+| `clickElement` | finder, `{timeout}` (default 1000) | |
+| `longTap` | finder, `{durationMilliseconds, frequency}` | |
+| `enterText` | text | Reply. |
+| `setTextEntryEmulation` | enabled | Reply. |
+| `sendTextInputAction` | one of Flutter's `TextInputAction` names | |
+
+**Geometry and diagnostics**
+
+| Script | Arguments | Result |
+|---|---|---|
+| `getCenter`, `getTopLeft`, `getTopRight`, `getBottomLeft`, `getBottomRight` | finder | `{dx, dy}` |
+| `getOffset` | finder, `{offsetType}` | `{dx, dy}` |
+| `getLayerTree` (timeout optional), `getRenderTree` | | The tree as text. |
+| `getWidgetDiagnostics`, `getRenderObjectDiagnostics` | finder, `{subtreeDepth, includeProperties}` | The diagnostics tree. |
+| `setSemantics` | enabled, timeout (optional) | Whether the state changed. |
+| `getSemanticsId` | finder | The semantics id. |
+
+**VM and session**
+
 | Script | Arguments | Result |
 |---|---|---|
 | `checkHealth` | | `ok` |
 | `getVMServiceUrl` | | The VM service URL in use. |
-| `waitFor`, `waitForAbsent`, `waitForTappable` | finder, timeout ms (optional) | The finder; fails with `timeout` when the condition does not hold in time. |
-| `checkCondition` | `waitFor`, `waitForAbsent` or `waitForTappable`; finder; timeout ms (default 5000) | `true`, or `false` when the condition did not hold in time. |
+| `getVMInfo`, `getIsolate` (isolate id optional) | | The VM or isolate description. |
+| `setIsolateId` | isolate id | The isolate; later commands go to it. |
+| `clearTimeline`, `forceGC` | | |
+| `connectObservatoryWsUrl` | | Connects again (the connection is also restored by itself when it is lost). |
 
-The other commands of the [driver](../../driver) are ported next.
+**Application extensions**
+
+| Script | Arguments | Result |
+|---|---|---|
+| `requestData` | message | Reply. |
+| `getTextWithCommandExtension`, `dragAndDropWithCommandExtension` | the extension's parameters | Reply. |
+| `customCommandExtension` | `{command, args}` | The extension's response. |
+
+Not ported yet: the scroll scripts (`scroll`, `scrollIntoView`, `scrollUntilVisible`, `scrollUntilTapable`) and `launchApp` (iOS).
 
 ## Other scripts
 

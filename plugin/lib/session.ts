@@ -8,7 +8,7 @@ import {
 } from './errors.js';
 import type {Logger} from './types.js';
 import {VmClient} from './vm/client.js';
-import {type DriverRequest, sendDriverCommand} from './vm/driver-ext.js';
+import {type DriverReply, type DriverRequest, requestDriver, sendDriverCommand} from './vm/driver-ext.js';
 import {getVm, selectDriverIsolate} from './vm/isolates.js';
 
 const DEFAULT_RETRY_INTERVAL_MS = 500;
@@ -37,11 +37,17 @@ export class FlutterSession {
   private client?: VmClient;
   private isolateId?: string;
   private lastIsolateId?: string;
+  /** The isolate the options require, until a command chooses another. */
+  private requiredIsolateId?: string;
+  /** The app id of the latest connection, kept for reconnects that do not name it. */
+  private appId?: string;
   private localPort?: number;
   private connecting?: Promise<void>;
   private closed = false;
 
-  constructor(private readonly options: FlutterSessionOptions) {}
+  constructor(private readonly options: FlutterSessionOptions) {
+    this.requiredIsolateId = options.isolateId;
+  }
 
   /** The VM service URL in use, once connected. */
   get vmServiceUrl(): string | undefined {
@@ -61,7 +67,8 @@ export class FlutterSession {
     if (this.client?.isConnected && this.isolateId) {
       return;
     }
-    this.connecting ??= this.connect(appId);
+    this.appId = appId ?? this.appId;
+    this.connecting ??= this.connect(this.appId);
     try {
       await this.connecting;
     } finally {
@@ -75,6 +82,12 @@ export class FlutterSession {
     return await sendDriverCommand(this.client as VmClient, this.isolateId as string, request, timeoutMs);
   }
 
+  /** Like {@link send}, but returns the extension's whole reply instead of failing when it reports an error. */
+  async sendRaw(request: DriverRequest, appId?: string, timeoutMs?: number): Promise<DriverReply> {
+    await this.ensureConnected(appId);
+    return await requestDriver(this.client as VmClient, this.isolateId as string, request, timeoutMs);
+  }
+
   /** Calls a VM service method on the open connection. */
   async call<T = any>(method: string, params: Record<string, unknown> = {}, timeoutMs?: number): Promise<T> {
     await this.ensureConnected();
@@ -84,6 +97,23 @@ export class FlutterSession {
   /** The isolate the commands go to, once connected. */
   get currentIsolateId(): string | undefined {
     return this.isolateId;
+  }
+
+  /** Drops the connection and connects again, which also selects the isolate anew. */
+  async reconnect(appId?: string): Promise<void> {
+    await this.connecting?.catch(() => {});
+    await this.drop();
+    await this.ensureConnected(appId);
+  }
+
+  /**
+   * Sends the driver commands to this isolate from now on, also after a reconnect (it replaces the `isolateId` option).
+   * @param isolateId The isolate's id.
+   */
+  useIsolate(isolateId: string): void {
+    this.isolateId = isolateId;
+    this.lastIsolateId = isolateId;
+    this.requiredIsolateId = undefined;
   }
 
   /** The VM service port the app is launched with (pinned at session start), if the plugin pinned one. */
@@ -165,7 +195,7 @@ export class FlutterSession {
       this.options.log.warn('The app id is unknown, so the Dart VM service cannot be checked to belong to the app');
     }
     this.isolateId = await selectDriverIsolate(client, {
-      required: this.options.isolateId,
+      required: this.requiredIsolateId,
       preferred: this.lastIsolateId,
       deadline,
       vm,

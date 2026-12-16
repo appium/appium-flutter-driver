@@ -39,6 +39,8 @@ export class FakeVm {
   isolates: string[];
   /** Milliseconds every reply is held back. */
   delay = 0;
+  /** While set, new connections are refused, as before the app's engine listens; the port stays ours. */
+  refusing = false;
   private readonly noDriver: Set<string>;
   private readonly handlers = new Map<string, Handler>();
   private readonly path: string;
@@ -54,7 +56,7 @@ export class FakeVm {
 
   /** Starts listening on `port` (a free one by default). */
   async start(port = 0): Promise<this> {
-    const server = new WebSocketServer({host: '127.0.0.1', port, path: this.path});
+    const server = new WebSocketServer({host: '127.0.0.1', port, path: this.path, verifyClient: () => !this.refusing});
     await once(server, 'listening');
     this.server = server;
     this.port = (server.address() as AddressInfo).port;

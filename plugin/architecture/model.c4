@@ -64,6 +64,7 @@ model {
   flutter-plugin.commands -> flutter-plugin.finders
   flutter-plugin.commands -> flutter-plugin.session
   flutter-plugin.commands -> flutter-plugin.types
+  flutter-plugin.commands -> flutter-plugin.vm
   flutter-plugin.error-mapping -> flutter-plugin.errors
   flutter-plugin.session -> flutter-plugin.device
   flutter-plugin.session -> flutter-plugin.errors
