@@ -1,7 +1,7 @@
-import {byValueKey, byText, byTooltip, type SerializableFinder} from 'appium-flutter-finder';
 import {errors} from 'appium/driver.js';
 
 import type {FlutterDriver} from '../driver.js';
+import {byText, byTooltip, byValueKey, type SerializableFinder} from './finders.js';
 
 export type FinderInput =
   | {key: string}

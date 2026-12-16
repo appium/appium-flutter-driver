@@ -865,7 +865,7 @@ describe('Flutter commands', () => {
       },
     );
   });
-  it('loads the ESM finder from the ESM driver', async (t) => {
+  it('builds the finder of an assertion from its key', async (t) => {
     const driver = new FlutterDriver({}, false);
     const dispatch = t.mock.method(driver, 'executeElementCommand', async () => ({}));
     await execute.call(driver, 'flutter:assertVisible', [{key: 'example'}]);
