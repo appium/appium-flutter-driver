@@ -1,3 +1,14 @@
+## [6.1.0](https://github.com/appium/appium-flutter-driver/compare/v6.0.7...v6.1.0) (2026-12-16)
+
+### Features
+
+* **driver:** reconnect to the Dart VM Service after mobile:startActivity ([#1034](https://github.com/appium/appium-flutter-driver/issues/1034)) ([5f35272](https://github.com/appium/appium-flutter-driver/commit/5f35272669d1b0fe03eb958c063cebb8ef8f7f7b))
+
+### Code Refactoring
+
+* **driver:** make native desktop and desktop Chromium platforms ([#1035](https://github.com/appium/appium-flutter-driver/issues/1035)) ([24470a2](https://github.com/appium/appium-flutter-driver/commit/24470a2a54233d2b3c0a156b8218fbed283b9635))
+* **driver:** put the Android and iOS specifics behind a platform interface ([#1033](https://github.com/appium/appium-flutter-driver/issues/1033)) ([a8c8ca5](https://github.com/appium/appium-flutter-driver/commit/a8c8ca5bfd5d1e453f371da7cec07ad7cb9aca2e))
+
 ## [6.0.7](https://github.com/appium/appium-flutter-driver/compare/v6.0.6...v6.0.7) (2026-12-16)
 
 ### Miscellaneous Chores
