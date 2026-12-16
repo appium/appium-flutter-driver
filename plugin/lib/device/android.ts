@@ -9,6 +9,14 @@ export interface AdbTools {
   forwardPort(systemPort: string | number, devicePort: string | number): Promise<void>;
   removePortForward(systemPort: string | number): Promise<void>;
   listAppProcessIds(pkg: string): Promise<number[]>;
+  resolveLaunchableActivity(pkg: string): Promise<string>;
+  startApp(options: {
+    pkg: string;
+    activity: string;
+    waitActivity: string;
+    stopApp: boolean;
+    optionalIntentArguments: string;
+  }): Promise<string>;
 }
 
 /** What an {@link AndroidBridge} needs to reach the device. */
@@ -52,6 +60,19 @@ export class AndroidBridge implements DeviceBridge {
   /** The ids of the processes of the app. */
   async appPids(appId: string): Promise<number[]> {
     return await (await this.getAdb()).listAppProcessIds(appId);
+  }
+
+  /** Starts the app's launcher activity with the arguments; a running app is only brought forward. */
+  async launch(appId: string, intentArguments: string): Promise<void> {
+    const adb = await this.getAdb();
+    const activity = await adb.resolveLaunchableActivity(appId);
+    await adb.startApp({
+      pkg: appId,
+      activity,
+      waitActivity: '*',
+      stopApp: false,
+      optionalIntentArguments: intentArguments,
+    });
   }
 
   /** Removes the forwards made and refuses further ones; a forward still running removes itself. */

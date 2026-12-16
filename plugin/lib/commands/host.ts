@@ -8,6 +8,8 @@ export interface CommandHost {
   _options?: FlutterOptions;
   _session?: FlutterSession;
   _inFlutterContext: boolean;
+  /** The `appium:optionalIntentArguments` the app was started with, pinned port included. */
+  _intentArguments?: string;
   _appId(driver?: ExternalDriver): string | undefined;
   _activeSession(driver: ExternalDriver): Promise<FlutterSession>;
 }
