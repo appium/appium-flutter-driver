@@ -7,11 +7,12 @@ export async function reconnectAfterAppLaunch(
   launchFn: () => Promise<void>,
   allowExistingSession = false,
 ) {
-  const previousMatch = this._logmon?.lastMatch ?? null;
-  this._logmon?.reset();
+  const previousMatch = this._platformSession?.logMonitor?.lastMatch ?? null;
+  this._platformSession?.logMonitor?.reset();
   await launchFn();
-  if (allowExistingSession && this._logmon && !this._logmon.lastMatch && previousMatch) {
-    this._logmon.restoreLastMatch(previousMatch);
+  const monitor = this._platformSession?.logMonitor;
+  if (allowExistingSession && monitor && !monitor.lastMatch && previousMatch) {
+    monitor.restoreLastMatch(previousMatch);
     try {
       await reConnectFlutterDriver.bind(this)(this._internalCaps, false);
       return;
@@ -20,8 +21,8 @@ export async function reconnectAfterAppLaunch(
         `Previous Dart VM Service URL is no longer reachable after app activation (${(e as Error).message}); ` +
           `waiting for a new Dart VM Service URL in device logs`,
       );
-      if (this._logmon.lastMatch === previousMatch) {
-        this._logmon.clearlastMatch();
+      if (monitor.lastMatch === previousMatch) {
+        monitor.clearlastMatch();
       }
     }
   }

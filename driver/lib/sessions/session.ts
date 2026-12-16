@@ -3,9 +3,8 @@ import {errors} from 'appium/driver.js';
 
 import type {FlutterDriverHost} from '../driver-host.js';
 import {normalizePlatformName, PLATFORM} from '../platform.js';
-import {startAndroidSession, connectAndroidSession} from './android.js';
+import {findPlatform} from '../platforms/index.js';
 import {DesktopChromium} from './desktop-chromium.js';
-import {startIOSSession, connectIOSSession} from './ios.js';
 import {startNativeDesktopSession, reconnectNativeDesktop} from './native-desktop.js';
 
 export const reConnectFlutterDriver = async function (
@@ -31,22 +30,26 @@ export const reConnectFlutterDriver = async function (
     this._socket = null;
   }
 
-  switch (normalizePlatformName(caps.platformName)) {
-    case PLATFORM.IOS:
-      this._socket = await connectIOSSession.bind(this)(this._proxydriver, caps, clearLog, previousIsolateId);
-      break;
-    case PLATFORM.ANDROID:
-      this._socket = await connectAndroidSession.bind(this)(this._proxydriver, caps, clearLog);
-      break;
-    default:
-      throw this.log.errorWithException(
-        new Error(
-          `Unsupported platformName: ${caps.platformName}. ` +
-            `Only the following platforms are supported: ${Object.keys(PLATFORM)}`,
-        ),
-      );
+  if (!findPlatform(caps.platformName)) {
+    throw this.log.errorWithException(new Error(unsupportedPlatformMessage(caps.platformName)));
+  }
+  if (!this._platformSession) {
+    throw this.log.errorWithException(new Error(`The ${caps.platformName} session was not started`));
+  }
+  const session = this._platformSession;
+  try {
+    this._socket = await session.connect({clearLog, preferredIsolateId: previousIsolateId});
+  } finally {
+    this._connectedVmServiceUrl = session.vmServiceUrl;
   }
 };
+
+function unsupportedPlatformMessage(platformName: string): string {
+  return (
+    `Unsupported platformName: ${platformName}. ` +
+    `Only the following platforms are supported: ${Object.keys(PLATFORM)}`
+  );
+}
 
 export const createSession: any = async function (
   this: FlutterDriverHost,
@@ -59,7 +62,6 @@ export const createSession: any = async function (
       await startNativeDesktopSession.call(this, caps);
       return [sessionId, this.opts];
     }
-    let proxy: NonNullable<FlutterDriverHost['_proxydriver']>;
     switch (normalizePlatformName(caps.platformName)) {
       case 'mac':
       case 'linux':
@@ -79,21 +81,16 @@ export const createSession: any = async function (
         const browserCaps = await this._desktopChromium.start(caps.headless, caps.clipboardOrigin);
         return [sessionId, {...this.opts, browserVersion: browserCaps.browserVersion}];
       }
-      case PLATFORM.IOS:
-        [proxy, this._socket] = await startIOSSession.call(this, caps, w3cCaps);
-        break;
-      case PLATFORM.ANDROID:
-        [proxy, this._socket] = await startAndroidSession.call(this, caps, w3cCaps);
-        break;
-      default:
-        throw this.log.errorWithException(
-          new Error(
-            `Unsupported platformName: ${caps.platformName}. ` +
-              `Only the following platforms are supported: ${Object.keys(PLATFORM)}`,
-          ),
-        );
     }
-
+    const platform = findPlatform(caps.platformName);
+    if (!platform) {
+      throw this.log.errorWithException(new Error(unsupportedPlatformMessage(caps.platformName)));
+    }
+    const {session, socket} = await platform.start(this, caps, w3cCaps);
+    this._platformSession = session;
+    this._socket = socket;
+    this._connectedVmServiceUrl = session.vmServiceUrl;
+    const proxy = session.native;
     this._proxydriver = proxy;
     proxy.relaxedSecurityEnabled = this.relaxedSecurityEnabled;
     proxy.denyInsecure = this.denyInsecure;

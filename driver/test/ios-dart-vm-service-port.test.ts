@@ -7,7 +7,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
 
 import {FlutterDriver} from '../lib/driver.js';
-import {connectIOSSession, getObservatoryWsUri, startIOSSession} from '../lib/sessions/ios.js';
+import {IosPlatform, IosSession} from '../lib/platforms/ios.js';
+import type {LogMonitor} from '../lib/sessions/log-monitor.js';
 import {startVmServiceLogMonitor} from '../lib/sessions/observatory.js';
 import {FakeVmService, noopLog, tcpPort} from './server.js';
 
@@ -25,9 +26,10 @@ beforeEach(() => {
 
 afterEach(() => mock.restoreAll());
 
-// Without `app`/`bundleId`, startIOSSession returns right after creating the XCUITest session,
+// Without `app`/`bundleId`, IosPlatform.start returns right after creating the XCUITest session,
 // so these tests only exercise what gets forwarded to XCUITest.
-const start = (caps: Capabilities, ...args: unknown[]) => startIOSSession.call({log: noopLog}, caps, ...args);
+const start = (caps: Capabilities, forwarded: ReturnType<typeof w3cCaps>) =>
+  new IosPlatform().start({log: noopLog} as never, caps, forwarded as never);
 
 it('forwards the injected VM service flags to XCUITest', async () => {
   const caps = {dartVmServicePort: 9123, processArguments: {args: ['--foo'], env: {A: '1'}}};
@@ -85,6 +87,11 @@ it('gives XCUITest its own copy of the session capabilities', async () => {
 });
 
 const simulator = {isRealDevice: () => false};
+const sessionOf = (caps: Capabilities, monitor: LogMonitor | null = null) => {
+  const session = new IosSession(simulator as never, caps, noopLog as never);
+  session.logMonitor = monitor;
+  return session;
+};
 const vmServiceLine = (url: string) => ({
   timestamp: 0,
   level: 'INFO',
@@ -117,23 +124,21 @@ it('keeps the Dart 3 VM service URL when unrelated or obsolete log lines follow 
     logs.emit('output', {timestamp: 0, level: 'INFO', message});
   }
 
-  const url = await getObservatoryWsUri.call({log: noopLog, _logmon: monitor}, simulator, {maxRetryCount: 1});
+  const url = await sessionOf({maxRetryCount: 1}, monitor).resolveVmServiceUrl();
   assert.equal(url, 'ws://[::1]:51234/_token-1=/ws');
 });
 
 it('does not wait for the device log when dartVmServicePort is pinned', async () => {
   const logmon = startVmServiceLogMonitor(new EventEmitter());
   const waitForLastMatchExist = mock.method(logmon, 'waitForLastMatchExist');
-  const driver = {log: noopLog, _logmon: logmon};
-
-  const url = await getObservatoryWsUri.call(driver, simulator, {dartVmServicePort: 8283});
+  const url = await sessionOf({dartVmServicePort: 8283}, logmon).resolveVmServiceUrl();
 
   assert.equal(url, 'ws://127.0.0.1:8283/ws');
   assert.equal(waitForLastMatchExist.mock.callCount(), 0);
 });
 
 it('pins the port even when the device log has no VM service line and no log monitor runs', async () => {
-  const url = await getObservatoryWsUri.call({log: noopLog, _logmon: null}, simulator, {dartVmServicePort: 8283});
+  const url = await sessionOf({dartVmServicePort: 8283}).resolveVmServiceUrl();
 
   assert.equal(url, 'ws://127.0.0.1:8283/ws');
 });
@@ -143,10 +148,7 @@ it('reads the VM service URL from the device log when the port is not pinned', a
   const logmon = startVmServiceLogMonitor(logs);
   logs.emit('output', vmServiceLine('http://127.0.0.1:50123/abc=/'));
 
-  const url = await getObservatoryWsUri.call({log: noopLog, _logmon: logmon}, simulator, {
-    maxRetryCount: 1,
-    retryBackoffTime: 1,
-  });
+  const url = await sessionOf({maxRetryCount: 1, retryBackoffTime: 1}, logmon).resolveVmServiceUrl();
 
   assert.equal(url, 'ws://127.0.0.1:50123/abc=/ws');
 });
@@ -155,7 +157,7 @@ it('fails when the port is not pinned and the device log has no VM service line'
   const logmon = startVmServiceLogMonitor(new EventEmitter());
 
   await assert.rejects(
-    getObservatoryWsUri.call({log: noopLog, _logmon: logmon}, simulator, {maxRetryCount: 1, retryBackoffTime: 1}),
+    sessionOf({maxRetryCount: 1, retryBackoffTime: 1}, logmon).resolveVmServiceUrl(),
     /No Dart VM Service URL/,
   );
 });
@@ -183,7 +185,7 @@ it('waits for a pinned port the engine has not opened yet', async () => {
   let server: FakeVmService | undefined;
 
   try {
-    const socket = await connectIOSSession.call({log: noopLog}, {isRealDevice: () => false}, caps);
+    const socket = await sessionOf(caps).connect();
     server = await vmService;
     assert.equal(socket.isolateId, 'isolates/ui');
     socket.dispose();
@@ -199,10 +201,7 @@ it('waits for a pinned port the engine has not opened yet', async () => {
 it('gives up on a pinned port that never opens after the retry budget', async () => {
   const caps = {dartVmServicePort: await unusedPort(), maxRetryCount: 2, retryBackoffTime: 100};
 
-  await assert.rejects(
-    connectIOSSession.call({log: noopLog}, {isRealDevice: () => false}, caps),
-    /Cannot connect to the Dart VM Service/,
-  );
+  await assert.rejects(sessionOf(caps).connect(), /Cannot connect to the Dart VM Service/);
 });
 
 it('bounds the whole pinned-port startup by the retry budget when the Flutter driver never shows up', async () => {
@@ -215,10 +214,7 @@ it('bounds the whole pinned-port startup by the retry budget when the Flutter dr
   const started = Date.now();
 
   try {
-    await assert.rejects(
-      connectIOSSession.call({log: noopLog}, {isRealDevice: () => false}, caps),
-      /Cannot connect to the Dart VM Service/,
-    );
+    await assert.rejects(sessionOf(caps).connect(), /Cannot connect to the Dart VM Service/);
     assert.ok(Date.now() - started < 3000, `took ${Date.now() - started} ms`);
   } finally {
     for (const client of server.wss.clients) {
@@ -234,7 +230,7 @@ it('does not retry the device-log capture when the port is pinned', async () => 
   const caps = {app: 'app.zip', dartVmServicePort: await unusedPort(), maxRetryCount: 1, retryBackoffTime: 100};
   const started = Date.now();
 
-  await assert.rejects(startIOSSession.call({log: noopLog}, caps, w3cCaps()), /Cannot connect/);
+  await assert.rejects(start(caps, w3cCaps()), /Cannot connect/);
 
   assert.equal(startLogCapture.mock.callCount(), 0);
   // The unfixed startup spends 5 x 2s retrying the log capture first

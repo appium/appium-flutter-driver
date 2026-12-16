@@ -5,7 +5,6 @@ import {reconnectAfterAppLaunch} from '../sessions/app-launch.js';
 import {normalizeIsolateId} from '../sessions/isolate_socket.js';
 import {sendFlutterCommand} from '../sessions/observatory.js';
 import {reConnectFlutterDriver} from '../sessions/session.js';
-import {launchApp} from './../ios/app.js';
 import {assertVisible, assertNotVisible, assertTappable, type FinderInput} from './assertions.js';
 import {longTap, scroll, scrollIntoView, scrollUntilVisible, scrollUntilTapable} from './execute/scroll.js';
 import {checkCondition, waitFor, waitForAbsent, waitForTappable, type WaitCondition} from './execute/wait.js';
@@ -59,9 +58,11 @@ interface OffsetOptions {
 const vmCommandHandlers: CommandMap = {
   launchApp: async (driver, appId: string, opts = {}) => {
     const {arguments: args = [], environment: env = {}} = opts;
-    await reconnectAfterAppLaunch.bind(driver)(async () => {
-      await launchApp(driver.log, driver._internalCaps.udid!, appId, args, env);
-    });
+    const session = driver._platformSession;
+    if (!session?.launchApp) {
+      throw new errors.UnsupportedOperationError('flutter:launchApp requires an iOS device session');
+    }
+    await reconnectAfterAppLaunch.bind(driver)(() => session.launchApp!(appId, args, env));
   },
   connectObservatoryWsUrl: async (driver) => {
     await reConnectFlutterDriver.bind(driver)(driver._internalCaps);

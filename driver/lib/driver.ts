@@ -1,20 +1,16 @@
-import type {Server} from 'node:net';
-
 import type {DefaultCreateSessionResult, DriverCaps, W3CDriverCaps, RouteMatcher, Orientation} from '@appium/types';
-import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
-import {XCUITestDriver} from 'appium-xcuitest-driver';
 import {BaseDriver, errors, runWithCommandTimeout} from 'appium/driver.js';
 
 import {driverShouldDoProxyCmd, FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME} from './commands/context.js';
 import {type Commands, commands, internalCommands} from './commands/index.js';
 import {desiredCapConstraints} from './desired-caps.js';
 import type {FlutterDriverHost} from './driver-host.js';
-import {normalizePlatformName, PLATFORM} from './platform.js';
+import {normalizePlatformName} from './platform.js';
+import type {NativeDriver, PlatformSession} from './platforms/platform.js';
 import {reconnectAfterAppLaunch} from './sessions/app-launch.js';
 import {prepareClipboardContent} from './sessions/clipboard-content.js';
 import type {DesktopChromium} from './sessions/desktop-chromium.js';
 import type {IsolateSocket} from './sessions/isolate_socket.js';
-import type {LogMonitor} from './sessions/log-monitor.js';
 import {detachNativeDesktop} from './sessions/native-desktop.js';
 import {createSession} from './sessions/session.js';
 
@@ -71,20 +67,18 @@ const vmOnlyUnsupportedCommands = new Set(['back', 'getOrientation', 'getClipboa
 
 // Merged with an interface that types the commands (see the end of the file)
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
-class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements FlutterDriverHost {
+export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements FlutterDriverHost {
   /** @internal VM-only desktop attach without a proxy driver. Exclusive with `_desktopChromium`; reset on deletion. */
   public _nativeDesktop = false;
   /** @internal The connection to the Dart VM Service. */
   public _socket: IsolateSocket | null;
   public override locatorStrategies = [`key`, `css selector`];
   /** @internal The native driver (XCUITest or UiAutomator2) that the session proxies to. */
-  public _proxydriver: XCUITestDriver | AndroidUiautomator2Driver | null;
+  public _proxydriver: NativeDriver | null;
+  /** @internal The platform (Android, iOS) of the session: log monitor, port forwarding, app launch. */
+  public _platformSession: PlatformSession | null;
   /** @internal The browser of a desktop session. */
   public _desktopChromium?: DesktopChromium;
-  /** @internal The local port of the Android port forward, removed on deletion. */
-  public _portForwardLocalPort: string | null;
-  /** @internal The local server that forwards the Dart VM Service of an iOS device. */
-  public _localServer: Server | null;
   /**
    * The Dart VM Service WebSocket URL (`ws://host:port/[auth-code]/ws`) that the driver connected to.
    * `flutter:getVMServiceUrl` returns it, so a client can attach to the same VM Service.
@@ -95,23 +89,15 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements Flu
   public _internalCaps: DriverCaps<FluttertDriverConstraints>;
   /** @internal Whether a WebView context handles the requests. */
   public _proxyWebViewActive = false;
-  /** @internal The monitor of the device log that finds the Dart VM Service URL. */
-  public _logmon: LogMonitor | null;
   /** @internal The name of the current context. */
   public _currentContext = FLUTTER_CONTEXT_NAME;
 
   constructor(opts, shouldValidateCaps: boolean) {
     super(opts, shouldValidateCaps);
     this._socket = null;
-    this._logmon = null;
+    this._platformSession = null;
     this.desiredCapConstraints = desiredCapConstraints;
-
-    // Used to keep the port for port forward to clear the pair.
-    this._portForwardLocalPort = null;
     this._connectedVmServiceUrl = null;
-
-    // Used for iOS to end the local server to proxy the request.
-    this._localServer = null;
   }
 
   /**
@@ -130,29 +116,11 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements Flu
   public override async deleteSession() {
     this.log.info(`Deleting Flutter Driver session`);
 
-    this._logmon?.stop();
-    this._logmon = null;
-    this._proxydriver?.eventEmitter?.removeAllListeners('syslogStarted');
-
-    this.log.info('Cleanup the port forward');
-    switch (normalizePlatformName(this._internalCaps.platformName)) {
-      case PLATFORM.IOS:
-        this._localServer?.close();
-        this._localServer = null;
-        break;
-      case PLATFORM.ANDROID:
-        if (this._portForwardLocalPort) {
-          if (this._proxydriver) {
-            // The forward may be gone already (the device went offline, adb was restarted).
-            // That must not keep the proxy session below from being deleted.
-            try {
-              await (this._proxydriver as AndroidUiautomator2Driver).adb?.removePortForward(this._portForwardLocalPort);
-            } catch (e) {
-              this.log.warn(`Could not remove the port forward for ${this._portForwardLocalPort}: ${e.message}`);
-            }
-          }
-        }
-        break;
+    this.log.info('Cleanup the platform session');
+    try {
+      await this._platformSession?.stop();
+    } finally {
+      this._platformSession = null;
     }
 
     if (this._nativeDesktop) {
@@ -292,7 +260,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements Flu
     // On iOS, WebView context is handled by XCUITest driver while Android is by chromedriver.
     // It means XCUITest driver should keep the XCUITest driver as a proxy,
     // while UIAutomator2 driver should proxy to chromedriver instead of UIA2 proxy.
-    return this._proxyWebViewActive && this._proxydriver?.constructor.name !== XCUITestDriver.name;
+    return this._proxyWebViewActive && !this._platformSession?.servesWebViewItself;
   }
 
   public override canProxy(): boolean {
@@ -304,7 +272,7 @@ class FlutterDriver extends BaseDriver<FluttertDriverConstraints> implements Flu
 
 // Merged with the class: the signatures of the commands that are assigned to its prototype below
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
-interface FlutterDriver extends Commands {
+export interface FlutterDriver extends Commands {
   /** @internal Sends a Flutter driver command for an element. */
   _executeElementCommand: FlutterDriverHost['_executeElementCommand'];
   /** @internal Fetches the VM metadata. */
@@ -313,5 +281,3 @@ interface FlutterDriver extends Commands {
   _executeGetIsolateCommand: FlutterDriverHost['_executeGetIsolateCommand'];
 }
 Object.assign(FlutterDriver.prototype, commands, internalCommands);
-
-export {FlutterDriver};

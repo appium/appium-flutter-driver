@@ -3,6 +3,7 @@ import {EventEmitter} from 'node:events';
 import {it, mock} from 'node:test';
 
 import {FlutterDriver} from '../lib/driver.js';
+import {AndroidSession} from '../lib/platforms/android.js';
 
 // An Android session that forwarded a port for the Dart VM service.
 function androidSession(removePortForward: () => Promise<void>) {
@@ -16,7 +17,10 @@ function androidSession(removePortForward: () => Promise<void>) {
   driver.sessionId = 'test-session';
   driver._internalCaps = {...driver.caps, platformName: 'Android'};
   driver._proxydriver = proxydriver as unknown as FlutterDriver['_proxydriver'];
-  driver._portForwardLocalPort = '51234';
+  const session = new AndroidSession(proxydriver as never, {platformName: 'Android'}, driver.log);
+  // The session forwarded the port while connecting
+  (session as unknown as {forwardedPort: string}).forwardedPort = '51234';
+  driver._platformSession = session;
   driver._connectedVmServiceUrl = 'ws://127.0.0.1:51234/ws';
   mock.method(driver.log, 'warn', (message: string) => warnings.push(message));
   return {driver, proxydriver, warnings};

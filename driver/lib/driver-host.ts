@@ -1,13 +1,9 @@
-import type {Server} from 'node:net';
-
 import type {AppiumLogger, DriverCaps} from '@appium/types';
-import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
-import type {XCUITestDriver} from 'appium-xcuitest-driver';
 
 import type {desiredCapConstraints} from './desired-caps.js';
+import type {NativeDriver, PlatformSession} from './platforms/platform.js';
 import type {DesktopChromium} from './sessions/desktop-chromium.js';
 import type {IsolateSocket} from './sessions/isolate_socket.js';
-import type {LogMonitor} from './sessions/log-monitor.js';
 
 /** The driver members that the session and command helpers use, documented on `FlutterDriver`. */
 export interface FlutterDriverHost {
@@ -15,15 +11,13 @@ export interface FlutterDriverHost {
   opts: Record<string, any>;
   _internalCaps: DriverCaps<typeof desiredCapConstraints>;
   _socket: IsolateSocket | null;
-  _proxydriver: XCUITestDriver | AndroidUiautomator2Driver | null;
+  _platformSession: PlatformSession | null;
+  _proxydriver: NativeDriver | null;
   _desktopChromium?: DesktopChromium;
   _nativeDesktop: boolean;
   _currentContext: string;
   _proxyWebViewActive: boolean;
-  _portForwardLocalPort: string | null;
-  _localServer: Server | null;
   _connectedVmServiceUrl: string | null;
-  _logmon: LogMonitor | null;
   relaxedSecurityEnabled: boolean;
   denyInsecure: string[];
   allowInsecure: string[];
