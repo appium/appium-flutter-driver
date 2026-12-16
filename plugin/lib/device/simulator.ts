@@ -1,29 +1,25 @@
-import {execFile} from 'node:child_process';
-import {promisify} from 'node:util';
-
 import type {DeviceBridge} from './bridge.js';
 
-const SIMCTL_TIMEOUT_MS = 20_000;
-const execFileAsync = promisify(execFile);
-
-/** Runs `xcrun simctl <args>` and returns its output. */
-export type Simctl = (args: string[]) => Promise<string>;
+/** The simulator operations the bridge uses; `@appium/coresim` provides them. */
+export interface SimulatorTools {
+  /** Every simulator of this host. */
+  getDevices(): Promise<Array<{udid: string}>>;
+  /** The running processes of a booted simulator, with the bundle id of an app as `name` and its `group`. */
+  listProcesses(udid: string): Promise<Array<{pid: number; group: string | null; name: string}>>;
+}
 
 /** What a {@link SimulatorBridge} needs. */
 interface SimulatorBridgeOptions {
   /** UDID of the simulator. */
   udid: string;
-  /** Runs `simctl`; the installed one by default. */
-  simctl?: Simctl;
+  /** The simulator operations; `@appium/coresim` by default, loaded when first needed. */
+  tools?: SimulatorTools;
 }
 
 /** iOS simulator access: it shares the loopback interface with this host, so there is nothing to forward. */
 export class SimulatorBridge implements DeviceBridge {
-  private readonly simctl: Simctl;
-
-  constructor(private readonly options: SimulatorBridgeOptions) {
-    this.simctl = options.simctl ?? runSimctl;
-  }
+  /** @param options The simulator and, for tests, its operations. */
+  constructor(private readonly options: SimulatorBridgeOptions) {}
 
   /** The VM service listens on this host's loopback already: the port is its own local port. */
   async forward(devicePort: number): Promise<number> {
@@ -32,7 +28,9 @@ export class SimulatorBridge implements DeviceBridge {
 
   /** The ids of the processes of the app, from the simulator's launch services. */
   async appPids(appId: string): Promise<number[]> {
-    return parseAppPids(await this.simctl(['spawn', this.options.udid, 'launchctl', 'list']), appId);
+    const tools = this.options.tools ?? (await loadSimulatorTools());
+    const processes = await tools.listProcesses(this.options.udid);
+    return processes.filter((p) => p.group === 'UIKitApplication' && p.name === appId).map((p) => p.pid);
   }
 
   /** Nothing was set up. */
@@ -42,39 +40,22 @@ export class SimulatorBridge implements DeviceBridge {
 /**
  * Whether the UDID belongs to an iOS simulator known to this host.
  * @param udid The device's UDID.
- * @param simctl Runs `simctl`; the installed one by default.
+ * @param tools The simulator operations; `@appium/coresim` by default.
  */
-export async function isSimulator(udid: string, simctl: Simctl = runSimctl): Promise<boolean> {
-  const {devices} = JSON.parse(await simctl(['list', 'devices', '--json'])) as {
-    devices?: Record<string, Array<{udid?: string}>>;
-  };
-  return Object.values(devices ?? {}).some((list) => list.some((device) => device.udid === udid));
+export async function isSimulator(udid: string, tools?: SimulatorTools): Promise<boolean> {
+  const devices = await (tools ?? (await loadSimulatorTools())).getDevices();
+  return devices.some((device) => device.udid === udid);
 }
 
-/**
- * Process ids of an app in the output of `launchctl list` (`PID Status Label`, with a label like
- * `UIKitApplication:<bundle id>[<instance>][<flags>]`). Apps that are not running have `-` for the id.
- */
-function parseAppPids(output: string, appId: string): number[] {
-  const prefix = `UIKitApplication:${appId}[`;
-  const pids: number[] = [];
-  for (const line of output.split('\n')) {
-    const [pid, , label] = line.trim().split(/\s+/);
-    if (label?.startsWith(prefix) && /^\d+$/.test(pid)) {
-      pids.push(Number(pid));
-    }
-  }
-  return pids;
-}
-
-async function runSimctl(args: string[]): Promise<string> {
+/** Loads `@appium/coresim`, which is an optional dependency: it is needed for iOS simulators only. */
+async function loadSimulatorTools(): Promise<SimulatorTools> {
   try {
-    const {stdout} = await execFileAsync('xcrun', ['simctl', ...args], {
-      timeout: SIMCTL_TIMEOUT_MS,
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    return stdout;
+    const {NativeSimctl} = await import('@appium/coresim');
+    return new NativeSimctl();
   } catch (err) {
-    throw new Error(`'xcrun simctl ${args.join(' ')}' failed: ${(err as Error).message}`, {cause: err});
+    throw new Error(
+      `iOS simulators need the optional dependency '@appium/coresim' (macOS only): ${(err as Error).message}`,
+      {cause: err},
+    );
   }
 }

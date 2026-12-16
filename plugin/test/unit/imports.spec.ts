@@ -6,6 +6,8 @@ import {describe, it} from 'node:test';
 // archward cannot say "no `appium` import"; these layers must stay usable without an Appium server
 const LIB = path.resolve(import.meta.dirname, '../../../lib');
 const LAYERS = ['vm', 'device', 'bonjour'];
+// Libraries of the Appium organisation that work without an Appium server
+const STANDALONE = ['@appium/coresim'];
 // Any import, export-from, dynamic import or require of the specifier
 const specifiers = (source: string): string[] =>
   [...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"]([^'"]+)['"]/g)].map((m) => m[1]);
@@ -17,7 +19,9 @@ describe('layers stay independent', () => {
       for await (const file of glob('**/*.ts', {cwd: dir})) {
         const from = path.dirname(path.join(dir, file));
         for (const specifier of specifiers(await readFile(path.join(dir, file), 'utf8'))) {
-          assert.doesNotMatch(specifier, /^(?:appium|@appium)(?:\/|$)/, `${layer}/${file} imports ${specifier}`);
+          if (!STANDALONE.includes(specifier)) {
+            assert.doesNotMatch(specifier, /^(?:appium|@appium)(?:\/|$)/, `${layer}/${file} imports ${specifier}`);
+          }
           if (specifier.startsWith('.')) {
             const target = path.relative(LIB, path.resolve(from, specifier));
             const [top] = target.split(path.sep);
