@@ -5,7 +5,12 @@ from appium.webdriver.webelement import WebElement
 
 
 class FlutterElement(WebElement):
-    pass
+    def _execute(self, command, params=None):
+        # A standard Base64 finder can contain slashes. Keep the raw ID for scripts.
+        params = dict(params or {})
+        params['id'] = self._id.replace('/', '%2F')
+        return self._parent.execute(command, params)
+
 
 class FlutterFinder:
     def by_ancestor(self, serialized_finder, matching, match_root=False, first_match_only=False):
@@ -71,24 +76,18 @@ class FlutterFinder:
     def _by_ancestor_or_descendant(self, type_, serialized_finder, matching, match_root=False, first_match_only=False): # pylint: disable=too-many-positional-arguments
         param = {'finderType': type_, 'matchRoot': str(match_root).lower(), 'firstMatchOnly': str(first_match_only).lower()}
 
-        try:
-            finder = json.loads(base64.b64decode(
-                serialized_finder).decode('utf-8'))
-        except Exception:
-            finder = {}
-
-        param.setdefault('of', {})
-        for finder_key, finder_value in finder.items():
-            param['of'].setdefault(finder_key, finder_value)
-        param['of'] = json.dumps(param['of'], separators=(',', ':'))
-
-        try:
-            matching = json.loads(base64.b64decode(matching).decode('utf-8'))
-        except Exception:
-            matching = {}
-        param.setdefault('matching', {})
-        for matching_key, matching_value in matching.items():
-            param['matching'].setdefault(matching_key, matching_value)
-        param['matching'] = json.dumps(param['matching'], separators=(',', ':'))
-
+        param['of'] = self._nested_finder(serialized_finder)
+        param['matching'] = self._nested_finder(matching)
         return self._serialize(param)
+
+    @staticmethod
+    def _nested_finder(serialized_finder):
+        try:
+            finder = json.loads(base64.b64decode(serialized_finder).decode('utf-8'))
+        except (TypeError, ValueError):
+            return '{}'
+
+        # Flutter deserializes each nested finder as Map<String, String>.
+        values = {key: value if isinstance(value, str) else json.dumps(value)
+                  for key, value in finder.items()}
+        return json.dumps(values, separators=(',', ':'))
