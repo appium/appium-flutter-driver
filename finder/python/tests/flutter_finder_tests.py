@@ -1,9 +1,35 @@
+import base64
+import json
 import unittest
+from unittest.mock import Mock
 
 import appium_flutter_finder.flutter_finder as finder
 
 
 class FlutterFinderTest(unittest.TestCase):
+    def test_nested_finder_values_are_strings(self):
+        find = finder.FlutterFinder()
+        for relative in (find.by_ancestor, find.by_descendant):
+            for regex in (True, False):
+                with self.subTest(relative=relative.__name__, regex=regex):
+                    result = relative(find.by_value_key(42), find.by_semantics_label('Add', isRegExp=regex))
+                    decoded = json.loads(base64.b64decode(result))
+                    self.assertEqual(json.loads(decoded['of']), {
+                        'finderType': 'ByValueKey', 'keyValueString': '42', 'keyValueType': 'int'
+                    })
+                    self.assertEqual(json.loads(decoded['matching']), {
+                        'finderType': 'BySemanticsLabel', 'label': 'Add', 'isRegExp': 'true' if regex else 'false'
+                    })
+
+    def test_element_escapes_slash_only_in_command_path(self):
+        driver = Mock()
+        element_id = finder.FlutterFinder().by_text('a?b')
+        self.assertIn('/', element_id)
+        element = finder.FlutterElement(driver, element_id)
+        element.click()
+        self.assertEqual(driver.execute.call_args[0][1]['id'], element_id.replace('/', '%2F'))
+        self.assertEqual(element.id, element_id)
+
     def test_by_ancestor(self):
         assert finder.FlutterFinder().by_ancestor(
             finder.FlutterFinder().by_ancestor(
