@@ -6,7 +6,7 @@ import {afterEach, it, mock} from 'node:test';
 import {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import {XCUITestDriver} from 'appium-xcuitest-driver';
 
-import {AndroidPlatform} from '../lib/platforms/android.js';
+import {AndroidPlatform, AndroidSession} from '../lib/platforms/android.js';
 import {deviceTools} from '../lib/platforms/ios-device.js';
 import {IosPlatform} from '../lib/platforms/ios.js';
 import {noopLog, tcpPort} from './server.js';
@@ -95,4 +95,62 @@ it('leaves cleanup of a rejected native createSession to the native driver', asy
   const remove = mock.method(AndroidUiautomator2Driver.prototype, 'deleteSession', async () => {});
   await assert.rejects(new AndroidPlatform().start({log: noopLog} as never, {}, w3cCaps()), failure);
   assert.equal(remove.mock.callCount(), 0);
+});
+
+it('skips native deletion when XCUITest rejects session creation', async () => {
+  const failure = new Error('native startup failed');
+  mock.method(XCUITestDriver.prototype, 'createSession', async () => {
+    throw failure;
+  });
+  const remove = mock.method(XCUITestDriver.prototype, 'deleteSession', async () => {});
+  await assert.rejects(new IosPlatform().start({log: noopLog} as never, {}, w3cCaps()), failure);
+  assert.equal(remove.mock.callCount(), 0);
+});
+
+it('keeps the startup error when both ordered rollback steps fail', async () => {
+  const failure = new Error('VM startup failed');
+  const calls: string[] = [];
+  mock.method(AndroidUiautomator2Driver.prototype, 'createSession', async () => {});
+  mock.method(AndroidSession.prototype, 'connect', async () => {
+    throw failure;
+  });
+  mock.method(AndroidSession.prototype, 'stop', async () => {
+    calls.push('stop');
+    throw new Error('offline');
+  });
+  mock.method(AndroidUiautomator2Driver.prototype, 'deleteSession', async () => {
+    calls.push('delete');
+    throw new Error('gone');
+  });
+  await assert.rejects(
+    new AndroidPlatform().start({log: noopLog} as never, {appPackage: 'test'}, w3cCaps()),
+    (e) => e === failure,
+  );
+  assert.deepEqual(calls, ['stop', 'delete']);
+});
+
+it('bounds each rollback step independently', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const started = Promise.withResolvers<void>();
+  const warnings: string[] = [];
+  const hang = Promise.withResolvers<void>();
+  const session = new AndroidSession(
+    {
+      deleteSession: () => {
+        started.resolve();
+        return hang.promise;
+      },
+    } as never,
+    {},
+    {...noopLog, warn: (msg: string) => warnings.push(msg)} as never,
+  );
+  mock.method(session, 'stop', () => hang.promise);
+  const result = session.rollbackStart(true);
+  t.mock.timers.tick(10000);
+  await started.promise;
+  assert.equal(warnings.length, 1);
+  t.mock.timers.tick(10000);
+  await result;
+  assert.equal(warnings.length, 2);
+  hang.reject(new Error('late rejection'));
 });
