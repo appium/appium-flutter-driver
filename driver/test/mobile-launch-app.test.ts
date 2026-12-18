@@ -22,8 +22,9 @@ function fakeDriver(platform: 'iOS' | 'Android' = 'iOS') {
   const internalCaps: Partial<FlutterDriver['_internalCaps']> = {platformName: platform};
   const native = {
     opts: {} as {udid?: string},
-    executeCommand: mock.fn(async () => {
+    executeCommand: mock.fn(async (): Promise<unknown> => {
       events.push('proxy');
+      return undefined;
     }),
     activateApp: mock.fn(async () => events.push('activateApp')),
     isRealDevice: () => false,
@@ -101,12 +102,12 @@ it('skips the reconnect for mobile: launchApp when skipAttachObservatoryUrl is s
 });
 
 it('reconnects after mobile: startActivity and skips it when skipAttachObservatoryUrl is set', async () => {
-  const driver = fakeDriver();
-  const params = {appPackage: 'com.example.app', appActivity: '.MainActivity'};
+  const driver = fakeDriver('Android');
+  const params = {intent: 'com.example.app/.MainActivity'};
 
   await assert.rejects(
     FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: startActivity', [params]),
-    /mandatory syslog service/,
+    /mandatory logcat service/,
   );
   assert.deepEqual(driver._proxydriver.executeCommand.mock.calls[0].arguments, [
     'execute',
@@ -114,9 +115,11 @@ it('reconnects after mobile: startActivity and skips it when skipAttachObservato
     [params],
   ]);
 
-  await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: startActivity', [
+  driver._proxydriver.executeCommand.mock.mockImplementation(async () => 'Starting: Intent');
+  const output = await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: startActivity', [
     {...params, skipAttachObservatoryUrl: true},
   ]);
+  assert.equal(output, 'Starting: Intent');
   assert.equal(driver._proxydriver.executeCommand.mock.callCount(), 2);
 });
 
@@ -150,11 +153,13 @@ it('reuses the URL of the running Android app after mobile: startActivity announ
   const port = tcpPort(server.wss);
   const {driver, forwarded, announce} = androidDriver();
   announce(port);
+  driver._proxydriver.executeCommand.mock.mockImplementation(async () => 'Starting: Intent');
 
   try {
-    await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: startActivity', [
+    const output = await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: startActivity', [
       {intent: 'com.example.app/.MainActivity'},
     ]);
+    assert.equal(output, 'Starting: Intent');
     assert.deepEqual(forwarded, [[`${port}`, `${port}`]]);
     assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
     assert.equal(driver._transport.socket?.isolateId, 'isolates/1');

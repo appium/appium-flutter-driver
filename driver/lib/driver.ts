@@ -205,13 +205,16 @@ export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> impleme
     if (mobileMethod === 'activateApp' || mobileMethod === 'launchApp' || mobileMethod === 'startActivity') {
       const {skipAttachObservatoryUrl = false} = args[1]?.[0] ?? {};
       return await runWithCommandTimeout(this, async () => {
+        let result: unknown;
+        const launch = async () => {
+          result = await this._proxydriver?.executeCommand(cmd, ...args);
+        };
         if (skipAttachObservatoryUrl) {
-          await this._proxydriver?.executeCommand(cmd, ...args);
-          return;
+          await launch();
+        } else {
+          await reconnectAfterAppLaunch.call(this, launch, mobileMethod !== 'launchApp');
         }
-        await reconnectAfterAppLaunch.bind(this)(async () => {
-          await this._proxydriver?.executeCommand(cmd, ...args);
-        }, mobileMethod !== 'launchApp');
+        return mobileMethod === 'startActivity' ? result : undefined;
       });
     } else if (mobileMethod === 'terminateApp') {
       // to make the behavior as same as this.terminateApp

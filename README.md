@@ -471,7 +471,7 @@ These Appium commands can work across context
 - `mobile:launchApp` (iOS)
     - Relaunches the app with `arguments`/`environment` via XCUITest, then connects to the Dart VM Service (`skipAttachObservatoryUrl` is honored as well). Use it instead of `activateApp` when the app needs launch arguments again, e.g. with `appium:dartVmServicePort`: `driver.execute_script 'mobile:launchApp', {bundleId: 'com.example.bundleId', arguments: ['--vm-service-port=8283', '--disable-service-auth-codes']}`
 - `mobile:startActivity` (Android)
-    - Starts an activity through UiAutomator2, then connects to the Dart VM Service like `activateApp` does, reusing the URL of a running app when no new one is announced (`skipAttachObservatoryUrl` is honored as well). It is the Android way to pass launch arguments (`intent`, `optionalIntentArguments`): `driver.execute_script 'mobile:startActivity', {intent: 'com.example.app/.MainActivity'}`
+    - Starts an activity through UiAutomator2, then connects to the Dart VM Service like `activateApp` does, reusing the URL of a running app when no new one is announced (`skipAttachObservatoryUrl` is honored as well). It is the Android way to pass launch arguments (`intent`, `extras`, `flags`): `driver.execute_script 'mobile:startActivity', {intent: 'com.example.app/.MainActivity'}`
 - `terminateApp('appId')`/`mobile:terminateApp`
 - `installApp(appPath, options)`
 - `getClipboard`
