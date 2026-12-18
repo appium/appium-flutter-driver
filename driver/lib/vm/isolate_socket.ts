@@ -88,7 +88,7 @@ export class IsolateSocket extends EventEmitter {
     if (this.recovering && method !== 'getVM' && method !== 'getIsolate') {
       throw new DartVmConnectionClosedError('The Dart VM is rediscovering the Flutter isolate');
     }
-    if (!this.isConnected) {
+    if (this.ws.readyState !== WebSocket.OPEN) {
       throw new DartVmConnectionClosedError(`The Dart VM connection is closed${this.disconnectDetails}`);
     }
     const id = this.nextId++;
@@ -147,9 +147,9 @@ export class IsolateSocket extends EventEmitter {
     }
   }
 
-  /** Whether the Dart VM connection is open. */
+  /** Whether the connection is open and any reconnect discovery has finished. */
   public get isConnected(): boolean {
-    return this.ws.readyState === WebSocket.OPEN;
+    return !this.recovering && this.ws.readyState === WebSocket.OPEN;
   }
 
   /** Closes the connection for good, without reconnecting, and fails the pending calls. */

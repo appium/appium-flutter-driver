@@ -159,15 +159,24 @@ it('prefers the current isolate and blocks commands during automatic discovery',
   socket = await connectSocket.call({log: noopLog}, url, {});
   const client = socket;
   const probe = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
   server.register('getVM', async () => {
-    await assert.rejects(client.executeSocketCommand({command: 'get_health'}), /rediscovering/);
     probe.resolve();
+    await release.promise;
     return {isolates: [{id: 'isolates/explicit'}, {id: 'isolates/ui'}]};
   });
   const ready = once(client, 'open');
   for (const peer of server.wss.clients) {
     peer.terminate();
   }
-  await Promise.all([ready, probe.promise]);
+  await probe.promise;
+  try {
+    assert.equal(client.isConnected, false);
+    await assert.rejects(client.executeSocketCommand({command: 'get_health'}), /rediscovering/);
+  } finally {
+    release.resolve();
+  }
+  await ready;
+  assert.equal(client.isConnected, true);
   assert.equal(client.isolateId, 'isolates/ui');
 });
