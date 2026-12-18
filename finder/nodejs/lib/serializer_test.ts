@@ -58,6 +58,13 @@ void describe(`serializer`, () => {
       `eyJmaW5kZXJUeXBlIjoiQnlTZW1hbnRpY3NMYWJlbCIsImlzUmVnRXhwIjpmYWxzZSwibGFiZWwiOiJzaW1wbGUifQ`,
     );
   });
+  void it('sends only the pattern source for flagged regular expressions', () => {
+    for (const pattern of [/Login/i, /Login/im]) {
+      const finder = deserialize(find.bySemanticsLabel(pattern));
+      assert.equal(finder.label, 'Login');
+      assert.equal(finder.isRegExp, true);
+    }
+  });
   void it(`bySemanticsLabel RegEx`, () => {
     const expected = find.bySemanticsLabel(/complicated/);
     assert.strictEqual(

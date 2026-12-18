@@ -8,7 +8,9 @@ namespace AppiumFlutterFinder
     public class FlutterBy : By
     {
 
-        internal string SerializedSearchCriteria => Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSearchCriteria));
+        // Use the URL-safe alphabet so the element ID occupies one path segment.
+        internal string SerializedSearchCriteria => Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSearchCriteria))
+            .Replace('+', '-').Replace('/', '_');
         internal string JsonSearchCriteria => Newtonsoft.Json.JsonConvert.SerializeObject(_searchCriteria);
 
         // Flutter decodes each nested finder as Map<String, String>.

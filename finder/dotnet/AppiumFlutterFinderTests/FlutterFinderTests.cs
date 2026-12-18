@@ -8,6 +8,22 @@ namespace AppiumFlutterFinderTests
     public class Tests
     {
 
+        private static string DecodeFinder(string id)
+        {
+            var bytes = Convert.FromBase64String(id.Replace('-', '+').Replace('_', '/'));
+            return Encoding.UTF8.GetString(bytes);
+        }
+
+        [Test]
+        public void FinderIdFitsInOneElementPathSegment()
+        {
+            var element = new FlutterElement(null, FlutterBy.ByText("a?b"));
+            const string json = "{\"finderType\":\"ByText\",\"text\":\"a?b\"}";
+            StringAssert.Contains("/", Convert.ToBase64String(Encoding.UTF8.GetBytes(json)));
+            StringAssert.DoesNotContain("/", element.Id);
+            Assert.AreEqual(json, DecodeFinder(element.Id));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void NestedFinderValuesAreStrings(bool regex)
@@ -17,7 +33,7 @@ namespace AppiumFlutterFinderTests
                 ? FlutterBy.ByDescendant(key, FlutterBy.BySemanticsLabel(new Regex("Login")))
                 : FlutterBy.ByAnscestor(key, FlutterBy.BySemanticsLabel("Login"));
             var element = new FlutterElement(null, finder);
-            var outer = JObject.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(element.Id)));
+            var outer = JObject.Parse(DecodeFinder(element.Id));
             var of = JObject.Parse((string)outer["of"]!);
             var matching = JObject.Parse((string)outer["matching"]!);
             Assert.AreEqual(new JValue("42"), of["keyValueString"]);

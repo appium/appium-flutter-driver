@@ -3,9 +3,19 @@ package pro.truongsinh.appium_flutter.finder
 import java.util.regex.Pattern;
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
+import org.openqa.selenium.remote.RemoteWebDriver
+import pro.truongsinh.appium_flutter.FlutterFinder
 
 class FinderTest {
+    @Test fun descendantKeepsTheDriver() {
+        val driver = object : RemoteWebDriver() {}
+        val finder = FlutterFinder(driver)
+        val child = finder.descendant(finder.byType("Row"), finder.text("Login"))
+        assertSame(driver, child.wrappedDriver)
+    }
+
     @Test fun nestedFinderValuesAreStrings() {
         val key = byValueKey(42)
         val literal = ancestor(key, bySemanticsLabel("Login"))
