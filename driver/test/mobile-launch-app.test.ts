@@ -176,12 +176,14 @@ it('connects to the new URL when mobile: startActivity restarts the Android app'
   announce(1);
   driver._proxydriver.executeCommand = mock.fn(async () => {
     announce(port);
+    return 'Starting: Intent';
   });
 
   try {
-    await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: startActivity', [
+    const output = await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: startActivity', [
       {intent: 'com.example.app/.MainActivity'},
     ]);
+    assert.equal(output, 'Starting: Intent');
     assert.deepEqual(forwarded, [[`${port}`, `${port}`]]);
     assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
     assert.equal(driver._transport.socket?.isolateId, 'isolates/1');
