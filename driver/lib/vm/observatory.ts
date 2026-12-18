@@ -5,7 +5,12 @@ import type {AppiumLogger} from '@appium/types';
 import {retryInterval} from 'asyncbox';
 
 import {errorMessage} from '../util/index.js';
-import {DartVmConnectionClosedError, IsolateSocket, normalizeIsolateId} from './isolate_socket.js';
+import {
+  DartVmConnectionClosedError,
+  type IsolateDiscovery,
+  IsolateSocket,
+  normalizeIsolateId,
+} from './isolate_socket.js';
 import {LogMonitor, type LogEntry} from './log-monitor.js';
 
 /** What the connection to the Dart VM Service needs from its owner. */
@@ -19,14 +24,18 @@ const moduleCheckIntervalMs = 500;
 
 async function selectFlutterDriverIsolate(
   this: LogHost,
-  socket: IsolateSocket,
+  socket: IsolateDiscovery,
   configuredIsolateId?: string | number,
   preferredIsolateId?: string | number,
 ): Promise<void> {
+  const hasFlutterDriverExtension = async (id: string | number) => {
+    const isolate = await socket.getIsolate(id);
+    return Array.isArray(isolate?.extensionRPCs) && isolate.extensionRPCs.includes('ext.flutter.driver');
+  };
   // On the first attach an explicitly configured isolate is required. Reconnect may discover a replacement.
   if (configuredIsolateId && !preferredIsolateId) {
     const id = normalizeIsolateId(configuredIsolateId);
-    if (!(await socket.hasFlutterDriverExtension(id))) {
+    if (!(await hasFlutterDriverExtension(id))) {
       throw new Error(`"ext.flutter.driver" is not found in the given isolate ${configuredIsolateId}`);
     }
     socket.isolateId = id;
@@ -40,7 +49,7 @@ async function selectFlutterDriverIsolate(
   if (preferredIsolateId) {
     const preferredId = normalizeIsolateId(preferredIsolateId);
     const preferred = vm.isolates.find(({id}) => normalizeIsolateId(id) === preferredId);
-    if (preferred && (await socket.hasFlutterDriverExtension(preferred.id))) {
+    if (preferred && (await hasFlutterDriverExtension(preferred.id))) {
       socket.isolateId = preferred.id;
       return;
     }
@@ -51,7 +60,7 @@ async function selectFlutterDriverIsolate(
   this.log.info(`Listing all isolates: ${JSON.stringify(vm.isolates)}`);
 
   for (const candidate of vm.isolates) {
-    if (!(await socket.hasFlutterDriverExtension(candidate.id))) {
+    if (!(await hasFlutterDriverExtension(candidate.id))) {
       continue;
     }
     // e.g. 'isolates/2978358234363215' or '2978358234363215'
@@ -89,7 +98,7 @@ function instrumentSocketCall(driver: LogHost, socket: IsolateSocket) {
 
 async function waitForDriverIsolate(
   driver: LogHost,
-  socket: IsolateSocket,
+  socket: IsolateDiscovery,
   isolateId: string | number | undefined,
   options: ConnectionOptions,
 ) {
@@ -198,8 +207,8 @@ export async function connectSocket(
   if (!connected) {
     throw new Error(failure);
   }
-  connected.onReconnect = async () => {
-    await selectFlutterDriverIsolate.call(this, connected, undefined, connected.isolateId);
+  connected.onReconnect = async (discovery) => {
+    await waitForDriverIsolate(this, discovery, undefined, {preferredIsolateId: discovery.isolateId});
   };
   return connected;
 }

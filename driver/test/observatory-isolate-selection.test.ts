@@ -172,6 +172,8 @@ it('prefers the current isolate and blocks commands during automatic discovery',
   await probe.promise;
   try {
     assert.equal(client.isConnected, false);
+    await assert.rejects(client.getVM(), /rediscovering/);
+    await assert.rejects(client.getIsolate(client.isolateId), /rediscovering/);
     await assert.rejects(client.executeSocketCommand({command: 'get_health'}), /rediscovering/);
   } finally {
     release.resolve();
@@ -179,4 +181,20 @@ it('prefers the current isolate and blocks commands during automatic discovery',
   await ready;
   assert.equal(client.isConnected, true);
   assert.equal(client.isolateId, 'isolates/ui');
+});
+
+it('waits on the same replacement connection for a late Flutter extension', {timeout: 6000}, async () => {
+  socket = await connectSocket.call({log: noopLog}, url, {});
+  let connections = 0;
+  server.on('connection', () => connections++);
+  let probes = 0;
+  server.register('getVM', () => ({isolates: ++probes === 1 ? [] : [{id: 'isolates/ui'}]}));
+  const ready = once(socket, 'open');
+  for (const peer of server.wss.clients) {
+    peer.terminate();
+  }
+  await ready;
+  assert.equal(connections, 1);
+  assert.equal(probes, 2);
+  assert.equal(socket.isolateId, 'isolates/ui');
 });
