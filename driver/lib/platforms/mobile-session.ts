@@ -1,5 +1,6 @@
 import type {AppiumLogger} from '@appium/types';
 
+import {errorMessage} from '../util/index.js';
 import type {LogMonitor} from '../vm/log-monitor.js';
 import {MobileVmTransport} from './mobile-vm-transport.js';
 import type {NativeDriver} from './platform.js';
@@ -18,6 +19,24 @@ export abstract class MobileSession<T extends NativeDriver = NativeDriver> {
     protected readonly log: AppiumLogger,
   ) {
     this.transport = new MobileVmTransport(log);
+  }
+
+  public abstract stop(): Promise<void>;
+
+  /** Until start returns, the parent driver cannot delete the native session. */
+  public async rollbackStart(nativeStarted: boolean): Promise<void> {
+    try {
+      await this.stop();
+    } catch (error) {
+      this.log.warn(`Could not stop the platform session: ${errorMessage(error)}`);
+    }
+    if (nativeStarted) {
+      try {
+        await this.native.deleteSession();
+      } catch (error) {
+        this.log.warn(`Could not delete the native session: ${errorMessage(error)}`);
+      }
+    }
   }
 
   /** Stops the device log monitor and its trigger. */

@@ -47,6 +47,7 @@ it('releases the Android port forward and the log monitor when the VM connection
   const port = await unusedPort();
   const {logs, announce} = announcedLog(port);
   const adb = {forwardPort: mock.fn(async () => {}), removePortForward: mock.fn(async () => {})};
+  const remove = mock.method(AndroidUiautomator2Driver.prototype, 'deleteSession', async () => {});
   mock.method(AndroidUiautomator2Driver.prototype, 'createSession', async function (this: any) {
     this.adb = adb;
     this.eventEmitter.emit('syslogStarted', logs);
@@ -58,6 +59,7 @@ it('releases the Android port forward and the log monitor when the VM connection
     /Cannot connect/,
   );
 
+  assert.equal(remove.mock.callCount(), 1);
   assert.deepEqual(adb.forwardPort.mock.calls[0].arguments, [`${port}`, `${port}`]);
   assert.deepEqual(adb.removePortForward.mock.calls[0].arguments, [`${port}`]);
   assert.equal(logs.listenerCount('output'), 0, 'the log monitor is stopped');
@@ -66,6 +68,7 @@ it('releases the Android port forward and the log monitor when the VM connection
 it('releases the iOS local forwarding server and the log monitor when the VM connection fails at startup', async () => {
   const forwardingPort = await unusedPort();
   const {logs, announce} = announcedLog(forwardingPort + 1);
+  const remove = mock.method(XCUITestDriver.prototype, 'deleteSession', async () => {});
   mock.method(XCUITestDriver.prototype, 'createSession', async function (this: any) {
     this.eventEmitter.emit('syslogStarted', logs);
     announce();
@@ -79,6 +82,17 @@ it('releases the iOS local forwarding server and the log monitor when the VM con
   const caps = {bundleId: 'com.example.app', forwardingPort, maxRetryCount: 1};
   await assert.rejects(new IosPlatform().start({log: noopLog} as never, caps, w3cCaps()), /Cannot connect/);
 
+  assert.equal(remove.mock.callCount(), 1);
   assert.equal(await isListening(forwardingPort), false, 'the local forwarding server is closed');
   assert.equal(logs.listenerCount('output'), 0, 'the log monitor is stopped');
+});
+
+it('leaves cleanup of a rejected native createSession to the native driver', async () => {
+  const failure = new Error('native startup failed');
+  mock.method(AndroidUiautomator2Driver.prototype, 'createSession', async () => {
+    throw failure;
+  });
+  const remove = mock.method(AndroidUiautomator2Driver.prototype, 'deleteSession', async () => {});
+  await assert.rejects(new AndroidPlatform().start({log: noopLog} as never, {}, w3cCaps()), failure);
+  assert.equal(remove.mock.callCount(), 0);
 });

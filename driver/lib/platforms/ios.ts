@@ -283,8 +283,10 @@ export class IosPlatform implements Platform {
         session.logMonitor = startVmServiceLogMonitor(syslog);
       });
     }
+    let nativeStarted = false;
     try {
       await iosdriver.createSession(w3cCaps);
+      nativeStarted = true;
 
       // the session starts without any apps
       if (caps.app === undefined && caps.bundleId === undefined) {
@@ -295,7 +297,7 @@ export class IosPlatform implements Platform {
       await session.connect();
       return {session};
     } catch (e) {
-      await session.stop();
+      await session.rollbackStart(nativeStarted);
       throw e;
     }
   }
