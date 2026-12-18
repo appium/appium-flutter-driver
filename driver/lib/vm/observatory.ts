@@ -21,16 +21,30 @@ const VM_SERVICE_URL_PATTERN = /The Dart VM service is listening on (http:\/\/[\
 
 const moduleCheckIntervalCount = 30;
 const moduleCheckIntervalMs = 500;
+// Allow time for metadata replies in addition to the polling intervals.
+const recoveryTimeoutMs = moduleCheckIntervalCount * moduleCheckIntervalMs + 5000;
 
 async function selectFlutterDriverIsolate(
   this: LogHost,
   socket: IsolateDiscovery,
+  previousMisses: Set<string | number>,
+  firstProbe: boolean,
   configuredIsolateId?: string | number,
   preferredIsolateId?: string | number,
-): Promise<void> {
+): Promise<string | number> {
+  // Skip a miss for one poll only. An existing isolate may register the extension later.
+  const skip = new Set(previousMisses);
+  previousMisses.clear();
   const hasFlutterDriverExtension = async (id: string | number) => {
+    if (skip.has(id)) {
+      return false;
+    }
     const isolate = await socket.getIsolate(id);
-    return Array.isArray(isolate?.extensionRPCs) && isolate.extensionRPCs.includes('ext.flutter.driver');
+    if (Array.isArray(isolate?.extensionRPCs) && isolate.extensionRPCs.includes('ext.flutter.driver')) {
+      return true;
+    }
+    previousMisses.add(id);
+    return false;
   };
   // On the first attach an explicitly configured isolate is required. Reconnect may discover a replacement.
   if (configuredIsolateId && !preferredIsolateId) {
@@ -38,37 +52,35 @@ async function selectFlutterDriverIsolate(
     if (!(await hasFlutterDriverExtension(id))) {
       throw new Error(`"ext.flutter.driver" is not found in the given isolate ${configuredIsolateId}`);
     }
-    socket.isolateId = id;
-    return;
+    return id;
   }
 
   const vm = await socket.getVM();
   if (!Array.isArray(vm?.isolates)) {
     throw new Error(`Cannot get Dart VM isolate info`);
   }
-  if (preferredIsolateId) {
-    const preferredId = normalizeIsolateId(preferredIsolateId);
-    const preferred = vm.isolates.find(({id}) => normalizeIsolateId(id) === preferredId);
-    if (preferred && (await hasFlutterDriverExtension(preferred.id))) {
-      socket.isolateId = preferred.id;
-      return;
-    }
+  const preferred =
+    preferredIsolateId && vm.isolates.find(({id}) => normalizeIsolateId(id) === normalizeIsolateId(preferredIsolateId));
+  if (preferred && (await hasFlutterDriverExtension(preferred.id))) {
+    return preferred.id;
+  }
+  if (firstProbe && preferredIsolateId) {
     this.log.info(
       `Previous Flutter driver isolate ${preferredIsolateId} is unavailable. Discovering an active isolate.`,
     );
   }
-  this.log.info(`Listing all isolates: ${JSON.stringify(vm.isolates)}`);
-
   for (const candidate of vm.isolates) {
+    if (candidate === preferred) {
+      continue;
+    }
     if (!(await hasFlutterDriverExtension(candidate.id))) {
       continue;
     }
     // e.g. 'isolates/2978358234363215' or '2978358234363215'
-    socket.isolateId = candidate.id;
     this.log.info(
       `Selected Flutter driver isolate: ${candidate.id} (${candidate.name}, group ${candidate.isolateGroupId ?? `unknown`})`,
     );
-    return;
+    return candidate.id;
   }
 
   throw new Error(`"ext.flutter.driver" is not found in any Dart isolate`);
@@ -103,20 +115,36 @@ async function waitForDriverIsolate(
   options: ConnectionOptions,
 ) {
   // A background engine may start before the UI isolate. Retry discovery while the socket is open.
-  let closed: DartVmConnectionClosedError | undefined;
-  await retryInterval(moduleCheckIntervalCount, moduleCheckIntervalMs, async () => {
+  const misses = new Set<string | number>();
+  let probe = 0;
+  const result = await retryInterval(moduleCheckIntervalCount, moduleCheckIntervalMs, async () => {
+    const first = probe++ === 0;
+    if (!options.preferredIsolateId || probe === moduleCheckIntervalCount) {
+      misses.clear();
+    }
     try {
-      await selectFlutterDriverIsolate.call(driver, socket, isolateId, options.preferredIsolateId);
+      return await selectFlutterDriverIsolate.call(
+        driver,
+        socket,
+        misses,
+        first,
+        isolateId,
+        options.preferredIsolateId,
+      );
     } catch (error) {
-      if (!(error instanceof DartVmConnectionClosedError)) {
-        throw error;
+      if (error instanceof DartVmConnectionClosedError) {
+        return error;
       }
-      closed = error;
+      throw error;
     }
   });
-  if (closed) {
-    throw closed;
+  if (result instanceof DartVmConnectionClosedError) {
+    throw result;
   }
+  if (result === null) {
+    throw new Error('No Flutter driver isolate was selected');
+  }
+  return result;
 }
 
 class ConnectionAttempt {
@@ -154,7 +182,7 @@ class ConnectionAttempt {
     try {
       this.driver.log.info(`Connecting to the Dart VM Service at ${this.host}`);
       instrumentSocketCall(this.driver, this.socket);
-      await waitForDriverIsolate(this.driver, this.socket, this.isolateId, this.options);
+      this.socket.isolateId = await waitForDriverIsolate(this.driver, this.socket, this.isolateId, this.options);
       this.resolve(this.socket);
     } catch (error) {
       this.fail(`Cannot set up the connection to ${this.host}: ${errorMessage(error)}`);
@@ -208,7 +236,24 @@ export async function connectSocket(
     throw new Error(failure);
   }
   connected.onReconnect = async (discovery) => {
-    await waitForDriverIsolate(this, discovery, undefined, {preferredIsolateId: discovery.isolateId});
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const deadline = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`Discovery timed out after ${recoveryTimeoutMs} ms`)),
+          recoveryTimeoutMs,
+        );
+      });
+      return await Promise.race([
+        waitForDriverIsolate(this, discovery, undefined, {preferredIsolateId: connected.isolateId}),
+        deadline,
+      ]);
+    } catch (error) {
+      this.log.warn(`Isolate discovery after reconnect to ${host} failed: ${errorMessage(error)}`);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
   };
   return connected;
 }
