@@ -1,10 +1,28 @@
 using AppiumFlutterFinder;
+using System.Text;
+using Newtonsoft.Json.Linq;
 using System.Text.RegularExpressions;
 
 namespace AppiumFlutterFinderTests
 {
     public class Tests
     {
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void NestedFinderValuesAreStrings(bool regex)
+        {
+            var key = FlutterBy.ByKeyValue(42);
+            var finder = regex
+                ? FlutterBy.ByDescendant(key, FlutterBy.BySemanticsLabel(new Regex("Login")))
+                : FlutterBy.ByAnscestor(key, FlutterBy.BySemanticsLabel("Login"));
+            var element = new FlutterElement(null, finder);
+            var outer = JObject.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(element.Id)));
+            var of = JObject.Parse((string)outer["of"]!);
+            var matching = JObject.Parse((string)outer["matching"]!);
+            Assert.AreEqual(new JValue("42"), of["keyValueString"]);
+            Assert.AreEqual(new JValue(regex ? "true" : "false"), matching["isRegExp"]);
+        }
 
         [Test]
         public void TestByAncestor()

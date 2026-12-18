@@ -9,6 +9,12 @@ function serialize(obj: object) {
 export type SerializableFinder = string;
 export type Pattern = string | RegExp;
 
+// Flutter decodes each nested finder as Map<String, String>.
+function nestedFinder(id: SerializableFinder): string {
+  const values = Object.entries(deserialize(id)).map(([key, value]) => [key, String(value)]);
+  return JSON.stringify(Object.fromEntries(values));
+}
+
 export const ancestor = (args: {
   of: SerializableFinder;
   matching: SerializableFinder;
@@ -16,20 +22,13 @@ export const ancestor = (args: {
   firstMatchOnly?: boolean;
 }) => {
   const {of, matching, matchRoot = false, firstMatchOnly = false} = args;
-  const a: any = {
+  return serialize({
     finderType: `Ancestor`,
     firstMatchOnly: `${firstMatchOnly}`,
     matchRoot: `${matchRoot}`,
-  };
-  const ofParam: any = {};
-  Object.entries(deserialize(of)).forEach(([key, value]) => (ofParam[key] = value));
-  a[`of`] = JSON.stringify(ofParam);
-
-  const matchingPara: any = {};
-  Object.entries(deserialize(matching)).forEach(([key, value]) => (matchingPara[key] = value));
-  a[`matching`] = JSON.stringify(matchingPara);
-
-  return serialize(a);
+    of: nestedFinder(of),
+    matching: nestedFinder(matching),
+  });
 };
 
 export const bySemanticsLabel = (label: Pattern) =>
@@ -65,20 +64,13 @@ export const descendant = (args: {
   firstMatchOnly?: boolean;
 }) => {
   const {of, matching, matchRoot = false, firstMatchOnly = false} = args;
-  const a: any = {
+  return serialize({
     finderType: `Descendant`,
     firstMatchOnly: `${firstMatchOnly}`,
     matchRoot: `${matchRoot}`,
-  };
-  const ofParam: any = {};
-  Object.entries(deserialize(of)).forEach(([key, value]) => (ofParam[key] = value));
-  a[`of`] = JSON.stringify(ofParam);
-
-  const matchingParam: any = {};
-  Object.entries(deserialize(matching)).forEach(([key, value]) => (matchingParam[key] = value));
-  a[`matching`] = JSON.stringify(matchingParam);
-
-  return serialize(a);
+    of: nestedFinder(of),
+    matching: nestedFinder(matching),
+  });
 };
 
 export const pageBack = () =>

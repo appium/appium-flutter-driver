@@ -4,6 +4,17 @@ require_relative '../lib/appium_flutter_finder'
 class AppiumFlutterFinderTest < Minitest::Test
   include Appium::Flutter::Finder
 
+  def test_nested_finder_values_are_strings
+    [:by_ancestor, :by_descendant].each do |method|
+      ['Login', /Login/].each do |label|
+        id = public_send(method, serialized_finder: by_value_key(42), matching: by_semantics_label(label))
+        finder = JSON.parse(Base64.decode64(id))
+        assert_equal '42', JSON.parse(finder['of'])['keyValueString']
+        assert_equal label.is_a?(Regexp).to_s, JSON.parse(finder['matching'])['isRegExp']
+      end
+    end
+  end
+
   def test_by_ancestor
     assert_equal(
       'eyJmaW5kZXJUeXBlIjoiQW5jZXN0b3IiLCJtYXRjaFJvb3QiOiJmYWxzZSIsImZpcnN0TWF0Y2hPbmx5IjoidHJ1ZSIsIm9mIjoie1wiZmluZGVyVHlwZVwiOlwiQW5jZXN0b3JcIixcIm1hdGNoUm9vdFwiOlwiZmFsc2VcIixcImZpcnN0TWF0Y2hPbmx5XCI6XCJmYWxzZVwiLFwib2ZcIjpcIntcXFwiZmluZGVyVHlwZVxcXCI6XFxcIlBhZ2VCYWNrXFxcIn1cIixcIm1hdGNoaW5nXCI6XCJ7XFxcImZpbmRlclR5cGVcXFwiOlxcXCJQYWdlQmFja1xcXCJ9XCJ9IiwibWF0Y2hpbmciOiJ7XCJmaW5kZXJUeXBlXCI6XCJBbmNlc3RvclwiLFwibWF0Y2hSb290XCI6XCJmYWxzZVwiLFwiZmlyc3RNYXRjaE9ubHlcIjpcImZhbHNlXCIsXCJvZlwiOlwie1xcXCJmaW5kZXJUeXBlXFxcIjpcXFwiUGFnZUJhY2tcXFwifVwiLFwibWF0Y2hpbmdcIjpcIntcXFwiZmluZGVyVHlwZVxcXCI6XFxcIlBhZ2VCYWNrXFxcIn1cIn0ifQ==',

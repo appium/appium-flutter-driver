@@ -1,4 +1,5 @@
 ﻿using OpenQA.Selenium;
+using Newtonsoft.Json.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -9,6 +10,20 @@ namespace AppiumFlutterFinder
 
         internal string SerializedSearchCriteria => Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSearchCriteria));
         internal string JsonSearchCriteria => Newtonsoft.Json.JsonConvert.SerializeObject(_searchCriteria);
+
+        // Flutter decodes each nested finder as Map<String, String>.
+        private string NestedCriteria()
+        {
+            var criteria = JObject.FromObject((object)_searchCriteria);
+            foreach (var property in criteria.Properties())
+            {
+                if (property.Value.Type != JTokenType.String)
+                {
+                    property.Value = property.Value.ToString(Newtonsoft.Json.Formatting.None);
+                }
+            }
+            return criteria.ToString(Newtonsoft.Json.Formatting.None);
+        }
 
         dynamic _searchCriteria;
         private FlutterBy(dynamic searchCriteria)
@@ -73,8 +88,8 @@ namespace AppiumFlutterFinder
                 finderType = "Ancestor",
                 matchRoot = matchRoot.ToString().ToLower(),
                 firstMatchOnly = firstMatchOnly.ToString().ToLower(),
-                of = of.JsonSearchCriteria,
-                matching = matching.JsonSearchCriteria,
+                of = of.NestedCriteria(),
+                matching = matching.NestedCriteria(),
             });
 
         public static FlutterBy ByDescendant(FlutterBy of,
@@ -86,8 +101,8 @@ namespace AppiumFlutterFinder
                 finderType = "Descendant",
                 matchRoot = matchRoot.ToString().ToLower(),
                 firstMatchOnly = firstMatchOnly.ToString().ToLower(),
-                of = of.JsonSearchCriteria,
-                matching = matching.JsonSearchCriteria,
+                of = of.NestedCriteria(),
+                matching = matching.NestedCriteria(),
             });
 
 

@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
+import {deserialize} from './deserializer.js';
 import * as find from './serializer.js';
 
 void describe(`serializer`, () => {
+  void it('encodes nested finder values as strings', () => {
+    for (const build of [find.ancestor, find.descendant]) {
+      for (const label of ['Login', /Login/]) {
+        const finder = deserialize(build({of: find.byValueKey(42), matching: find.bySemanticsLabel(label)}));
+        assert.equal(JSON.parse(finder.of).keyValueString, '42');
+        assert.equal(JSON.parse(finder.matching).isRegExp, String(label instanceof RegExp));
+      }
+    }
+  });
   void it(`ancestor`, () => {
     const expected = `eyJmaW5kZXJUeXBlIjoiQW5jZXN0b3IiLCJmaXJzdE1hdGNoT25seSI6InRydWUiLCJtYXRjaFJvb3QiOiJmYWxzZSIsIm9mIjoie1wiZmluZGVyVHlwZVwiOlwiQW5jZXN0b3JcIixcImZpcnN0TWF0Y2hPbmx5XCI6XCJmYWxzZVwiLFwibWF0Y2hSb290XCI6XCJmYWxzZVwiLFwib2ZcIjpcIntcXFwiZmluZGVyVHlwZVxcXCI6XFxcIlBhZ2VCYWNrXFxcIn1cIixcIm1hdGNoaW5nXCI6XCJ7XFxcImZpbmRlclR5cGVcXFwiOlxcXCJQYWdlQmFja1xcXCJ9XCJ9IiwibWF0Y2hpbmciOiJ7XCJmaW5kZXJUeXBlXCI6XCJBbmNlc3RvclwiLFwiZmlyc3RNYXRjaE9ubHlcIjpcImZhbHNlXCIsXCJtYXRjaFJvb3RcIjpcImZhbHNlXCIsXCJvZlwiOlwie1xcXCJmaW5kZXJUeXBlXFxcIjpcXFwiUGFnZUJhY2tcXFwifVwiLFwibWF0Y2hpbmdcIjpcIntcXFwiZmluZGVyVHlwZVxcXCI6XFxcIlBhZ2VCYWNrXFxcIn1cIn0ifQ`;
     const observed = find.ancestor({

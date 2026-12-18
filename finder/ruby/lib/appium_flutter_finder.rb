@@ -92,31 +92,16 @@ module Appium
       def by_ancestor_or_descendant(type:, serialized_finder:, matching:, match_root: false, first_match_only: false)
         param = { finderType: type, matchRoot: match_root.to_s, firstMatchOnly: first_match_only.to_s}
 
-        finder = begin
-          JSON.parse(Base64.decode64(serialized_finder))
-        rescue JSONError
-          {}
-        end
-
-        of_param = {}
-        finder.each_key do |key|
-          of_param[key] = finder[key]
-        end
-        param['of'] = of_param.to_json
-
-        matching = begin
-          JSON.parse(Base64.decode64(matching))
-        rescue JSONError
-          {}
-        end
-
-        matching_param = {}
-        matching.each_key do |key|
-          matching_param[key] = matching[key]
-        end
-        param['matching'] = matching_param.to_json
-
+        param['of'] = nested_finder(serialized_finder)
+        param['matching'] = nested_finder(matching)
         serialize param
+      end
+
+      # Flutter decodes each nested finder as Map<String, String>.
+      def nested_finder(id)
+        JSON.parse(Base64.decode64(id)).transform_values(&:to_s).to_json
+      rescue JSON::ParserError
+        '{}'
       end
     end
   end
