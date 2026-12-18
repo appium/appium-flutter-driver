@@ -5,6 +5,7 @@ import {errorMessage, normalizePlatformName} from '../util/index.js';
 import type {IsolateSocket} from '../vm/isolate_socket.js';
 import type {LogMonitor} from '../vm/log-monitor.js';
 import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from '../vm/observatory.js';
+import {AndroidVmForwarder} from './android-vm-forwarder.js';
 import {MobileSession} from './mobile-session.js';
 import type {
   ConnectOptions,
@@ -18,26 +19,19 @@ import type {
 const VM_SERVICE_PORT_EXTRA = `vm-service-port`;
 const DISABLE_SERVICE_AUTH_CODES_EXTRA = `disable-service-auth-codes`;
 
-// Match ADB's bind errors independently of the localized OS message.
-const PORT_UNAVAILABLE = /cannot rebind\b|cannot bind listener\b/i;
-const isPort = (port: string) => /^[1-9]\d{0,4}$/.test(port) && Number(port) <= 65535;
-
-type Forward = {local: string; remote: string};
-
 /** An Android session: UiAutomator2 serves the native commands, and the Dart VM Service is reached through adb. */
 export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> implements PlatformSession {
   public readonly label = 'Android';
   /** @inheritdoc */
   public readonly servesWebViewItself = false;
-  private stopped = false;
-  private forward: Forward | null = null;
+  private readonly forwarder = new AndroidVmForwarder(this.native, this.log);
 
   /** Connects an Android session to the Dart VM Service. */
   public async connect({clearLog = false}: ConnectOptions = {}): Promise<void> {
     this.transport.detach();
     const connect = async () => {
       const url = await this.resolveVmServiceUrl();
-      this.checkRunning();
+      this.forwarder.checkRunning();
       this.vmServiceUrl = url;
       return await connectSocket.call({log: this.log}, url, this.caps);
     };
@@ -46,8 +40,13 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     this.transport.attach(reused ?? (await connect()));
   }
 
-  /** Resolves the Dart VM Service WebSocket URL and configures ADB port forwarding. */
+  /**
+   * Resolves the VM URL, reusing a matching forward or replacing one created by this session.
+   * If the default port cannot be bound, ADB allocates one with tcp:0.
+   * @throws If the session has stopped or the requested mapping cannot be established.
+   */
   public async resolveVmServiceUrl(): Promise<string> {
+    this.forwarder.checkRunning();
     const caps: StringRecord = this.caps;
     let urlObject: URL;
     if (caps.observatoryWsUri) {
@@ -68,7 +67,8 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
 
       urlObject = await waitForVmServiceUrl(this.logMonitor, caps.maxRetryCount, caps.retryBackoffTime);
     }
-    urlObject.port = await this.forwardVmService(urlObject.port);
+    this.vmServiceUrl = null;
+    urlObject.port = await this.forwarder.connect(urlObject.port, this.caps.forwardingPort);
     if (!caps.observatoryWsUri && this.native.adb.adbHost) {
       urlObject.host = this.native.adb.adbHost;
     }
@@ -77,132 +77,10 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
 
   /** Stops the transport before releasing the port. An allocation in flight releases itself. */
   public async stop(): Promise<void> {
-    this.stopped = true;
     this.stopLogMonitor();
     this.transport.dispose();
     this.vmServiceUrl = null;
-    const previous = this.forward;
-    this.forward = null;
-    if (previous) {
-      await this.releaseForward(previous);
-    }
-  }
-
-  private checkRunning(): void {
-    if (this.stopped) {
-      throw new Error('The Android session was stopped while forwarding the Dart VM service port');
-    }
-  }
-
-  /** TCP forwards for this device only, keyed by host port. */
-  private async deviceForwards(): Promise<Map<string, string>> {
-    const adb = this.native.adb;
-    const forwards = new Map<string, string>();
-    for (const line of await adb.getForwardList()) {
-      const [device, from, to] = line.trim().split(/\s+/);
-      if (device === adb.curDeviceId && /^tcp:\d+$/.test(from) && /^tcp:\d+$/.test(to)) {
-        forwards.set(from.slice(4), to.slice(4));
-      }
-    }
-    return forwards;
-  }
-
-  private async releaseForward({local, remote}: Forward): Promise<void> {
-    try {
-      if ((await this.deviceForwards()).get(local) !== remote) {
-        this.log.debug(`Skipping removal of tcp:${local}. The forward is gone or has changed owners.`);
-        return;
-      }
-    } catch (e) {
-      this.log.debug(`Could not list ADB forwards. Trying to remove tcp:${local} directly. ${errorMessage(e)}`);
-    }
-    try {
-      await this.native.adb.removePortForward(local);
-    } catch (e) {
-      this.log.warn(`Could not remove the port forward for ${local}: ${errorMessage(e)}`);
-    }
-  }
-
-  private async forwardVmService(remote: string): Promise<string> {
-    this.checkRunning();
-    const previous = this.forward;
-    if (previous) {
-      const owned = (await this.deviceForwards()).get(previous.local) === previous.remote;
-      this.checkRunning();
-      if (owned && previous.remote === remote) {
-        return previous.local;
-      }
-      this.forward = null;
-      this.vmServiceUrl = null;
-      if (owned) {
-        await this.native.adb.removePortForward(previous.local);
-      }
-    }
-
-    const local = await this.allocateForward(remote);
-    if (this.stopped) {
-      await this.releaseForward({local, remote});
-      this.checkRunning();
-    }
-    this.forward = {local, remote};
-    return local;
-  }
-
-  private async allocateForward(remote: string): Promise<string> {
-    const {forwardingPort} = this.caps;
-    const adb = this.native.adb;
-    const forward = (port: string) => {
-      this.checkRunning();
-      return adb.adbExec(['forward', '--no-rebind', `tcp:${port}`, `tcp:${remote}`]);
-    };
-    const preferred = String(forwardingPort ?? remote);
-    let before: Map<string, string> | undefined;
-    if (preferred !== '0') {
-      try {
-        await forward(preferred);
-        return preferred;
-      } catch (err) {
-        if (!PORT_UNAVAILABLE.test(errorMessage(err))) {
-          throw err;
-        }
-        before = await this.deviceForwards();
-        this.checkRunning();
-        const target = before.get(preferred);
-        if (target === remote) {
-          return preferred;
-        }
-        if (target) {
-          // A previous run on this device may have died before removing its forward.
-          await adb.removePortForward(preferred);
-          await forward(preferred);
-          return preferred;
-        }
-        if (forwardingPort != null) {
-          throw err;
-        }
-        this.log.info(`Host port ${preferred} cannot be bound. Asking ADB to allocate a Dart VM service port.`);
-      }
-    }
-
-    // Some ADB versions print diagnostics around the port or return no output.
-    before ??= await this.deviceForwards();
-    const output = await forward('0');
-    const allocated = output
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .findLast(isPort);
-    if (allocated) {
-      return allocated;
-    }
-    const added = [...(await this.deviceForwards())].filter(
-      ([local, target]) => target === remote && isPort(local) && !before.has(local),
-    );
-    if (added.length === 1) {
-      return added[0][0];
-    }
-    throw new Error(
-      'ADB returned an invalid port for tcp:0. Update Android SDK Platform-Tools or set appium:forwardingPort to a nonzero port.',
-    );
+    await this.forwarder.stop();
   }
 
   private async tryPreviousVmAnnouncement(
@@ -227,7 +105,7 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
       monitor.restoreLastMatch(previous);
       return await connect();
     } catch (e) {
-      this.checkRunning();
+      this.forwarder.checkRunning();
       this.log.debug(`Could not reuse the previous Android VM service URL: ${errorMessage(e)}`);
       // Keep any newer announcement for the caller's next connection attempt.
       if (monitor.lastMatch === previous) {

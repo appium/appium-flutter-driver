@@ -2,15 +2,14 @@ import assert from 'node:assert/strict';
 import {it, mock} from 'node:test';
 
 import {FlutterDriver} from '../lib/driver.js';
+import {AndroidVmForwarder} from '../lib/platforms/android-vm-forwarder.js';
 import {AndroidSession} from '../lib/platforms/android.js';
-import {FakeVmService, tcpPort} from './server.js';
+import {FakeVmService, noopLog, tcpPort} from './server.js';
 
 const bindError = new Error('adb: error: cannot bind listener: Address already in use');
 
-function fixture(firstError?: Error, allocated = '51234\n') {
-  const driver = new FlutterDriver({}, false);
-
-  const adb = {
+function mockAdb(firstError?: Error, allocated = '51234\n') {
+  return {
     adbExec: mock.fn(async (args: string[]) => {
       if (args[2] === 'tcp:0') {
         return allocated;
@@ -24,6 +23,11 @@ function fixture(firstError?: Error, allocated = '51234\n') {
     getForwardList: async () => ['device tcp:51234 tcp:43210'],
     removePortForward: mock.fn(async (_port: string) => {}),
   };
+}
+
+function fixture(firstError?: Error, allocated?: string) {
+  const driver = new FlutterDriver({}, false);
+  const adb = mockAdb(firstError, allocated);
   const proxy = {adb};
   const caps = {platformName: 'Android', observatoryWsUri: 'http://127.0.0.1:43210/token=/ws', skipPortForward: false};
   driver._internalCaps = {...driver.caps, ...caps};
@@ -152,49 +156,133 @@ it('clears flutter:getVMServiceUrl when the replacement forward fails', async ()
 });
 
 for (const options of [{}, {forwardingPort: 43210}]) {
-  it(`reclaims a matching forward after a crash (${'forwardingPort' in options ? 'explicit' : 'default'} port)`, async () => {
+  it(`borrows a matching ${'forwardingPort' in options ? 'explicit' : 'default'} forward without deleting it`, async () => {
     const {driver, adb, connect} = fixture(new Error('cannot rebind existing socket'));
     adb.getForwardList = async () => ['device tcp:43210 tcp:43210'];
     assert.equal(await connect(options), 'ws://127.0.0.1:43210/token=/ws');
+    assert.equal(await connect(), 'ws://127.0.0.1:43210/token=/ws');
     assert.equal(adb.adbExec.mock.callCount(), 1);
     await driver.deleteSession();
-    assert.deepEqual(
-      adb.removePortForward.mock.calls.map((c) => c.arguments),
-      [['43210']],
-    );
+    assert.equal(adb.removePortForward.mock.callCount(), 0);
   });
 }
 
-it('retries the pinned port after removing a stale mapping for this device', async () => {
-  const {adb, connect} = fixture();
+it('leaves a borrowed forward in place when the VM port changes', async () => {
+  const {driver, adb, connect} = fixture();
   adb.adbExec.mock.mockImplementationOnce(async () => {
     throw bindError;
   });
-  adb.getForwardList = async () => ['device tcp:49876 tcp:40000'];
-  assert.equal(await connect({forwardingPort: 49876}), 'ws://127.0.0.1:49876/token=/ws');
+  adb.getForwardList = async () => ['device tcp:43210 tcp:43210', 'device tcp:45678 tcp:45678'];
+  await connect();
+  await connect({observatoryWsUri: 'ws://127.0.0.1:45678/ws'});
+  assert.equal(adb.removePortForward.mock.callCount(), 0);
+  await driver.deleteSession();
   assert.deepEqual(
     adb.removePortForward.mock.calls.map((c) => c.arguments),
-    [['49876']],
-  );
-  assert.deepEqual(
-    adb.adbExec.mock.calls.map((c) => c.arguments[0][2]),
-    ['tcp:49876', 'tcp:49876'],
+    [['45678']],
   );
 });
 
-it('tries to remove the recorded forward once if listing fails during stop', async () => {
-  const {driver, adb, connect} = fixture(bindError);
-  await connect();
-  adb.getForwardList = async () => {
-    throw new Error('Cannot list forwards');
-  };
-  await driver.deleteSession();
-  await driver.deleteSession();
+it('preserves the UiAutomator2 forward on the same device during allocation and teardown', async () => {
+  const adb = mockAdb(new Error('cannot rebind existing socket'));
+  const forwarder = new AndroidVmForwarder({adb}, noopLog);
+  adb.getForwardList = async () => [
+    'device tcp:8200 tcp:6790',
+    ...(adb.adbExec.mock.callCount() > 1 ? ['device tcp:51234 tcp:8200'] : []),
+  ];
+  assert.equal(await forwarder.connect('8200'), '51234');
+  assert.equal(adb.removePortForward.mock.callCount(), 0);
+  await forwarder.stop();
   assert.deepEqual(
     adb.removePortForward.mock.calls.map((c) => c.arguments),
     [['51234']],
   );
 });
+
+it('fails an explicit port conflict without touching a different target on this device', async () => {
+  const {driver, adb, connect} = fixture(bindError);
+  adb.getForwardList = async () => ['device tcp:8200 tcp:6790'];
+  await assert.rejects(connect({forwardingPort: 8200}), (e) => e === bindError);
+  await driver.deleteSession();
+  assert.equal(adb.adbExec.mock.callCount(), 1);
+  assert.equal(adb.removePortForward.mock.callCount(), 0);
+});
+
+it('retries a failed ownership check and leaves a changed target alone', async () => {
+  const {driver, adb, connect} = fixture();
+  await connect();
+  let attempts = 0;
+  adb.getForwardList = async () => {
+    if (++attempts === 1) {
+      throw new Error('device offline');
+    }
+    return ['device tcp:43210 tcp:6790'];
+  };
+  await driver.deleteSession();
+  assert.equal(attempts, 2);
+  assert.equal(adb.removePortForward.mock.callCount(), 0);
+});
+
+it('warns and skips removal if neither lookup can confirm ownership', async (t) => {
+  const {driver, adb, connect} = fixture();
+  await connect();
+  const warn = t.mock.method(driver.log, 'warn', () => {});
+  const list = t.mock.method(adb, 'getForwardList', async () => {
+    throw new Error('device offline');
+  });
+  await driver.deleteSession();
+  assert.equal(list.mock.callCount(), 2);
+  assert.equal(adb.removePortForward.mock.callCount(), 0);
+  assert.match(String(warn.mock.calls[0].arguments[0]), /43210/);
+});
+
+it('retries a transient lookup failure when the preferred port is unavailable', async () => {
+  const {adb, connect} = fixture(bindError);
+  let attempts = 0;
+  adb.getForwardList = async () => {
+    if (++attempts === 1) {
+      throw new Error('device offline');
+    }
+    return ['device tcp:43210 tcp:43210'];
+  };
+  assert.equal(await connect(), 'ws://127.0.0.1:43210/token=/ws');
+  assert.equal(attempts, 2);
+});
+
+it('continues reconnecting if the previous listener disappeared during removal', async () => {
+  const {adb, connect} = fixture();
+  adb.getForwardList = async () => ['device tcp:43210 tcp:43210'];
+  await connect();
+  adb.removePortForward.mock.mockImplementationOnce(async () => {
+    throw new Error("adb: error: listener 'tcp:43210' not found");
+  });
+  assert.equal(await connect({observatoryWsUri: 'ws://127.0.0.1:45678/ws'}), 'ws://127.0.0.1:45678/ws');
+});
+
+for (const failure of ['list', 'remove']) {
+  it(`retains the old forward for teardown after a failed reconnect ${failure}`, async () => {
+    const {adb, driver, connect} = fixture();
+    let offline = false;
+    adb.getForwardList = async () => {
+      if (offline && failure === 'list') {
+        throw new Error('device offline');
+      }
+      return ['device tcp:43210 tcp:43210'];
+    };
+    adb.removePortForward.mock.mockImplementation(async () => {
+      if (offline) {
+        throw new Error('device offline');
+      }
+    });
+    await connect();
+    offline = true;
+    await assert.rejects(connect({observatoryWsUri: 'ws://127.0.0.1:45678/ws'}), /offline/);
+    offline = false;
+    await driver.deleteSession();
+    assert.equal(adb.removePortForward.mock.callCount(), failure === 'list' ? 1 : 2);
+    assert.deepEqual(adb.removePortForward.mock.calls.at(-1)?.arguments, ['43210']);
+  });
+}
 
 it('reads an allocated port from noisy ADB output', async () => {
   const {connect} = fixture(bindError, 'adb server starting\r\n51234\r\ndone\n');
@@ -218,7 +306,7 @@ it('does not claim ambiguous allocations and recommends upgrading platform-tools
   const {driver, adb, connect} = fixture(undefined, '');
   adb.getForwardList = async () =>
     adb.adbExec.mock.callCount() ? ['device tcp:54321 tcp:43210', 'device tcp:51234 tcp:43210'] : [];
-  await assert.rejects(connect({forwardingPort: 0}), /platform-tools/i);
+  await assert.rejects(connect({forwardingPort: 0}), /may remain.*platform-tools/i);
   await driver.deleteSession();
   assert.equal(adb.removePortForward.mock.callCount(), 0);
 });
@@ -249,4 +337,33 @@ it('removes a port allocated after deleteSession exactly once without publishing
     adb.removePortForward.mock.calls.map((c) => c.arguments),
     [['51234']],
   );
+});
+
+it('rechecks the mapping if stop races with a failed removal during replacement', async () => {
+  const adb = mockAdb();
+  adb.getForwardList = async () => ['device tcp:43210 tcp:43210'];
+  const forwarder = new AndroidVmForwarder({adb}, noopLog);
+  await forwarder.connect('43210');
+  const started = Promise.withResolvers<void>();
+  const removal = Promise.withResolvers<void>();
+  adb.removePortForward.mock.mockImplementationOnce(async () => {
+    started.resolve();
+    return removal.promise;
+  });
+  const replacing = forwarder.connect('45678');
+  await started.promise;
+  await forwarder.stop();
+  adb.getForwardList = async () => ['device tcp:43210 tcp:6790'];
+  removal.reject(new Error('offline'));
+  await assert.rejects(replacing, /offline/);
+  assert.equal(adb.removePortForward.mock.callCount(), 1);
+  assert.equal(adb.adbExec.mock.callCount(), 1);
+});
+
+it('does not open a new forward after stop', async () => {
+  const adb = mockAdb();
+  const forwarder = new AndroidVmForwarder({adb}, noopLog);
+  await forwarder.stop();
+  await assert.rejects(forwarder.connect('43210'), /stopped/);
+  assert.equal(adb.adbExec.mock.callCount(), 0);
 });
