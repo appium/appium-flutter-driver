@@ -6,20 +6,23 @@ import {FlutterDriver} from '../lib/driver.js';
 import {AndroidSession} from '../lib/platforms/android.js';
 
 // An Android session that forwarded a port for the Dart VM service.
-function androidSession(removePortForward: () => Promise<void>) {
+async function androidSession(removePortForward: () => Promise<void>) {
   const warnings: string[] = [];
   const proxydriver = {
     eventEmitter: new EventEmitter(),
-    adb: {removePortForward: mock.fn(removePortForward)},
+    adb: {forwardPort: async () => {}, removePortForward: mock.fn(removePortForward)},
     deleteSession: mock.fn(async () => {}),
   };
   const driver = new FlutterDriver({}, false);
   driver.sessionId = 'test-session';
   driver._internalCaps = {...driver.caps, platformName: 'Android'};
   driver._proxydriver = proxydriver as unknown as FlutterDriver['_proxydriver'];
-  const session = new AndroidSession(proxydriver as never, {platformName: 'Android'}, driver.log);
-  // The session forwarded the port while connecting
-  (session as unknown as {forwardedPorts: Set<string>}).forwardedPorts.add('51234');
+  const session = new AndroidSession(
+    proxydriver as never,
+    {platformName: 'Android', observatoryWsUri: 'ws://127.0.0.1:51234/ws', skipPortForward: false},
+    driver.log,
+  );
+  await session.resolveVmServiceUrl();
   driver._platformSession = session;
   driver._connectedVmServiceUrl = 'ws://127.0.0.1:51234/ws';
   mock.method(driver.log, 'warn', (message: string) => warnings.push(message));
@@ -27,7 +30,7 @@ function androidSession(removePortForward: () => Promise<void>) {
 }
 
 it('deleteSession removes the port forward and deletes the proxy session', async () => {
-  const {driver, proxydriver, warnings} = androidSession(async () => {});
+  const {driver, proxydriver, warnings} = await androidSession(async () => {});
 
   await driver.deleteSession();
 
@@ -39,7 +42,7 @@ it('deleteSession removes the port forward and deletes the proxy session', async
 });
 
 it('deleteSession still deletes the proxy session when the port forward cannot be removed', async () => {
-  const {driver, proxydriver, warnings} = androidSession(async () => {
+  const {driver, proxydriver, warnings} = await androidSession(async () => {
     throw new Error("adb: error: listener 'tcp:51234' not found");
   });
 
@@ -92,4 +95,30 @@ it('removes a forward that finishes after stop', async () => {
   pending.resolve();
   await assert.rejects(result, /stopped/);
   assert.equal(adb.removePortForward.mock.callCount(), 1);
+});
+
+it('shares in-flight cleanup with stop and does not connect after teardown', async () => {
+  const pending = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const removed: string[] = [];
+  const adb = {
+    forwardPort: async () => {},
+    removePortForward: async (port: string) => {
+      removed.push(port);
+      if (port === '33001') {
+        started.resolve();
+        await pending.promise;
+      }
+    },
+  };
+  const caps = {observatoryWsUri: 'ws://localhost:33001/ws', skipPortForward: false};
+  const session = new AndroidSession({adb} as never, caps, new FlutterDriver({}, false).log);
+  await session.resolveVmServiceUrl();
+  caps.observatoryWsUri = 'ws://localhost:33002/ws';
+  const replacement = session.resolveVmServiceUrl();
+  await started.promise;
+  const stop = session.stop();
+  pending.resolve();
+  await Promise.all([assert.rejects(replacement, /stopped/), stop]);
+  assert.deepEqual(removed, ['33001', '33002']);
 });
