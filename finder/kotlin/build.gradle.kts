@@ -1,7 +1,7 @@
 import org.gradle.jvm.tasks.Jar
 
 group = "pro.truongsinh"
-version = "0.0.6"
+version = "0.0.8"
 
 plugins {
     id("kotlinx-serialization") version "1.3.40"

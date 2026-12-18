@@ -39,6 +39,8 @@ python -m twine upload dist/appium_flutter_finder-*
 ```
 
 # Changelog
+- 0.8.3
+    - Serialize nested finder values as strings and escape slashes in element command paths.
 - 0.8.2
     - Migrate package metadata and builds to `pyproject.toml`
 - 0.8.1

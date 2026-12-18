@@ -30,7 +30,7 @@ An example of snapshot of the `main`.
 
 ```groovy
 	dependencies {
-	    testImplementation 'com.github.appium:appium-flutter-driver:kotlin-finder-0.0.7'
+	    testImplementation 'com.github.appium:appium-flutter-driver:kotlin-finder-0.0.8'
 	}
 ```
 
@@ -41,7 +41,10 @@ Please check https://docs.jitpack.io/ for more details about the jitpack usage.
 
 `pro.truongsinh.appium_flutter` is this project's package name space.
 
-## Changlogs
+## Changelog
+
+- 0.0.8
+    - Serialize nested finder values as strings and attach the driver to two-argument descendant results.
 
 - 0.0.7
     - Available via jitpack

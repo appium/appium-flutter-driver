@@ -44,6 +44,9 @@ $ git push origin main
 ```
 
 ## Changelog
+- 0.3.1
+  - Serialize nested finder values as strings.
+  - Send only the pattern source for regular expressions with flags in bySemanticsLabel.
 - 0.3.0
   - Convert to ESM
 - 0.2.1/0.2.2/0.2.3

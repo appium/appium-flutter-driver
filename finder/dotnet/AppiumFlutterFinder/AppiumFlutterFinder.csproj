@@ -4,6 +4,8 @@
     <TargetFramework>net6.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <Version>1.0.1</Version>
+    <PackageReleaseNotes>Serialize nested finder values as strings and use URL-safe Base64 for element IDs.</PackageReleaseNotes>
     <Title>Appium Flutter Finder</Title>
     <Authors>Ibrahim Taha</Authors>
     <Product>Appium Flutter Finder</Product>
@@ -11,7 +13,7 @@
     <RepositoryUrl>https://github.com/ikharoub/appium-flutter-driver/tree/AddDotNetFlutterFinder/finder/dotnet</RepositoryUrl>
     <PackageLicenseFile>License.md</PackageLicenseFile>
     <PackageTags>automation;flutter;appium;testing</PackageTags>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReadmeFile>Readme.md</PackageReadmeFile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,7 +25,7 @@
       <Pack>True</Pack>
       <PackagePath>\</PackagePath>
     </None>
-    <None Update="README.md">
+    <None Update="Readme.md">
       <Pack>True</Pack>
       <PackagePath>\</PackagePath>
     </None>
