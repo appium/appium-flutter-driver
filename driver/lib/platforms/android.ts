@@ -23,7 +23,8 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
   public readonly label = 'Android';
   /** @inheritdoc */
   public readonly servesWebViewItself = false;
-  private forwardedPort: string | null = null;
+  private readonly forwardedPorts = new Set<string>();
+  private stopped = false;
 
   /** Connects an Android session to the Dart VM Service. */
   public async connect({clearLog = false}: ConnectOptions = {}): Promise<void> {
@@ -62,9 +63,22 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     }
     const remotePort = urlObject.port;
     const localPort: string = caps.forwardingPort ?? remotePort;
-    this.forwardedPort = localPort;
+
     urlObject.port = localPort;
+    if (this.stopped) {
+      throw new Error('The session was stopped while forwarding the Dart VM Service port');
+    }
     await this.native.adb.forwardPort(localPort, remotePort);
+    this.forwardedPorts.add(localPort);
+    if (this.stopped) {
+      await this.removeForward(localPort);
+      throw new Error('The session was stopped while forwarding the Dart VM Service port');
+    }
+    for (const previous of this.forwardedPorts) {
+      if (previous !== localPort) {
+        await this.removeForward(previous);
+      }
+    }
     if (!caps.observatoryWsUri && this.native.adb.adbHost) {
       urlObject.host = this.native.adb.adbHost;
     }
@@ -73,15 +87,20 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
 
   /** Removes the port forward, which may be gone already, and stops the log monitor and the VM connection. */
   public async stop(): Promise<void> {
+    this.stopped = true;
     this.stopLogMonitor();
     this.transport.dispose();
-    if (!this.forwardedPort) {
-      return;
+    for (const port of this.forwardedPorts) {
+      await this.removeForward(port);
     }
+  }
+
+  private async removeForward(port: string): Promise<void> {
     try {
-      await this.native.adb?.removePortForward(this.forwardedPort);
+      await this.native.adb.removePortForward(port);
+      this.forwardedPorts.delete(port);
     } catch (e) {
-      this.log.warn(`Could not remove the port forward for ${this.forwardedPort}: ${errorMessage(e)}`);
+      this.log.warn(`Could not remove the port forward for ${port}: ${errorMessage(e)}`);
     }
   }
 

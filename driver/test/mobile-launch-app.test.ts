@@ -253,7 +253,7 @@ it('falls back to waiting for a new observatory log when the previous URL is dea
     /Cannot connect to the Dart VM Service URL at 127\.0\.0\.1:2\./,
   );
 
-  assert.equal(driver._connectedVmServiceUrl, 'ws://127.0.0.1:2/fresh=/ws');
+  assert.equal(driver._connectedVmServiceUrl, null);
 });
 
 it('captures a new Dart VM Service URL emitted while mobile: launchApp is executing', async () => {
@@ -282,7 +282,7 @@ it('captures a new Dart VM Service URL emitted while mobile: launchApp is execut
     /Cannot connect to the Dart VM Service URL at 127\.0\.0\.1:2\./,
   );
 
-  assert.equal(driver._connectedVmServiceUrl, 'ws://127.0.0.1:2/new=/ws');
+  assert.equal(driver._connectedVmServiceUrl, null);
 });
 
 it('closes existing socket and forwarding connections before restarting localServer on real iOS device activateApp', async () => {

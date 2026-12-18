@@ -19,7 +19,7 @@ function androidSession(removePortForward: () => Promise<void>) {
   driver._proxydriver = proxydriver as unknown as FlutterDriver['_proxydriver'];
   const session = new AndroidSession(proxydriver as never, {platformName: 'Android'}, driver.log);
   // The session forwarded the port while connecting
-  (session as unknown as {forwardedPort: string}).forwardedPort = '51234';
+  (session as unknown as {forwardedPorts: Set<string>}).forwardedPorts.add('51234');
   driver._platformSession = session;
   driver._connectedVmServiceUrl = 'ws://127.0.0.1:51234/ws';
   mock.method(driver.log, 'warn', (message: string) => warnings.push(message));
@@ -53,4 +53,43 @@ it('deleteSession still deletes the proxy session when the port forward cannot b
   assert.deepEqual(warnings, [
     "Could not remove the port forward for 51234: adb: error: listener 'tcp:51234' not found",
   ]);
+});
+
+it('releases replaced forwards and never removes a port that failed to forward', async () => {
+  const removed: string[] = [];
+  const adb = {
+    forwardPort: async (port: string) => {
+      if (port === '33003') {
+        throw new Error('busy');
+      }
+    },
+    removePortForward: async (port: string) => removed.push(port),
+  };
+  const caps = {observatoryWsUri: 'ws://localhost:33001/ws', skipPortForward: false};
+  const session = new AndroidSession({adb} as never, caps, new FlutterDriver({}, false).log);
+  await session.resolveVmServiceUrl();
+  await session.resolveVmServiceUrl();
+  assert.deepEqual(removed, []);
+  caps.observatoryWsUri = 'ws://localhost:33002/ws';
+  await session.resolveVmServiceUrl();
+  assert.deepEqual(removed, ['33001']);
+  caps.observatoryWsUri = 'ws://localhost:33003/ws';
+  await assert.rejects(session.resolveVmServiceUrl(), /busy/);
+  await session.stop();
+  assert.deepEqual(removed, ['33001', '33002']);
+});
+
+it('removes a forward that finishes after stop', async () => {
+  const pending = Promise.withResolvers<void>();
+  const adb = {forwardPort: () => pending.promise, removePortForward: mock.fn(async () => {})};
+  const session = new AndroidSession(
+    {adb} as never,
+    {observatoryWsUri: 'ws://localhost:33001/ws', skipPortForward: false},
+    new FlutterDriver({}, false).log,
+  );
+  const result = session.resolveVmServiceUrl();
+  await session.stop();
+  pending.resolve();
+  await assert.rejects(result, /stopped/);
+  assert.equal(adb.removePortForward.mock.callCount(), 1);
 });

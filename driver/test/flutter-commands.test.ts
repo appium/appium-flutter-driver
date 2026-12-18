@@ -244,7 +244,14 @@ describe('Flutter commands', () => {
     it('getVMServiceUrl returns the current URL or null when disconnected', async () => {
       for (const connectedVmServiceUrl of [null, 'ws://localhost:9876/ws']) {
         assert.equal(
-          await execute.call(asHost({_connectedVmServiceUrl: connectedVmServiceUrl}), 'flutter:getVMServiceUrl', []),
+          await execute.call(
+            asHost({
+              _transport: vmTransport({isConnected: !!connectedVmServiceUrl}),
+              _connectedVmServiceUrl: connectedVmServiceUrl,
+            }),
+            'flutter:getVMServiceUrl',
+            [],
+          ),
           connectedVmServiceUrl,
         );
       }
