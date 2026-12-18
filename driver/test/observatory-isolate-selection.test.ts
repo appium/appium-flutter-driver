@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {once} from 'node:events';
 import {createServer} from 'node:http';
 import {afterEach, beforeEach, it} from 'node:test';
 
@@ -131,4 +132,42 @@ it('logs the handshake status and network error code without the VM authenticati
   await assert.rejects(connectSocket.call(driver, endpoint, {}), /Cannot connect/);
   assert.match(messages.join(' '), /ECONNREFUSED/);
   assert.ok(messages.every((message) => !message.includes('test-auth-marker')));
+});
+
+it('reselects the Flutter isolate before reopening and retries a dropped discovery', {timeout: 8000}, async () => {
+  socket = await connectSocket.call({log: noopLog}, url, {});
+  const client = socket;
+  let attempts = 0;
+  server.register('getVM', (_, peer) => {
+    if (++attempts === 1) {
+      peer.terminate();
+      return;
+    }
+    return {isolates: [{id: 'isolates/explicit', name: 'main'}]};
+  });
+  server.register('ext.flutter.driver', ({isolateId}) => ({isError: false, response: isolateId}));
+  const ready = once(client, 'open');
+  for (const peer of server.wss.clients) {
+    peer.terminate();
+  }
+  await ready;
+  assert.equal(attempts, 2);
+  assert.equal((await client.executeSocketCommand({command: 'get_health'})).response, 'isolates/explicit');
+});
+
+it('prefers the current isolate and blocks commands during automatic discovery', {timeout: 6000}, async () => {
+  socket = await connectSocket.call({log: noopLog}, url, {});
+  const client = socket;
+  const probe = Promise.withResolvers<void>();
+  server.register('getVM', async () => {
+    await assert.rejects(client.executeSocketCommand({command: 'get_health'}), /rediscovering/);
+    probe.resolve();
+    return {isolates: [{id: 'isolates/explicit'}, {id: 'isolates/ui'}]};
+  });
+  const ready = once(client, 'open');
+  for (const peer of server.wss.clients) {
+    peer.terminate();
+  }
+  await Promise.all([ready, probe.promise]);
+  assert.equal(client.isolateId, 'isolates/ui');
 });

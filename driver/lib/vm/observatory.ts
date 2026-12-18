@@ -198,6 +198,9 @@ export async function connectSocket(
   if (!connected) {
     throw new Error(failure);
   }
+  connected.onReconnect = async () => {
+    await selectFlutterDriverIsolate.call(this, connected, undefined, connected.isolateId);
+  };
   return connected;
 }
 

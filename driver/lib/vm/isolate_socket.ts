@@ -69,6 +69,9 @@ export class IsolateSocket extends EventEmitter {
   private nextId = 1;
   private disposed = false;
   private reconnects = 0;
+  /** Installed after initial setup. A replacement VM may have different isolates. */
+  public onReconnect?: () => Promise<void>;
+  private recovering = false;
   /** Whether the current connection has been open: the causes of a failed reconnect are not recorded. */
   private opened = false;
   private reconnectTimer?: NodeJS.Timeout;
@@ -82,6 +85,9 @@ export class IsolateSocket extends EventEmitter {
 
   /** Sends a request and resolves with its result. The VM Service errors reject with the JSON-RPC error object. */
   public async call(method: string, params?: object, replyTimeout?: number): Promise<any> {
+    if (this.recovering && method !== 'getVM' && method !== 'getIsolate') {
+      throw new DartVmConnectionClosedError('The Dart VM is rediscovering the Flutter isolate');
+    }
     if (!this.isConnected) {
       throw new DartVmConnectionClosedError(`The Dart VM connection is closed${this.disconnectDetails}`);
     }
@@ -167,7 +173,29 @@ export class IsolateSocket extends EventEmitter {
   private connect() {
     const ws = new WebSocket(this.address);
     this.ws = ws;
-    ws.on('open', () => {
+    ws.on('open', async () => {
+      if (this.disposed) {
+        return;
+      }
+      if (this.reconnects && this.onReconnect) {
+        this.recovering = true;
+        // Bound an unresponsive VM and keep the retry budget until discovery succeeds.
+        const timer = setTimeout(() => ws.terminate(), 15000);
+        try {
+          await this.onReconnect();
+        } catch {
+          ws.terminate();
+          return;
+        } finally {
+          clearTimeout(timer);
+          if (ws === this.ws) {
+            this.recovering = false;
+          }
+        }
+        if (ws !== this.ws || this.disposed || !this.isConnected) {
+          return;
+        }
+      }
       this.transportErrorCode = undefined;
       this.closeCode = undefined;
       this.reconnects = 0;
@@ -188,7 +216,9 @@ export class IsolateSocket extends EventEmitter {
       // A failed reconnect says nothing new: keep the cause of the drop it follows
       const failedReconnect = !this.opened && this.reconnects > 0;
       this.opened = false;
-      if (!failedReconnect) {
+      if (failedReconnect) {
+        this.rejectPendingCalls();
+      } else {
         this.closeCode = code;
         this.rejectPendingCalls();
         this.emit('close', code);
