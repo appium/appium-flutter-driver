@@ -43,7 +43,7 @@ it('deleteSession removes the port forward and deletes the proxy session', async
 
 it('deleteSession still deletes the proxy session when the port forward cannot be removed', async () => {
   const {driver, proxydriver, warnings} = await androidSession(async () => {
-    throw new Error("adb: error: listener 'tcp:51234' not found");
+    throw new Error('device offline');
   });
 
   await driver.deleteSession();
@@ -53,9 +53,7 @@ it('deleteSession still deletes the proxy session when the port forward cannot b
   assert.equal(driver._proxydriver, null);
   assert.equal(driver._connectedVmServiceUrl, null);
   assert.equal(driver.sessionId, null);
-  assert.deepEqual(warnings, [
-    "Could not remove the port forward for 51234: adb: error: listener 'tcp:51234' not found",
-  ]);
+  assert.deepEqual(warnings, ['Could not remove the port forward for 51234: device offline']);
 });
 
 it('releases replaced forwards and never removes a port that failed to forward', async () => {
@@ -121,4 +119,30 @@ it('shares in-flight cleanup with stop and does not connect after teardown', asy
   pending.resolve();
   await Promise.all([assert.rejects(replacement, /stopped/), stop]);
   assert.deepEqual(removed, ['33001', '33002']);
+});
+
+it('forgets missing listeners and bounds retries for other ADB failures', async () => {
+  const attempts: string[] = [];
+  const warnings: string[] = [];
+  const adb = {
+    forwardPort: async () => {},
+    removePortForward: async (port: string) => {
+      attempts.push(port);
+      if (port === '33001') {
+        throw new Error("adb: error: listener 'tcp:33001' not found");
+      }
+      if (port === '33002') {
+        throw new Error('offline');
+      }
+    },
+  };
+  const caps = {observatoryWsUri: '', skipPortForward: false};
+  const session = new AndroidSession({adb} as never, caps, {warn: (msg: string) => warnings.push(msg)} as never);
+  for (const port of [33001, 33002, 33003, 33004, 33005]) {
+    caps.observatoryWsUri = `ws://localhost:${port}/ws`;
+    await session.resolveVmServiceUrl();
+  }
+  await session.stop();
+  assert.deepEqual(attempts, ['33001', '33002', '33002', '33003', '33004', '33005']);
+  assert.equal(warnings.length, 2);
 });

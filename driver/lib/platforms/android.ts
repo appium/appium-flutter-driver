@@ -23,8 +23,8 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
   public readonly label = 'Android';
   /** @inheritdoc */
   public readonly servesWebViewItself = false;
-  // A value is the removal already in progress when stop overlaps a reconnect.
-  private readonly forwardedPorts = new Map<string, Promise<void> | null>();
+  // Share an in-flight removal with stop. Retry a transient failure only once.
+  private readonly forwardedPorts = new Map<string, Promise<void> | 'retry' | null>();
   private stopped = false;
 
   /** Connects an Android session to the Dart VM Service. */
@@ -101,21 +101,30 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
 
   private async removeForward(port: string): Promise<void> {
     const pending = this.forwardedPorts.get(port);
-    if (pending !== null) {
+    if (pending !== null && pending !== 'retry') {
       return pending;
     }
-    const removal = this.releasePort(port);
+    const removal = this.releasePort(port, pending === 'retry');
     this.forwardedPorts.set(port, removal);
     return removal;
   }
 
-  private async releasePort(port: string): Promise<void> {
+  private async releasePort(port: string, retry: boolean): Promise<void> {
     try {
       await this.native.adb.removePortForward(port);
       this.forwardedPorts.delete(port);
     } catch (e) {
-      this.forwardedPorts.set(port, null);
-      this.log.warn(`Could not remove the port forward for ${port}: ${errorMessage(e)}`);
+      const message = errorMessage(e);
+      if (/listener ['"]?tcp:\d+['"]? not found/i.test(message)) {
+        this.forwardedPorts.delete(port);
+        return;
+      }
+      if (retry || this.stopped) {
+        this.forwardedPorts.delete(port);
+      } else {
+        this.forwardedPorts.set(port, 'retry');
+      }
+      this.log.warn(`Could not remove the port forward for ${port}: ${message}`);
     }
   }
 

@@ -17,6 +17,7 @@ export abstract class VmTransport implements FlutterTransport, VmService {
     return this;
   }
 
+  /** Whether the attached VM socket is ready, excluding reconnects and closed connections. */
   public get isConnected(): boolean {
     return this.socket?.isConnected ?? false;
   }
