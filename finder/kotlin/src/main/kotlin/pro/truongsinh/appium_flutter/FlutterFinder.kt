@@ -66,7 +66,7 @@ public class FlutterFinder(private val driver: RemoteWebDriver) {
     return f
   }
   fun descendant(of: FlutterElement, matching: FlutterElement): FlutterElement {
-    return _descendant(of, matching, matchRoot = false, firstMatchOnly = false)
+    return descendant(of, matching, matchRoot = false, firstMatchOnly = false)
   }
   fun descendant(of: FlutterElement, matching: FlutterElement, matchRoot: Boolean = false, firstMatchOnly: Boolean = false): FlutterElement {
     val f = _descendant(of, matching, matchRoot, firstMatchOnly)

@@ -86,7 +86,8 @@ module Appium
       private
 
       def serialize(hash)
-        Base64.strict_encode64(hash.to_json)
+        # Element IDs occupy one URL path segment.
+        Base64.urlsafe_encode64(hash.to_json)
       end
 
       def by_ancestor_or_descendant(type:, serialized_finder:, matching:, match_root: false, first_match_only: false)
@@ -99,7 +100,7 @@ module Appium
 
       # Flutter decodes each nested finder as Map<String, String>.
       def nested_finder(id)
-        JSON.parse(Base64.decode64(id)).transform_values(&:to_s).to_json
+        JSON.parse(Base64.decode64(id.tr('-_', '+/'))).transform_values(&:to_s).to_json
       rescue JSON::ParserError
         '{}'
       end

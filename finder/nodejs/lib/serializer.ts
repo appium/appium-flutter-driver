@@ -31,11 +31,12 @@ export const ancestor = (args: {
   });
 };
 
+/** Flutter accepts the pattern source only. JavaScript RegExp flags are ignored. */
 export const bySemanticsLabel = (label: Pattern) =>
   serialize({
     finderType: `BySemanticsLabel`,
     isRegExp: label instanceof RegExp ? true : false,
-    label: label instanceof RegExp ? label.toString().slice(1, -1) : label,
+    label: label instanceof RegExp ? label.source : label,
   });
 
 export const byTooltip = (text: string) =>

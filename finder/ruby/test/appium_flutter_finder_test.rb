@@ -8,10 +8,24 @@ class AppiumFlutterFinderTest < Minitest::Test
     [:by_ancestor, :by_descendant].each do |method|
       ['Login', /Login/].each do |label|
         id = public_send(method, serialized_finder: by_value_key(42), matching: by_semantics_label(label))
-        finder = JSON.parse(Base64.decode64(id))
+        finder = JSON.parse(Base64.urlsafe_decode64(id))
         assert_equal '42', JSON.parse(finder['of'])['keyValueString']
         assert_equal label.is_a?(Regexp).to_s, JSON.parse(finder['matching'])['isRegExp']
       end
+    end
+  end
+
+  def test_slashes_in_element_paths
+    finder = by_text('a?b')
+    raw = '{"finderType":"ByText","text":"a?b"}'
+    legacy = Base64.strict_encode64(raw)
+    assert_includes legacy, '/'
+    refute_includes finder, '/'
+    assert_equal raw, Base64.urlsafe_decode64(finder)
+
+    [legacy, finder].each do |id|
+      nested = by_descendant(serialized_finder: by_type('Row'), matching: id)
+      assert_equal raw, JSON.parse(Base64.urlsafe_decode64(nested))['matching']
     end
   end
 
