@@ -125,7 +125,7 @@ function androidDriver() {
   const driver = fakeDriver('Android');
   const forwarded: unknown[][] = [];
   driver._internalCaps = {platformName: 'Android', maxRetryCount: 1, retryBackoffTime: 1};
-  Object.assign(driver._proxydriver, {adb: {forwardPort: async (...args: unknown[]) => forwarded.push(args)}});
+  Object.assign(driver._proxydriver, {adb: {adbExec: async (args: string[]) => forwarded.push(args)}});
   const {emitter, logmon} = createLogMonitor();
   driver._logmon = logmon;
   const announce = (port: number) =>
@@ -155,7 +155,7 @@ it('reuses the URL of the running Android app after mobile: startActivity announ
     await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: startActivity', [
       {intent: 'com.example.app/.MainActivity'},
     ]);
-    assert.deepEqual(forwarded, [[`${port}`, `${port}`]]);
+    assert.deepEqual(forwarded, [['forward', '--no-rebind', `tcp:${port}`, `tcp:${port}`]]);
     assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
     assert.equal(driver._transport.socket?.isolateId, 'isolates/1');
   } finally {
@@ -177,7 +177,7 @@ it('connects to the new URL when mobile: startActivity restarts the Android app'
     await FlutterDriver.prototype.executeCommand.call(driver, 'execute', 'mobile: startActivity', [
       {intent: 'com.example.app/.MainActivity'},
     ]);
-    assert.deepEqual(forwarded, [[`${port}`, `${port}`]]);
+    assert.deepEqual(forwarded, [['forward', '--no-rebind', `tcp:${port}`, `tcp:${port}`]]);
     assert.equal(driver._connectedVmServiceUrl, `ws://127.0.0.1:${port}/ws`);
     assert.equal(driver._transport.socket?.isolateId, 'isolates/1');
   } finally {

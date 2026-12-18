@@ -5,6 +5,7 @@ import {errorMessage, normalizePlatformName} from '../util/index.js';
 import type {IsolateSocket} from '../vm/isolate_socket.js';
 import type {LogMonitor} from '../vm/log-monitor.js';
 import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from '../vm/observatory.js';
+import {AndroidVmForwarder} from './android-vm-forwarder.js';
 import {MobileSession} from './mobile-session.js';
 import type {
   ConnectOptions,
@@ -23,13 +24,14 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
   public readonly label = 'Android';
   /** @inheritdoc */
   public readonly servesWebViewItself = false;
-  private forwardedPort: string | null = null;
+  private readonly forwarder = new AndroidVmForwarder(this.native, this.log);
 
   /** Connects an Android session to the Dart VM Service. */
   public async connect({clearLog = false}: ConnectOptions = {}): Promise<void> {
     this.transport.detach();
     const connect = async () => {
       const url = await this.resolveVmServiceUrl();
+      this.forwarder.checkRunning();
       this.vmServiceUrl = url;
       return await connectSocket.call({log: this.log}, url, this.caps);
     };
@@ -38,8 +40,13 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     this.transport.attach(reused ?? (await connect()));
   }
 
-  /** Resolves the Dart VM Service WebSocket URL and configures ADB port forwarding. */
+  /**
+   * Resolves the VM URL, reusing a matching forward or replacing one created by this session.
+   * If the default port cannot be bound, ADB allocates one with tcp:0.
+   * @throws If the session has stopped or the requested mapping cannot be established.
+   */
   public async resolveVmServiceUrl(): Promise<string> {
+    this.forwarder.checkRunning();
     const caps: StringRecord = this.caps;
     let urlObject: URL;
     if (caps.observatoryWsUri) {
@@ -60,29 +67,20 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
 
       urlObject = await waitForVmServiceUrl(this.logMonitor, caps.maxRetryCount, caps.retryBackoffTime);
     }
-    const remotePort = urlObject.port;
-    const localPort: string = caps.forwardingPort ?? remotePort;
-    this.forwardedPort = localPort;
-    urlObject.port = localPort;
-    await this.native.adb.forwardPort(localPort, remotePort);
+    this.vmServiceUrl = null;
+    urlObject.port = await this.forwarder.connect(urlObject.port, this.caps.forwardingPort);
     if (!caps.observatoryWsUri && this.native.adb.adbHost) {
       urlObject.host = this.native.adb.adbHost;
     }
     return urlObject.toJSON();
   }
 
-  /** Removes the port forward, which may be gone already, and stops the log monitor and the VM connection. */
+  /** Stops the transport before releasing the port. An allocation in flight releases itself. */
   public async stop(): Promise<void> {
     this.stopLogMonitor();
     this.transport.dispose();
-    if (!this.forwardedPort) {
-      return;
-    }
-    try {
-      await this.native.adb?.removePortForward(this.forwardedPort);
-    } catch (e) {
-      this.log.warn(`Could not remove the port forward for ${this.forwardedPort}: ${errorMessage(e)}`);
-    }
+    this.vmServiceUrl = null;
+    await this.forwarder.stop();
   }
 
   private async tryPreviousVmAnnouncement(
@@ -107,6 +105,7 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
       monitor.restoreLastMatch(previous);
       return await connect();
     } catch (e) {
+      this.forwarder.checkRunning();
       this.log.debug(`Could not reuse the previous Android VM service URL: ${errorMessage(e)}`);
       // Keep any newer announcement for the caller's next connection attempt.
       if (monitor.lastMatch === previous) {
@@ -143,8 +142,10 @@ export class AndroidPlatform implements Platform {
         session.logMonitor = startVmServiceLogMonitor(syslog);
       });
     }
+    let started = false;
     try {
       await androiddriver.createSession(w3cCaps);
+      started = true;
 
       // the session starts without any apps
       if (caps.app === undefined && caps.appPackage === undefined) {
@@ -154,6 +155,14 @@ export class AndroidPlatform implements Platform {
       return {session};
     } catch (e) {
       await session.stop();
+      // The outer driver does not own the native session until start() returns.
+      if (started) {
+        try {
+          await androiddriver.deleteSession();
+        } catch (cleanupError) {
+          host.log.warn(`Could not delete the Android proxy session: ${errorMessage(cleanupError)}`);
+        }
+      }
       throw e;
     }
   }
