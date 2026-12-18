@@ -25,7 +25,10 @@ fun jsonObjectFrom(o: Map<String, *>): Map<String, JsonElement> {
       is String -> JsonLiteral(value)
       is Number -> JsonLiteral(value)
       is Boolean -> JsonLiteral(value)
-      is Map<*, *> -> JsonLiteral(json.stringify(jsonObjectFrom(value as Map<String, *>)))
+      // Flutter decodes each nested finder as Map<String, String>.
+      is Map<*, *> -> JsonLiteral(json.stringify(
+        jsonObjectFrom(value as Map<String, *>).mapValues { JsonLiteral(it.value.primitive.content) }
+      ))
       is JsonElement -> value
       else -> JsonNull
     }

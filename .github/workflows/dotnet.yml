@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'finder/python/**'
+      - 'finder/dotnet/**'
     branches: [ main ]
   pull_request:
     paths:
-      - 'finder/python/**'
+      - 'finder/dotnet/**'
     branches: [ main ]
 
 permissions:

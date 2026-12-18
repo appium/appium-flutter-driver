@@ -6,6 +6,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FinderTest {
+    @Test fun nestedFinderValuesAreStrings() {
+        val key = byValueKey(42)
+        val literal = ancestor(key, bySemanticsLabel("Login"))
+        val regex = descendant(key, bySemanticsLabel(Pattern.compile("Login")))
+        for ((finder, expected) in listOf(literal to "false", regex to "true")) {
+            val outer = json.parseJson(String(base64decoder.decode(finder.id))).jsonObject
+            val of = json.parseJson(outer.getValue("of").primitive.content).jsonObject
+            val matching = json.parseJson(outer.getValue("matching").primitive.content).jsonObject
+            assertEquals("\"42\"", of.getValue("keyValueString").toString())
+            assertEquals("\"$expected\"", matching.getValue("isRegExp").toString())
+        }
+    }
+
     @Test fun TestAncestor() {
         val expected = "eyJmaW5kZXJUeXBlIjoiQW5jZXN0b3IiLCJtYXRjaFJvb3QiOiJmYWxzZSIsImZpcnN0TWF0Y2hPbmx5IjoiZmFsc2UiLCJvZiI6IntcImZpbmRlclR5cGVcIjpcIkFuY2VzdG9yXCIsXCJtYXRjaFJvb3RcIjpcImZhbHNlXCIsXCJmaXJzdE1hdGNoT25seVwiOlwiZmFsc2VcIixcIm9mXCI6XCJ7XFxcImZpbmRlclR5cGVcXFwiOlxcXCJQYWdlQmFja1xcXCJ9XCIsXCJtYXRjaGluZ1wiOlwie1xcXCJmaW5kZXJUeXBlXFxcIjpcXFwiUGFnZUJhY2tcXFwifVwifSIsIm1hdGNoaW5nIjoie1wiZmluZGVyVHlwZVwiOlwiQW5jZXN0b3JcIixcIm1hdGNoUm9vdFwiOlwiZmFsc2VcIixcImZpcnN0TWF0Y2hPbmx5XCI6XCJmYWxzZVwiLFwib2ZcIjpcIntcXFwiZmluZGVyVHlwZVxcXCI6XFxcIlBhZ2VCYWNrXFxcIn1cIixcIm1hdGNoaW5nXCI6XCJ7XFxcImZpbmRlclR5cGVcXFwiOlxcXCJQYWdlQmFja1xcXCJ9XCJ9In0"
         val observed = ancestor(
