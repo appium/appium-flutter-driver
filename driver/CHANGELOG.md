@@ -1,3 +1,10 @@
+## [6.1.4](https://github.com/appium/appium-flutter-driver/compare/v6.1.3...v6.1.4) (2026-12-19)
+
+### Bug Fixes
+
+* **driver:** delete native sessions when Flutter startup fails ([#1040](https://github.com/appium/appium-flutter-driver/issues/1040)) ([e17ef98](https://github.com/appium/appium-flutter-driver/commit/e17ef98a4e581ac96011c004ebee392f9948d755))
+* **driver:** release stale Android forwards and clear disconnected VM URLs ([#1042](https://github.com/appium/appium-flutter-driver/issues/1042)) ([c9bb121](https://github.com/appium/appium-flutter-driver/commit/c9bb12195df5e38fb97dedb3acba248e46c4a2bb))
+
 ## [6.1.3](https://github.com/appium/appium-flutter-driver/compare/v6.1.2...v6.1.3) (2026-12-19)
 
 ### Bug Fixes
