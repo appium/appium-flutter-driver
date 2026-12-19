@@ -88,9 +88,8 @@ const vmCommandHandlers: CommandMap = {
 const commandHandlers: CommandMap = {
   forceGC: async (driver) => await getTransport(driver).forceGC(),
   checkHealth: async (driver) => (await driver._executeElementCommand('get_health')).status,
-  // The Dart VM Service WebSocket URL the driver discovered + connected to (ws://host:port/[auth-code]/ws), or
-  // null if not connected. Lets an external client attach its own Dart VM Service connection.
-  getVMServiceUrl: async (driver) => (driver._transport?.vm?.isConnected ? driver._connectedVmServiceUrl : null),
+  // This is a discovery endpoint for external clients, not a socket health check.
+  getVMServiceUrl: async (driver) => (driver._transport?.vm ? driver._connectedVmServiceUrl : null),
   getLayerTree: async (driver, timeout?: number) =>
     (await driver._executeElementCommand('get_layer_tree', '', {timeout})).tree,
   getRenderTree: async (driver) => (await driver._executeElementCommand('get_render_tree')).tree,

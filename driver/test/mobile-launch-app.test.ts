@@ -543,3 +543,21 @@ for (const platform of ['Android', 'iOS'] as const) {
     }
   });
 }
+
+it('publishes a successful URL even during socket recovery and clears it on explicit failure', async () => {
+  const driver = fakeDriver('Android');
+  const url = 'ws://localhost:9876/ws';
+  const socket = {isConnected: false};
+  Object.assign(driver._platformSession, {vmServiceUrl: url, connect: async () => {}});
+  Object.assign(driver._transport, {socket});
+  const host = asHost(driver);
+  await reConnectFlutterDriver.call(host, driver._internalCaps);
+  assert.equal(await FlutterDriver.prototype.execute.call(host, 'flutter:getVMServiceUrl', []), url);
+  socket.isConnected = true;
+  assert.equal(await FlutterDriver.prototype.execute.call(host, 'flutter:getVMServiceUrl', []), url);
+  driver._platformSession.connect = async () => {
+    throw new Error('attach failed');
+  };
+  await assert.rejects(reConnectFlutterDriver.call(host, driver._internalCaps), /attach failed/);
+  assert.equal(await FlutterDriver.prototype.execute.call(host, 'flutter:getVMServiceUrl', []), null);
+});

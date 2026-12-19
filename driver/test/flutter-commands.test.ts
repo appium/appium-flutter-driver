@@ -241,20 +241,16 @@ describe('Flutter commands', () => {
   });
 
   describe('VM service commands', () => {
-    it('getVMServiceUrl returns the current URL or null when disconnected', async () => {
-      for (const connectedVmServiceUrl of [null, 'ws://localhost:9876/ws']) {
-        assert.equal(
-          await execute.call(
-            asHost({
-              _transport: vmTransport({isConnected: !!connectedVmServiceUrl}),
-              _connectedVmServiceUrl: connectedVmServiceUrl,
-            }),
-            'flutter:getVMServiceUrl',
-            [],
-          ),
-          connectedVmServiceUrl,
-        );
+    it('keeps the cached URL across automatic recovery and never exposes one on Chromium', async () => {
+      const socket = {isConnected: true};
+      const url = 'ws://localhost:9876/ws';
+      const host = asHost({_transport: vmTransport(socket), _connectedVmServiceUrl: url});
+      for (const connected of [true, false, true]) {
+        socket.isConnected = connected;
+        assert.equal(await execute.call(host, 'flutter:getVMServiceUrl', []), url);
       }
+      const browser = asHost({_transport: browserTransport({}), _connectedVmServiceUrl: url});
+      assert.equal(await execute.call(browser, 'flutter:getVMServiceUrl', []), null);
     });
 
     it('getVMInfo returns the VM response', async () => {
