@@ -1,3 +1,9 @@
+## [6.1.3](https://github.com/appium/appium-flutter-driver/compare/v6.1.2...v6.1.3) (2026-12-19)
+
+### Bug Fixes
+
+* **driver:** preserve the native mobile: startActivity result ([#1043](https://github.com/appium/appium-flutter-driver/issues/1043)) ([9843f7c](https://github.com/appium/appium-flutter-driver/commit/9843f7c9bd5dc38e932d415ce79aac8a7f26a85c))
+
 ## [6.1.2](https://github.com/appium/appium-flutter-driver/compare/v6.1.1...v6.1.2) (2026-12-16)
 
 ### Miscellaneous Chores
