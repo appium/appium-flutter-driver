@@ -52,6 +52,7 @@ export class ReplyTimeoutError extends Error {
 /** How the connection is retried after it drops unexpectedly. */
 const RECONNECT_INTERVAL_MS = 1000;
 const MAX_RECONNECTS = 5;
+const DISCOVERY_RPC_TIMEOUT_MS = 3000;
 
 interface PendingCall {
   resolve: (value: any) => void;
@@ -165,7 +166,7 @@ export class IsolateSocket extends EventEmitter {
           ? undefined
           : setTimeout(() => {
               this.pending.delete(id);
-              reject(new ReplyTimeoutError());
+              reject(new ReplyTimeoutError(`No reply to ${method} within ${replyTimeout} ms`));
             }, replyTimeout);
       this.pending.set(id, {resolve, reject, timer});
       ws.send(JSON.stringify({jsonrpc: '2.0', method, params, id}), (err) => {
@@ -180,8 +181,9 @@ export class IsolateSocket extends EventEmitter {
     this.recovering = true;
     try {
       const id = await discover({
-        getVM: () => this.request(ws, 'getVM'),
-        getIsolate: (isolateId) => this.request(ws, 'getIsolate', {isolateId: String(isolateId)}),
+        getVM: () => this.request(ws, 'getVM', undefined, DISCOVERY_RPC_TIMEOUT_MS),
+        getIsolate: (isolateId) =>
+          this.request(ws, 'getIsolate', {isolateId: String(isolateId)}, DISCOVERY_RPC_TIMEOUT_MS),
       });
       if (ws === this.ws && !this.disposed && ws.readyState === WebSocket.OPEN) {
         this.isolateId = id;
@@ -200,6 +202,7 @@ export class IsolateSocket extends EventEmitter {
 
   private connect() {
     const ws = new WebSocket(this.address);
+    this.recovering = false;
     this.ws = ws;
     ws.on('open', async () => {
       if (this.reconnects && this.onReconnect && !(await this.rediscover(ws, this.onReconnect))) {
@@ -215,8 +218,11 @@ export class IsolateSocket extends EventEmitter {
       try {
         this.emit('open');
       } catch (error) {
-        if (this.listenerCount('error')) {
+        // The internal transport error recorder does not report listener failures.
+        if (this.listeners('error').some((listener) => listener !== this.recordTransportError)) {
           this.emit('error', {message: String(error), error});
+        } else {
+          process.emitWarning(`Dart VM open listener failed: ${String(error)}`);
         }
       }
     });
@@ -234,6 +240,7 @@ export class IsolateSocket extends EventEmitter {
       // A failed reconnect says nothing new: keep the cause of the drop it follows
       const failedReconnect = !this.opened && this.reconnects > 0;
       this.opened = false;
+      this.recovering = false;
       this.closeCode = failedReconnect ? this.closeCode : code;
       this.rejectPendingCalls();
       if (!failedReconnect) {

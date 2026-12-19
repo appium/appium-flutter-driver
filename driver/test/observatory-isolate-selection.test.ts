@@ -3,6 +3,7 @@ import {createServer} from 'node:http';
 import {afterEach, beforeEach, it} from 'node:test';
 
 import {IosSession} from '../lib/platforms/ios.js';
+import {errorMessage} from '../lib/util/index.js';
 import type {IsolateSocket} from '../lib/vm/isolate_socket.js';
 import {connectSocket} from '../lib/vm/observatory.js';
 import {FakeVmService, noopLog, tcpPort} from './server.js';
@@ -63,7 +64,7 @@ it('refreshes automatic isolate discovery until the UI isolate appears', async (
 
   assert.equal(socket?.isolateId, 'isolates/ui');
   assert.equal(vmRequests, 2);
-  assert.deepEqual(isolateRequests, ['isolates/background', 'isolates/background', 'isolates/ui']);
+  assert.deepEqual(isolateRequests, ['isolates/background', 'isolates/ui']);
 });
 
 it('checks only the explicitly configured isolate', async () => {
@@ -215,7 +216,39 @@ it('rechecks a known isolate when its extension registers late', {timeout: 6000}
     peer.terminate();
   }
   await ready;
-  assert.equal(probes, 3);
+  assert.equal(probes, 2);
   assert.equal(checks, 2);
   assert.equal(client.isolateId, 'isolates/ui');
+});
+
+it('reports JSON-RPC messages without serializing arbitrary data', () => {
+  assert.equal(errorMessage({code: 105, message: 'Isolate must be runnable', data: {}}), 'Isolate must be runnable');
+});
+
+it('retries an unresponsive replacement socket before the discovery deadline', {timeout: 10000}, async () => {
+  const warnings: string[] = [];
+  const log = {...noopLog, warn: (msg: string) => warnings.push(msg)};
+  socket = await connectSocket.call({log: log as never}, url, {});
+  const client = socket;
+  let attempts = 0;
+  server.register('getVM', () => (++attempts === 1 ? new Promise(() => {}) : {isolates: [{id: 'isolates/ui'}]}));
+  const ready = new Promise<void>((resolve) => client.once('open', resolve));
+  for (const peer of server.wss.clients) {
+    peer.terminate();
+  }
+  await ready;
+  assert.equal(attempts, 2);
+  assert.match(warnings.join(' '), /No reply to getVM within 3000 ms/);
+});
+
+it('rechecks nonpreferred isolates after backing off during first attach', async () => {
+  let checks = 0;
+  server.register('getVM', () => {
+    vmRequests++;
+    return {isolates: [{id: 'isolates/background'}]};
+  });
+  server.register('getIsolate', () => ({extensionRPCs: ++checks === 1 ? [] : ['ext.flutter.driver']}));
+  socket = await connectSocket.call({log: noopLog}, url, {});
+  assert.equal(checks, 2);
+  assert.equal(vmRequests, 4);
 });

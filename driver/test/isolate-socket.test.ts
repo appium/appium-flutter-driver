@@ -189,3 +189,43 @@ it('ignores frames that are not replies', {timeout: 5000}, async () => {
     await vm.close();
   }
 });
+
+it('warns when an open listener throws without an external error listener', {timeout: 5000}, async (t) => {
+  const warning = Promise.withResolvers<string>();
+  t.mock.method(process, 'emitWarning', (message: string) => warning.resolve(message));
+  const socket = new IsolateSocket(url);
+  try {
+    socket.once('open', () => {
+      throw new Error('listener failed');
+    });
+    assert.match(await warning.promise, /open listener failed: Error: listener failed/);
+  } finally {
+    socket.dispose();
+  }
+});
+
+it('clears recovery on close even while the old discovery is unwinding', {timeout: 6000}, async () => {
+  const vm = new FakeVmService({host: '127.0.0.1', port: 0});
+  await new Promise<void>((resolve) => vm.once('listening', resolve));
+  const socket = new IsolateSocket(`ws://127.0.0.1:${tcpPort(vm.wss)}/ws`);
+  const started = Promise.withResolvers<void>();
+  const delayed = Promise.withResolvers<string>();
+  try {
+    await new Promise<void>((resolve) => socket.once('open', resolve));
+    socket.onReconnect = () => {
+      started.resolve();
+      return delayed.promise;
+    };
+    for (const peer of vm.wss.clients) {
+      peer.terminate();
+    }
+    await started.promise;
+    await vm.close();
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await assert.rejects(socket.getVM(), /connection is closed/);
+  } finally {
+    socket.dispose();
+    delayed.resolve('isolates/obsolete');
+    await vm.close();
+  }
+});

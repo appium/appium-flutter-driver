@@ -9,6 +9,7 @@ import {
   DartVmConnectionClosedError,
   type IsolateDiscovery,
   IsolateSocket,
+  ReplyTimeoutError,
   normalizeIsolateId,
 } from './isolate_socket.js';
 import {LogMonitor, type LogEntry} from './log-monitor.js';
@@ -24,56 +25,44 @@ const moduleCheckIntervalMs = 500;
 // Allow time for metadata replies in addition to the polling intervals.
 const recoveryTimeoutMs = moduleCheckIntervalCount * moduleCheckIntervalMs + 5000;
 
+interface DiscoveryProbe {
+  getVM: IsolateDiscovery['getVM'];
+  hasExtension: (id: string | number) => Promise<boolean>;
+  onMissingPreferred: () => void;
+}
+
 async function selectFlutterDriverIsolate(
   this: LogHost,
-  socket: IsolateDiscovery,
-  previousMisses: Set<string | number>,
-  firstProbe: boolean,
+  probe: DiscoveryProbe,
   configuredIsolateId?: string | number,
   preferredIsolateId?: string | number,
 ): Promise<string | number> {
-  // Skip a miss for one poll only. An existing isolate may register the extension later.
-  const skip = new Set(previousMisses);
-  previousMisses.clear();
-  const hasFlutterDriverExtension = async (id: string | number) => {
-    if (skip.has(id)) {
-      return false;
-    }
-    const isolate = await socket.getIsolate(id);
-    if (Array.isArray(isolate?.extensionRPCs) && isolate.extensionRPCs.includes('ext.flutter.driver')) {
-      return true;
-    }
-    previousMisses.add(id);
-    return false;
-  };
   // On the first attach an explicitly configured isolate is required. Reconnect may discover a replacement.
   if (configuredIsolateId && !preferredIsolateId) {
     const id = normalizeIsolateId(configuredIsolateId);
-    if (!(await hasFlutterDriverExtension(id))) {
+    if (!(await probe.hasExtension(id))) {
       throw new Error(`"ext.flutter.driver" is not found in the given isolate ${configuredIsolateId}`);
     }
     return id;
   }
 
-  const vm = await socket.getVM();
+  const vm = await probe.getVM();
   if (!Array.isArray(vm?.isolates)) {
     throw new Error(`Cannot get Dart VM isolate info`);
   }
   const preferred =
     preferredIsolateId && vm.isolates.find(({id}) => normalizeIsolateId(id) === normalizeIsolateId(preferredIsolateId));
-  if (preferred && (await hasFlutterDriverExtension(preferred.id))) {
+  if (preferred && (await probe.hasExtension(preferred.id))) {
     return preferred.id;
   }
-  if (firstProbe && preferredIsolateId) {
-    this.log.info(
-      `Previous Flutter driver isolate ${preferredIsolateId} is unavailable. Discovering an active isolate.`,
-    );
+  if (preferredIsolateId) {
+    probe.onMissingPreferred();
   }
   for (const candidate of vm.isolates) {
     if (candidate === preferred) {
       continue;
     }
-    if (!(await hasFlutterDriverExtension(candidate.id))) {
+    if (!(await probe.hasExtension(candidate.id))) {
       continue;
     }
     // e.g. 'isolates/2978358234363215' or '2978358234363215'
@@ -114,31 +103,48 @@ async function waitForDriverIsolate(
   isolateId: string | number | undefined,
   options: ConnectionOptions,
 ) {
-  // A background engine may start before the UI isolate. Retry discovery while the socket is open.
-  const misses = new Set<string | number>();
-  let probe = 0;
+  // Check the requested or preferred isolate every poll. Back off other misses
+  // for two polls, but always check new IDs immediately and all IDs on the final pass.
+  const nextProbe = new Map<string | number, number>();
+  const priorityId = options.preferredIsolateId ?? isolateId;
+  const priority = priorityId === undefined ? undefined : normalizeIsolateId(priorityId);
+  let attempt = 0;
+  const probe: DiscoveryProbe = {
+    getVM: () => socket.getVM(),
+    onMissingPreferred: () => {
+      if (attempt === 1) {
+        driver.log.info(
+          `Previous Flutter driver isolate ${options.preferredIsolateId} is unavailable. Discovering an active isolate.`,
+        );
+      }
+    },
+    hasExtension: async (id) => {
+      if (attempt < (nextProbe.get(id) ?? 0) && attempt < moduleCheckIntervalCount) {
+        return false;
+      }
+      const isolate = await socket.getIsolate(id);
+      if (Array.isArray(isolate?.extensionRPCs) && isolate.extensionRPCs.includes('ext.flutter.driver')) {
+        return true;
+      }
+      if (normalizeIsolateId(id) !== priority) {
+        nextProbe.set(id, attempt + 3);
+      }
+      return false;
+    },
+  };
   const result = await retryInterval(moduleCheckIntervalCount, moduleCheckIntervalMs, async () => {
-    const first = probe++ === 0;
-    if (!options.preferredIsolateId || probe === moduleCheckIntervalCount) {
-      misses.clear();
-    }
+    attempt++;
     try {
-      return await selectFlutterDriverIsolate.call(
-        driver,
-        socket,
-        misses,
-        first,
-        isolateId,
-        options.preferredIsolateId,
-      );
+      return await selectFlutterDriverIsolate.call(driver, probe, isolateId, options.preferredIsolateId);
     } catch (error) {
-      if (error instanceof DartVmConnectionClosedError) {
+      // End this attempt immediately if the socket cannot answer discovery RPCs.
+      if (error instanceof DartVmConnectionClosedError || error instanceof ReplyTimeoutError) {
         return error;
       }
       throw error;
     }
   });
-  if (result instanceof DartVmConnectionClosedError) {
+  if (result instanceof Error) {
     throw result;
   }
   if (result === null) {
