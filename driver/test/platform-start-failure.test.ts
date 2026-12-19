@@ -152,5 +152,8 @@ it('bounds each rollback step independently', async (t) => {
   t.mock.timers.tick(10000);
   await result;
   assert.equal(warnings.length, 2);
+  for (const warning of warnings) {
+    assert.match(warning, /still running after 10000 ms.*background/);
+  }
   hang.reject(new Error('late rejection'));
 });

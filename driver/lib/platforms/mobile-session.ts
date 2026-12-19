@@ -34,23 +34,6 @@ export abstract class MobileSession<T extends NativeDriver = NativeDriver> {
     }
   }
 
-  private async rollbackStep(action: string, cleanup: () => Promise<unknown>): Promise<void> {
-    let timer: NodeJS.Timeout | undefined;
-    try {
-      const timeout = new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(`timed out after ${ROLLBACK_STEP_TIMEOUT_MS} ms`)),
-          ROLLBACK_STEP_TIMEOUT_MS,
-        );
-      });
-      await Promise.race([cleanup(), timeout]);
-    } catch (error) {
-      this.log.warn(`Could not ${action}: ${errorMessage(error)}`);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
   /** Stops the device log monitor and its trigger. */
   protected stopLogMonitor(): void {
     this.logMonitor?.stop();
@@ -58,5 +41,24 @@ export abstract class MobileSession<T extends NativeDriver = NativeDriver> {
     (this.native as {eventEmitter?: {removeAllListeners(name: string): unknown}}).eventEmitter?.removeAllListeners(
       'syslogStarted',
     );
+  }
+
+  private async rollbackStep(action: string, cleanup: () => Promise<unknown>): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const timeout = new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          this.log.warn(
+            `Rollback step to ${action} is still running after ${ROLLBACK_STEP_TIMEOUT_MS} ms and will continue in the background`,
+          );
+          resolve();
+        }, ROLLBACK_STEP_TIMEOUT_MS);
+      });
+      await Promise.race([cleanup(), timeout]);
+    } catch (error) {
+      this.log.warn(`Could not ${action}: ${errorMessage(error)}`);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }
