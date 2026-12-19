@@ -556,6 +556,8 @@ it('publishes a successful URL even during socket recovery and clears it on expl
   socket.isConnected = true;
   assert.equal(await FlutterDriver.prototype.execute.call(host, 'flutter:getVMServiceUrl', []), url);
   driver._platformSession.connect = async () => {
+    // Mobile sessions detach the old socket before attempting the replacement.
+    driver._transport.detach();
     throw new Error('attach failed');
   };
   await assert.rejects(reConnectFlutterDriver.call(host, driver._internalCaps), /attach failed/);

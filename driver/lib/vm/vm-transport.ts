@@ -17,6 +17,11 @@ export abstract class VmTransport implements FlutterTransport, VmService {
     return this;
   }
 
+  /** False when detached, closed or still recovering. */
+  public get isConnected(): boolean {
+    return this.socket?.isConnected ?? false;
+  }
+
   public get isolateId(): string | number {
     return this.connection().isolateId;
   }

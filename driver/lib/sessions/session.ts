@@ -22,7 +22,8 @@ export const reConnectFlutterDriver = async function (
   try {
     await session.connect({clearLog});
   } catch (error) {
-    if (this._platformSession === session) {
+    // A failed desktop replacement can leave the original connection serving commands.
+    if (this._platformSession === session && !session.transport.vm?.isConnected) {
       this._connectedVmServiceUrl = null;
     }
     throw error;
