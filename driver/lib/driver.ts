@@ -77,7 +77,8 @@ export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> impleme
   }
   /**
    * The Dart VM Service WebSocket URL (`ws://host:port/[auth-code]/ws`) that the driver connected to.
-   * `flutter:getVMServiceUrl` returns it, so a client can attach to the same VM Service.
+   * Automatic socket retries, even when exhausted, preserve this endpoint for external clients.
+   * A failed explicit reconnect clears it unless the previous connection remains usable.
    * @internal
    */
   public _connectedVmServiceUrl: string | null;

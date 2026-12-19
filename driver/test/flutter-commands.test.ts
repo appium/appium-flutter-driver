@@ -241,13 +241,16 @@ describe('Flutter commands', () => {
   });
 
   describe('VM service commands', () => {
-    it('getVMServiceUrl returns the current URL or null when disconnected', async () => {
-      for (const connectedVmServiceUrl of [null, 'ws://localhost:9876/ws']) {
-        assert.equal(
-          await execute.call(asHost({_connectedVmServiceUrl: connectedVmServiceUrl}), 'flutter:getVMServiceUrl', []),
-          connectedVmServiceUrl,
-        );
+    it('keeps the cached URL across automatic recovery and never exposes one on Chromium', async () => {
+      const socket = {isConnected: true};
+      const url = 'ws://localhost:9876/ws';
+      const host = asHost({_transport: vmTransport(socket), _connectedVmServiceUrl: url});
+      for (const connected of [true, false, true]) {
+        socket.isConnected = connected;
+        assert.equal(await execute.call(host, 'flutter:getVMServiceUrl', []), url);
       }
+      const browser = asHost({_transport: browserTransport({}), _connectedVmServiceUrl: url});
+      assert.equal(await execute.call(browser, 'flutter:getVMServiceUrl', []), null);
     });
 
     it('getVMInfo returns the VM response', async () => {
@@ -341,6 +344,29 @@ describe('Flutter commands', () => {
   });
 
   describe('native desktop sessions', () => {
+    it('keeps the working desktop endpoint when replacement discovery fails', async (t) => {
+      const server = await startVmServer();
+      const uri = `ws://127.0.0.1:${tcpPort(server.wss)}/ws`;
+      const driver = new FlutterDriver({}, true);
+      t.after(async () => {
+        await driver.deleteSession();
+        await server.close();
+      });
+      await driver.createSession({
+        alwaysMatch: {platformName: 'Mac', 'appium:automationName': 'Flutter', 'appium:observatoryWsUri': uri},
+        firstMatch: [{}],
+      });
+      const original = socketOf(driver);
+      server.register('getVM', (_params, peer) => {
+        peer.terminate();
+      });
+      server.register('ext.flutter.driver', () => ({isError: false, response: {status: 'ok'}}));
+      await assert.rejects(driver.execute('flutter:connectObservatoryWsUrl', []), /Cannot connect/);
+      assert.equal(socketOf(driver), original);
+      assert.equal(await driver.execute('flutter:checkHealth', []), 'ok');
+      assert.equal(await driver.execute('flutter:getVMServiceUrl', []), uri);
+    });
+
     for (const platformName of ['Mac', 'Windows']) {
       it(`attaches to the ${platformName} VM, reconnects, and detaches`, async (t) => {
         const isolateIds = ['isolates/1', 'isolates/2'];

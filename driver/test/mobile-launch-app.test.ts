@@ -260,7 +260,7 @@ it('falls back to waiting for a new observatory log when the previous URL is dea
     /Cannot connect to the Dart VM Service URL at 127\.0\.0\.1:2\./,
   );
 
-  assert.equal(driver._connectedVmServiceUrl, 'ws://127.0.0.1:2/fresh=/ws');
+  assert.equal(driver._connectedVmServiceUrl, null);
 });
 
 it('captures a new Dart VM Service URL emitted while mobile: launchApp is executing', async () => {
@@ -289,7 +289,7 @@ it('captures a new Dart VM Service URL emitted while mobile: launchApp is execut
     /Cannot connect to the Dart VM Service URL at 127\.0\.0\.1:2\./,
   );
 
-  assert.equal(driver._connectedVmServiceUrl, 'ws://127.0.0.1:2/new=/ws');
+  assert.equal(driver._connectedVmServiceUrl, null);
 });
 
 it('closes existing socket and forwarding connections before restarting localServer on real iOS device activateApp', async () => {
@@ -550,3 +550,23 @@ for (const platform of ['Android', 'iOS'] as const) {
     }
   });
 }
+
+it('publishes a successful URL even during socket recovery and clears it on explicit failure', async () => {
+  const driver = fakeDriver('Android');
+  const url = 'ws://localhost:9876/ws';
+  const socket = {isConnected: false};
+  Object.assign(driver._platformSession, {vmServiceUrl: url, connect: async () => {}});
+  Object.assign(driver._transport, {socket});
+  const host = asHost(driver);
+  await reConnectFlutterDriver.call(host, driver._internalCaps);
+  assert.equal(await FlutterDriver.prototype.execute.call(host, 'flutter:getVMServiceUrl', []), url);
+  socket.isConnected = true;
+  assert.equal(await FlutterDriver.prototype.execute.call(host, 'flutter:getVMServiceUrl', []), url);
+  driver._platformSession.connect = async () => {
+    // Mobile sessions detach the old socket before attempting the replacement.
+    driver._transport.detach();
+    throw new Error('attach failed');
+  };
+  await assert.rejects(reConnectFlutterDriver.call(host, driver._internalCaps), /attach failed/);
+  assert.equal(await FlutterDriver.prototype.execute.call(host, 'flutter:getVMServiceUrl', []), null);
+});

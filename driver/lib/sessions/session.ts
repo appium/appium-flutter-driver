@@ -21,11 +21,16 @@ export const reConnectFlutterDriver = async function (
 
   try {
     await session.connect({clearLog});
-  } finally {
-    // A stop() during the connect has deleted the session; do not publish its URL
-    if (this._platformSession === session) {
-      this._connectedVmServiceUrl = session.vmServiceUrl;
+  } catch (error) {
+    // A failed desktop replacement can leave the original connection serving commands.
+    if (this._platformSession === session && !session.transport.vm?.isConnected) {
+      this._connectedVmServiceUrl = null;
     }
+    throw error;
+  }
+  // Automatic WebSocket recovery must not invalidate a successfully attached endpoint.
+  if (this._platformSession === session) {
+    this._connectedVmServiceUrl = session.vmServiceUrl;
   }
 };
 

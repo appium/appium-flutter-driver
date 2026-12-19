@@ -23,7 +23,12 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
   public readonly label = 'Android';
   /** @inheritdoc */
   public readonly servesWebViewItself = false;
-  private forwardedPort: string | null = null;
+  private readonly forwardedPorts = new Set<string>();
+  private readonly unverified = new Map<string, string>();
+  private readonly retryRemoval = new Set<string>();
+  // Serialize replacements and shutdown so an old removal cannot race a new binding.
+  private forwarding = Promise.resolve();
+  private stopped = false;
 
   /** Connects an Android session to the Dart VM Service. */
   public async connect({clearLog = false}: ConnectOptions = {}): Promise<void> {
@@ -61,28 +66,109 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
       urlObject = await waitForVmServiceUrl(this.logMonitor, caps.maxRetryCount, caps.retryBackoffTime);
     }
     const remotePort = urlObject.port;
-    const localPort: string = caps.forwardingPort ?? remotePort;
-    this.forwardedPort = localPort;
+    const localPort = String(caps.forwardingPort ?? remotePort);
     urlObject.port = localPort;
-    await this.native.adb.forwardPort(localPort, remotePort);
+    await this.queueForwarding(() => this.replaceForward(localPort, remotePort));
+    this.assertRunning();
     if (!caps.observatoryWsUri && this.native.adb.adbHost) {
       urlObject.host = this.native.adb.adbHost;
     }
     return urlObject.toJSON();
   }
 
-  /** Removes the port forward, which may be gone already, and stops the log monitor and the VM connection. */
+  /** Drain port changes before the native driver tears down ADB. */
   public async stop(): Promise<void> {
+    this.stopped = true;
     this.stopLogMonitor();
     this.transport.dispose();
-    if (!this.forwardedPort) {
-      return;
-    }
+    await this.queueForwarding(async () => {
+      for (const [local, remote] of this.unverified) {
+        await this.checkFailedForward(local, remote);
+      }
+      for (const port of this.forwardedPorts) {
+        await this.removeForward(port);
+      }
+    });
+  }
+
+  private async queueForwarding(operation: () => Promise<void>): Promise<void> {
+    const previous = this.forwarding;
+    const done = Promise.withResolvers<void>();
+    this.forwarding = done.promise;
+    await previous;
     try {
-      await this.native.adb?.removePortForward(this.forwardedPort);
-    } catch (e) {
-      this.log.warn(`Could not remove the port forward for ${this.forwardedPort}: ${errorMessage(e)}`);
+      await operation();
+    } finally {
+      done.resolve();
     }
+  }
+
+  private async checkFailedForward(local: string, remote: string): Promise<void> {
+    const adb = this.native.adb;
+    try {
+      const matches = (await adb.getForwardList()).some((line) => {
+        const [serial, from, to] = line.trim().split(/\s+/);
+        return serial === adb.curDeviceId && from === `tcp:${local}` && to === `tcp:${remote}`;
+      });
+      if (matches) {
+        this.forwardedPorts.add(local);
+        await this.removeForward(local);
+      }
+      this.unverified.delete(local);
+    } catch (error) {
+      if (!this.stopped) {
+        this.unverified.set(local, remote);
+      }
+      this.log.warn(`Could not verify ADB forward tcp:${local}. It may still be active: ${errorMessage(error)}`);
+    }
+  }
+
+  private assertRunning(): void {
+    if (this.stopped) {
+      throw new Error('The session was stopped while forwarding the Dart VM Service port');
+    }
+  }
+
+  private async replaceForward(local: string, remote: string): Promise<void> {
+    this.assertRunning();
+    const adb = this.native.adb;
+    // A client timeout can follow a successful bind. Check ownership before removing
+    // an ambiguous forward so we don't remove an unrelated listener on a busy port.
+    try {
+      await adb.forwardPort(local, remote);
+    } catch (error) {
+      if (!this.forwardedPorts.has(local)) {
+        await this.checkFailedForward(local, remote);
+      }
+      throw error;
+    }
+    this.unverified.delete(local);
+    this.forwardedPorts.add(local);
+    this.retryRemoval.delete(local);
+    this.assertRunning();
+    for (const port of this.forwardedPorts) {
+      if (port !== local) {
+        await this.removeForward(port);
+      }
+    }
+  }
+
+  private async removeForward(port: string): Promise<void> {
+    try {
+      await this.native.adb.removePortForward(port);
+    } catch (error) {
+      const message = errorMessage(error);
+      if (!/listener ['"]?tcp:\d+['"]? not found/i.test(message)) {
+        if (!this.stopped && !this.retryRemoval.has(port)) {
+          this.retryRemoval.add(port);
+          this.log.warn(`Could not remove the port forward for ${port}: ${message}`);
+          return;
+        }
+        this.log.warn(`ADB forward tcp:${port} may still be active after final cleanup failed: ${message}`);
+      }
+    }
+    this.forwardedPorts.delete(port);
+    this.retryRemoval.delete(port);
   }
 
   private async tryPreviousVmAnnouncement(
