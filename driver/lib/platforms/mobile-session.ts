@@ -1,8 +1,11 @@
 import type {AppiumLogger} from '@appium/types';
 
+import {errorMessage} from '../util/index.js';
 import type {LogMonitor} from '../vm/log-monitor.js';
 import {MobileVmTransport} from './mobile-vm-transport.js';
 import type {NativeDriver} from './platform.js';
+
+const ROLLBACK_STEP_TIMEOUT_MS = 10000;
 
 /** What the mobile platform sessions share: the native driver, the capabilities and the device log monitor. */
 export abstract class MobileSession<T extends NativeDriver = NativeDriver> {
@@ -20,6 +23,17 @@ export abstract class MobileSession<T extends NativeDriver = NativeDriver> {
     this.transport = new MobileVmTransport(log);
   }
 
+  /** Release platform resources while the native driver is still available. */
+  public abstract stop(): Promise<void>;
+
+  /** @internal On startup failure only, stop platform resources then delete any successfully started native session. */
+  public async rollbackStart(nativeStarted: boolean): Promise<void> {
+    await this.rollbackStep('stop the platform session', () => this.stop());
+    if (nativeStarted) {
+      await this.rollbackStep('delete the native session', () => this.native.deleteSession());
+    }
+  }
+
   /** Stops the device log monitor and its trigger. */
   protected stopLogMonitor(): void {
     this.logMonitor?.stop();
@@ -27,5 +41,24 @@ export abstract class MobileSession<T extends NativeDriver = NativeDriver> {
     (this.native as {eventEmitter?: {removeAllListeners(name: string): unknown}}).eventEmitter?.removeAllListeners(
       'syslogStarted',
     );
+  }
+
+  private async rollbackStep(action: string, cleanup: () => Promise<unknown>): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const timeout = new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          this.log.warn(
+            `Rollback step to ${action} is still running after ${ROLLBACK_STEP_TIMEOUT_MS} ms and will continue in the background`,
+          );
+          resolve();
+        }, ROLLBACK_STEP_TIMEOUT_MS);
+      });
+      await Promise.race([cleanup(), timeout]);
+    } catch (error) {
+      this.log.warn(`Could not ${action}: ${errorMessage(error)}`);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }
