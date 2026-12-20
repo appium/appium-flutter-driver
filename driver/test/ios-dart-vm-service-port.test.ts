@@ -256,3 +256,56 @@ it('does not start a forwarding server when stopped during the port check', asyn
   });
   probe.close();
 });
+
+async function pendingForward() {
+  const port = await unusedPort();
+  const session = new IosSession(
+    {opts: {udid: 'test'}, isRealDevice: () => true} as never,
+    {dartVmServicePort: port},
+    noopLog as never,
+  );
+  const started = Promise.withResolvers<net.Server>();
+  mock.method(net.Server.prototype, 'listen', function (this: net.Server) {
+    started.resolve(this);
+    return this;
+  });
+  const pending = session.resolveVmServiceUrl();
+  const server = await started.promise;
+  return {session, server, pending};
+}
+
+it('cancels a pending listen during shutdown', {timeout: 3000}, async () => {
+  const {session, server, pending} = await pendingForward();
+  const close = mock.method(server, 'close');
+  await session.stop();
+  await assert.rejects(pending, /session was stopped/);
+  assert.equal(close.mock.callCount(), 1);
+  assert.equal(server.listenerCount('listening'), 0);
+});
+
+it('preserves the listen failure when shutdown races with the error handler', async () => {
+  const {session, server, pending} = await pendingForward();
+  const cause = new Error('EADDRINUSE');
+  server.emit('error', cause);
+  await session.stop();
+  await assert.rejects(pending, (e: Error) => e.cause === cause && /Cannot listen/.test(e.message));
+});
+
+it('does not forget a replacement server when the previous listen fails', async () => {
+  const {session, server, pending} = await pendingForward();
+  const replacement = net.createServer();
+  const close = mock.method(replacement, 'close');
+  server.emit('error', new Error('EACCES'));
+  Object.assign(session, {localServer: replacement});
+  await assert.rejects(pending, /EACCES/);
+  await session.stop();
+  assert.equal(close.mock.callCount(), 1);
+});
+
+it('rejects a URL if stopped after listening but before publishing it', async () => {
+  const {session, server, pending} = await pendingForward();
+  server.emit('listening');
+  await Promise.resolve();
+  await session.stop();
+  await assert.rejects(pending, /session was stopped/);
+});

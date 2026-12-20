@@ -237,7 +237,9 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
       if (this.localServer === server) {
         this.localServer = null;
       }
-      this.assertRunning();
+      if (e instanceof Error && e.name === 'AbortError') {
+        this.assertRunning();
+      }
       throw new Error(`Cannot listen on the local port ${localPort}. Original error: ${errorMessage(e)}`, {
         cause: e,
       });
