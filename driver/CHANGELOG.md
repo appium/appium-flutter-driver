@@ -1,3 +1,10 @@
+## [6.1.7](https://github.com/appium/appium-flutter-driver/compare/v6.1.6...v6.1.7) (2026-12-20)
+
+### Bug Fixes
+
+* **driver:** preserve reassigned Android port forwards ([#1047](https://github.com/appium/appium-flutter-driver/issues/1047)) ([d1391af](https://github.com/appium/appium-flutter-driver/commit/d1391afcc5ef37a6e1a0860f33816e85493ce114))
+* **driver:** retain the desktop VM URL during overlapping reconnects ([#1048](https://github.com/appium/appium-flutter-driver/issues/1048)) ([88b8e91](https://github.com/appium/appium-flutter-driver/commit/88b8e91acc722cd5abba7d980e128b50bf85da36))
+
 ## [6.1.6](https://github.com/appium/appium-flutter-driver/compare/v6.1.5...v6.1.6) (2026-12-20)
 
 ### Bug Fixes
