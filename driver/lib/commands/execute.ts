@@ -89,7 +89,12 @@ const commandHandlers: CommandMap = {
   forceGC: async (driver) => await getTransport(driver).forceGC(),
   checkHealth: async (driver) => (await driver._executeElementCommand('get_health')).status,
   // This is a discovery endpoint for external clients, not a socket health check.
-  getVMServiceUrl: async (driver) => (driver._transport?.vm ? driver._connectedVmServiceUrl : null),
+  getVMServiceUrl: async (driver) => {
+    if (!driver._transport?.vm?.isAttached) {
+      driver._connectedVmServiceUrl = null;
+    }
+    return driver._connectedVmServiceUrl;
+  },
   getLayerTree: async (driver, timeout?: number) =>
     (await driver._executeElementCommand('get_layer_tree', '', {timeout})).tree,
   getRenderTree: async (driver) => (await driver._executeElementCommand('get_render_tree')).tree,

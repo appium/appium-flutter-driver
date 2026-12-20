@@ -19,7 +19,7 @@ export abstract class VmTransport implements FlutterTransport, VmService {
 
   /** The endpoint stays attached while the socket reconnects. */
   public get isAttached(): boolean {
-    return this.socket !== null;
+    return this.socket !== null && !this.socket.isTerminal;
   }
 
   public get isolateId(): string | number {

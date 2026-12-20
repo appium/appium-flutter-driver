@@ -142,6 +142,11 @@ export class IsolateSocket extends EventEmitter {
     return !this.recovering && this.isOpen;
   }
 
+  /** True after disposal or after the last reconnect attempt has actually failed. */
+  public get isTerminal(): boolean {
+    return this.disposed;
+  }
+
   /** Closes the connection for good, without reconnecting, and fails the pending calls. */
   public dispose(): void {
     this.disposed = true;
@@ -256,7 +261,11 @@ export class IsolateSocket extends EventEmitter {
   }
 
   private scheduleReconnect() {
-    if (this.disposed || this.reconnects >= MAX_RECONNECTS) {
+    if (this.disposed) {
+      return;
+    }
+    if (this.reconnects >= MAX_RECONNECTS) {
+      this.dispose();
       return;
     }
     this.reconnects++;
