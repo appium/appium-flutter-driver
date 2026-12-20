@@ -1,3 +1,9 @@
+## [6.1.5](https://github.com/appium/appium-flutter-driver/compare/v6.1.4...v6.1.5) (2026-12-20)
+
+### Bug Fixes
+
+* **driver:** rediscover the Flutter isolate on automatic WebSocket reconnect ([#1041](https://github.com/appium/appium-flutter-driver/issues/1041)) ([2322999](https://github.com/appium/appium-flutter-driver/commit/2322999d89a03cbaaa4f5344f41133d490a40895))
+
 ## [6.1.4](https://github.com/appium/appium-flutter-driver/compare/v6.1.3...v6.1.4) (2026-12-19)
 
 ### Bug Fixes
