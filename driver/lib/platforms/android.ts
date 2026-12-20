@@ -23,8 +23,7 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
   public readonly label = 'Android';
   /** @inheritdoc */
   public readonly servesWebViewItself = false;
-  private readonly forwardedPorts = new Set<string>();
-  private readonly unverified = new Map<string, string>();
+  private readonly forwardedPorts = new Map<string, {serial?: string; remote: string}>();
   private readonly retryRemoval = new Set<string>();
   // Serialize replacements and shutdown so an old removal cannot race a new binding.
   private forwarding = Promise.resolve();
@@ -82,11 +81,8 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     this.stopLogMonitor();
     this.transport.dispose();
     await this.queueForwarding(async () => {
-      for (const [local, remote] of this.unverified) {
-        await this.checkFailedForward(local, remote);
-      }
-      for (const port of this.forwardedPorts) {
-        await this.removeForward(port);
+      for (const [port, binding] of this.forwardedPorts) {
+        await this.removeForward(port, binding);
       }
     });
   }
@@ -103,26 +99,6 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     }
   }
 
-  private async checkFailedForward(local: string, remote: string): Promise<void> {
-    const adb = this.native.adb;
-    try {
-      const matches = (await adb.getForwardList()).some((line) => {
-        const [serial, from, to] = line.trim().split(/\s+/);
-        return serial === adb.curDeviceId && from === `tcp:${local}` && to === `tcp:${remote}`;
-      });
-      if (matches) {
-        this.forwardedPorts.add(local);
-        await this.removeForward(local);
-      }
-      this.unverified.delete(local);
-    } catch (error) {
-      if (!this.stopped) {
-        this.unverified.set(local, remote);
-      }
-      this.log.warn(`Could not verify ADB forward tcp:${local}. It may still be active: ${errorMessage(error)}`);
-    }
-  }
-
   private assertRunning(): void {
     if (this.stopped) {
       throw new Error('The session was stopped while forwarding the Dart VM Service port');
@@ -132,30 +108,39 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
   private async replaceForward(local: string, remote: string): Promise<void> {
     this.assertRunning();
     const adb = this.native.adb;
+    const binding = {serial: adb.curDeviceId, remote};
     // A client timeout can follow a successful bind. Check ownership before removing
     // an ambiguous forward so we don't remove an unrelated listener on a busy port.
     try {
       await adb.forwardPort(local, remote);
     } catch (error) {
       if (!this.forwardedPorts.has(local)) {
-        await this.checkFailedForward(local, remote);
+        this.forwardedPorts.set(local, binding);
+        await this.removeForward(local, binding);
       }
       throw error;
     }
-    this.unverified.delete(local);
-    this.forwardedPorts.add(local);
+    this.forwardedPorts.set(local, binding);
     this.retryRemoval.delete(local);
     this.assertRunning();
-    for (const port of this.forwardedPorts) {
+    for (const [port, previous] of this.forwardedPorts) {
       if (port !== local) {
-        await this.removeForward(port);
+        await this.removeForward(port, previous);
       }
     }
   }
 
-  private async removeForward(port: string): Promise<void> {
+  private async removeForward(port: string, binding: {serial?: string; remote: string}): Promise<void> {
+    const adb = this.native.adb;
     try {
-      await this.native.adb.removePortForward(port);
+      // ADB can restart and another session can reuse the local port before cleanup.
+      const matches = (await adb.getForwardList()).some((line) => {
+        const [serial, from, to] = line.trim().split(/\s+/);
+        return serial === binding.serial && from === `tcp:${port}` && to === `tcp:${binding.remote}`;
+      });
+      if (matches) {
+        await adb.removePortForward(port);
+      }
     } catch (error) {
       const message = errorMessage(error);
       if (!/listener ['"]?tcp:\d+['"]? not found/i.test(message)) {

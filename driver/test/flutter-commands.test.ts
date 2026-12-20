@@ -844,6 +844,8 @@ describe('Flutter commands', () => {
           assert.equal(pkg, 'com.example.test');
           return [1234];
         },
+        curDeviceId: 'device',
+        getForwardList: async () => [],
         forwardPort: async (_local: string, _remote: string) => {},
       };
       const caps = {platformName: 'Android', appPackage: 'com.example.test', maxRetryCount: 1};
