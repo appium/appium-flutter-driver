@@ -91,7 +91,7 @@ export class IsolateSocket extends EventEmitter {
     this.connect();
   }
 
-  /** Sends a request and resolves with its result. The VM Service errors reject with the JSON-RPC error object. */
+  /** Fail fast during rediscovery. Client RPCs are never queued or replayed on a replacement connection. */
   public async call(method: string, params?: object, replyTimeout?: number): Promise<any> {
     if (this.recovering) {
       throw new DartVmConnectionClosedError(`The Dart VM is rediscovering isolates${this.disconnectDetails}`);
@@ -132,9 +132,14 @@ export class IsolateSocket extends EventEmitter {
     }
   }
 
+  /** Whether the transport is open, even if isolate discovery is still running. */
+  public get isOpen(): boolean {
+    return this.ws.readyState === WebSocket.OPEN;
+  }
+
   /** Whether the connection is open and any reconnect discovery has finished. */
   public get isConnected(): boolean {
-    return !this.recovering && this.ws.readyState === WebSocket.OPEN;
+    return !this.recovering && this.isOpen;
   }
 
   /** Closes the connection for good, without reconnecting, and fails the pending calls. */

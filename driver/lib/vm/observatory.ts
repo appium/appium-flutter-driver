@@ -1,8 +1,8 @@
 import type {EventEmitter} from 'node:events';
+import {setTimeout as delay} from 'node:timers/promises';
 import {URL} from 'node:url';
 
 import type {AppiumLogger} from '@appium/types';
-import {retryInterval} from 'asyncbox';
 
 import {errorMessage} from '../util/index.js';
 import {
@@ -27,7 +27,7 @@ const recoveryTimeoutMs = moduleCheckIntervalCount * moduleCheckIntervalMs + 500
 
 interface DiscoveryProbe {
   getVM: IsolateDiscovery['getVM'];
-  hasExtension: (id: string | number) => Promise<boolean>;
+  hasExtension: (id: string | number, secondary?: boolean) => Promise<boolean>;
   onMissingPreferred: () => void;
 }
 
@@ -62,7 +62,7 @@ async function selectFlutterDriverIsolate(
     if (candidate === preferred) {
       continue;
     }
-    if (!(await probe.hasExtension(candidate.id))) {
+    if (!(await probe.hasExtension(candidate.id, Boolean(preferred)))) {
       continue;
     }
     // e.g. 'isolates/2978358234363215' or '2978358234363215'
@@ -89,7 +89,7 @@ function instrumentSocketCall(driver: LogHost, socket: IsolateSocket) {
       if (e instanceof DartVmConnectionClosedError) {
         throw e;
       }
-      if (!socket.isConnected) {
+      if (!socket.isOpen) {
         throw new DartVmConnectionClosedError(`The Dart VM connection is closed${socket.disconnectDetails}`);
       }
       throw driver.log.errorWithException(e instanceof Error ? e : new Error(JSON.stringify(e)));
@@ -103,11 +103,9 @@ async function waitForDriverIsolate(
   isolateId: string | number | undefined,
   options: ConnectionOptions,
 ) {
-  // Check the requested or preferred isolate every poll. Back off other misses
-  // for two polls, but always check new IDs immediately and all IDs on the final pass.
+  // Back off only secondary candidates while the preferred isolate is present.
+  // On first attach or after it disappears, check every candidate on each poll.
   const nextProbe = new Map<string | number, number>();
-  const priorityId = options.preferredIsolateId ?? isolateId;
-  const priority = priorityId === undefined ? undefined : normalizeIsolateId(priorityId);
   let attempt = 0;
   const probe: DiscoveryProbe = {
     getVM: () => socket.getVM(),
@@ -118,39 +116,37 @@ async function waitForDriverIsolate(
         );
       }
     },
-    hasExtension: async (id) => {
-      if (attempt < (nextProbe.get(id) ?? 0) && attempt < moduleCheckIntervalCount) {
+    hasExtension: async (id, secondary = false) => {
+      if (secondary && attempt < (nextProbe.get(id) ?? 0) && attempt < moduleCheckIntervalCount) {
         return false;
       }
       const isolate = await socket.getIsolate(id);
       if (Array.isArray(isolate?.extensionRPCs) && isolate.extensionRPCs.includes('ext.flutter.driver')) {
         return true;
       }
-      if (normalizeIsolateId(id) !== priority) {
+      if (secondary) {
         nextProbe.set(id, attempt + 3);
       }
       return false;
     },
   };
-  const result = await retryInterval(moduleCheckIntervalCount, moduleCheckIntervalMs, async () => {
+  for (;;) {
     attempt++;
     try {
       return await selectFlutterDriverIsolate.call(driver, probe, isolateId, options.preferredIsolateId);
     } catch (error) {
-      // End this attempt immediately if the socket cannot answer discovery RPCs.
-      if (error instanceof DartVmConnectionClosedError || error instanceof ReplyTimeoutError) {
-        return error;
+      // A closed socket or a single discovery RPC timeout ends polling on this
+      // connection. During recovery the next try uses a new WebSocket.
+      if (
+        error instanceof DartVmConnectionClosedError ||
+        error instanceof ReplyTimeoutError ||
+        attempt >= moduleCheckIntervalCount
+      ) {
+        throw error;
       }
-      throw error;
+      await delay(moduleCheckIntervalMs);
     }
-  });
-  if (result instanceof Error) {
-    throw result;
   }
-  if (result === null) {
-    throw new Error('No Flutter driver isolate was selected');
-  }
-  return result;
 }
 
 class ConnectionAttempt {

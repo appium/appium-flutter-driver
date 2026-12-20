@@ -64,7 +64,7 @@ it('refreshes automatic isolate discovery until the UI isolate appears', async (
 
   assert.equal(socket?.isolateId, 'isolates/ui');
   assert.equal(vmRequests, 2);
-  assert.deepEqual(isolateRequests, ['isolates/background', 'isolates/ui']);
+  assert.deepEqual(isolateRequests, ['isolates/background', 'isolates/background', 'isolates/ui']);
 });
 
 it('checks only the explicitly configured isolate', async () => {
@@ -157,7 +157,7 @@ it('reselects the Flutter isolate before reopening and retries a dropped discove
   assert.equal((await client.executeSocketCommand({command: 'get_health'})).response, 'isolates/explicit');
 });
 
-it('prefers the current isolate and blocks commands during automatic discovery', {timeout: 6000}, async () => {
+it('prefers the current isolate and fails client RPCs fast during automatic discovery', {timeout: 6000}, async () => {
   socket = await connectSocket.call({log: noopLog}, url, {});
   const client = socket;
   const probe = Promise.withResolvers<void>();
@@ -173,6 +173,7 @@ it('prefers the current isolate and blocks commands during automatic discovery',
   }
   await probe.promise;
   try {
+    assert.equal(client.isOpen, true);
     assert.equal(client.isConnected, false);
     await assert.rejects(client.getVM(), /rediscovering.*WebSocket close/);
     await assert.rejects(client.getIsolate(client.isolateId), /rediscovering/);
@@ -241,7 +242,7 @@ it('retries an unresponsive replacement socket before the discovery deadline', {
   assert.match(warnings.join(' '), /No reply to getVM within 3000 ms/);
 });
 
-it('rechecks nonpreferred isolates after backing off during first attach', async () => {
+it('checks the only isolate again on the next poll during first attach', async () => {
   let checks = 0;
   server.register('getVM', () => {
     vmRequests++;
@@ -250,5 +251,29 @@ it('rechecks nonpreferred isolates after backing off during first attach', async
   server.register('getIsolate', () => ({extensionRPCs: ++checks === 1 ? [] : ['ext.flutter.driver']}));
   socket = await connectSocket.call({log: noopLog}, url, {});
   assert.equal(checks, 2);
-  assert.equal(vmRequests, 4);
+  assert.equal(vmRequests, 2);
+});
+
+it('backs off a secondary isolate only while the preferred isolate is present', async () => {
+  server.register('getVM', () => {
+    vmRequests++;
+    const isolates = [{id: 'isolates/secondary'}];
+    if (vmRequests < 3) {
+      isolates.push({id: 'isolates/preferred'});
+    }
+    return {isolates};
+  });
+  server.register('getIsolate', ({isolateId}) => {
+    isolateRequests.push(isolateId);
+    return {extensionRPCs: vmRequests === 3 ? ['ext.flutter.driver'] : []};
+  });
+  socket = await connectSocket.call({log: noopLog}, url, {}, {preferredIsolateId: 'isolates/preferred'});
+  assert.equal(socket.isolateId, 'isolates/secondary');
+  assert.equal(vmRequests, 3);
+  assert.deepEqual(isolateRequests, [
+    'isolates/preferred',
+    'isolates/secondary',
+    'isolates/preferred',
+    'isolates/secondary',
+  ]);
 });
