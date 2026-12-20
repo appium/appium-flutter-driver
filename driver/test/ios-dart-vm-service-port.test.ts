@@ -237,3 +237,22 @@ it('does not retry the device-log capture when the port is pinned', async () => 
   // The unfixed startup spends 5 x 2s retrying the log capture first
   assert.ok(Date.now() - started < 5000, `took ${Date.now() - started} ms`);
 });
+
+it('does not start a forwarding server when stopped during the port check', async (t) => {
+  const port = await unusedPort();
+  const session = new IosSession(
+    {opts: {udid: 'test'}, isRealDevice: () => true} as never,
+    {dartVmServicePort: port},
+    noopLog as never,
+  );
+  t.after(() => session.stop());
+  const pending = session.resolveVmServiceUrl();
+  await session.stop();
+  await assert.rejects(pending, /session was stopped/);
+  const probe = net.createServer();
+  await new Promise<void>((resolve, reject) => {
+    probe.once('error', reject);
+    probe.listen(port, '127.0.0.1', resolve);
+  });
+  probe.close();
+});

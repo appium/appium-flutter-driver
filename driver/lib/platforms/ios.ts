@@ -36,6 +36,7 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
   public readonly label = 'iOS';
   /** @inheritdoc */
   public readonly servesWebViewItself = true;
+  private readonly shutdown = new AbortController();
   private localServer: net.Server | null = null;
 
   /** Connects an iOS session to the Dart VM Service. */
@@ -119,6 +120,7 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
 
     this.log.info(`Running on iOS real device`);
     await this.forwardPort(localPort, Number(remotePort));
+    this.assertRunning();
     return urlObject.toJSON();
   }
 
@@ -149,6 +151,7 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
 
   /** Closes the local forwarding server, and stops the device log monitor and the VM connection. */
   public async stop(): Promise<void> {
+    this.shutdown.abort();
     this.stopLogMonitor();
     this.transport.dispose();
     this.localServer?.close();
@@ -182,9 +185,17 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
     }
   }
 
+  private assertRunning(): void {
+    if (this.shutdown.signal.aborted) {
+      throw new Error('The session was stopped while forwarding the Dart VM Service port');
+    }
+  }
+
   private async forwardPort(localPort: number, remotePort: number): Promise<void> {
     const udid = this.native.opts.udid!;
+    this.assertRunning();
     await this.requireFreePort(localPort);
+    this.assertRunning();
     const openSockets = new Set<net.Socket>();
     const server = net.createServer(async (localSocket) => {
       openSockets.add(localSocket);
@@ -217,13 +228,16 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
       remoteSocket.pipe(localSocket);
     });
     this.localServer = server;
-    const listeningPromise = once(server, 'listening');
+    const listeningPromise = once(server, 'listening', {signal: this.shutdown.signal});
     activeForwardingSockets.set(server, openSockets);
     server.listen(localPort);
     try {
       await listeningPromise;
     } catch (e) {
-      this.localServer = null;
+      if (this.localServer === server) {
+        this.localServer = null;
+      }
+      this.assertRunning();
       throw new Error(`Cannot listen on the local port ${localPort}. Original error: ${errorMessage(e)}`, {
         cause: e,
       });
