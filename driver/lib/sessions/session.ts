@@ -22,8 +22,8 @@ export const reConnectFlutterDriver = async function (
   try {
     await session.connect({clearLog});
   } catch (error) {
-    // A failed desktop replacement can leave the original connection serving commands.
-    if (this._platformSession === session && !session.transport.vm?.isConnected) {
+    // A failed desktop replacement can retain the original socket even during recovery.
+    if (this._platformSession === session && !session.transport.vm?.isAttached) {
       this._connectedVmServiceUrl = null;
     }
     throw error;

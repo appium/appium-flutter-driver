@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
+import {once} from 'node:events';
 import {afterEach, describe, it, mock} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
 
 import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
 
+import {FlutterDriver} from '../lib/driver.js';
 import {DesktopChromiumPlatform} from '../lib/platforms/desktop-chromium.js';
 import {NativeDesktopPlatform} from '../lib/platforms/native-desktop.js';
+import {reConnectFlutterDriver} from '../lib/sessions/session.js';
 import type {VmTransport} from '../lib/vm/vm-transport.js';
-import {FakeVmService, noopLog, tcpPort} from './server.js';
+import {asHost, FakeVmService, noopLog, tcpPort} from './server.js';
 
 const host = (features: string[] = []) => ({log: noopLog, isFeatureEnabled: (name: string) => features.includes(name)});
 
@@ -82,6 +86,81 @@ describe('NativeDesktopPlatform', () => {
       start({platformName: 'Mac', observatoryWsUri: 'ws://127.0.0.1:1/ws'}),
       (e: Error) => e instanceof errors.SessionNotCreatedError && /Cannot connect/.test(e.message),
     );
+  });
+
+  it('keeps the VM URL if a replacement fails during automatic recovery', {timeout: 6000}, async (t) => {
+    const server = new FakeVmService({host: '127.0.0.1', port: 0});
+    await once(server, 'listening');
+    const vm = {isolates: [{name: 'main', id: 'isolates/1'}]};
+    server.register('getVM', () => vm);
+    server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}));
+    const url = `ws://127.0.0.1:${tcpPort(server.wss)}/ws`;
+    const caps = {platformName: 'Mac', observatoryWsUri: url};
+    const {session} = await start(caps);
+    t.after(async () => {
+      await session.stop();
+      await server.close();
+    });
+    const driver = Object.assign(new FlutterDriver({}, false), {
+      _platformSession: session,
+      _connectedVmServiceUrl: url,
+    });
+    const socket = (session.transport as VmTransport).socket!;
+    const closed = once(socket, 'close');
+    const recovered = once(socket, 'open');
+    for (const peer of server.wss.clients) {
+      peer.terminate();
+    }
+    await closed;
+    // Fail just the explicit replacement, then allow the original socket to recover.
+    server.register('getVM', (_, peer) => {
+      server.register('getVM', () => vm);
+      peer.terminate();
+      return vm;
+    });
+    await assert.rejects(reConnectFlutterDriver.call(asHost(driver), caps), /Cannot connect/);
+    await recovered;
+    assert.deepEqual(await session.transport.vm!.getVM(), vm);
+    assert.equal(await driver.execute('flutter:getVMServiceUrl', []), url);
+  });
+
+  it('expires the VM URL only after the last automatic retry fails', {timeout: 12000}, async (t) => {
+    const server = new FakeVmService({host: '127.0.0.1', port: 0});
+    await once(server, 'listening');
+    server.register('getVM', () => ({isolates: [{name: 'main', id: 'isolates/1'}]}));
+    server.register('getIsolate', () => ({extensionRPCs: ['ext.flutter.driver']}));
+    const url = `ws://127.0.0.1:${tcpPort(server.wss)}/ws`;
+    const caps = {platformName: 'Mac', observatoryWsUri: url};
+    const {session} = await start(caps);
+    t.after(async () => {
+      await session.stop();
+      await server.close();
+    });
+    const driver = Object.assign(new FlutterDriver({}, false), {
+      _platformSession: session,
+      _connectedVmServiceUrl: url,
+    });
+    const socket = (session.transport as VmTransport).socket!;
+    const closed = once(socket, 'close');
+    for (const peer of server.wss.clients) {
+      peer.terminate();
+    }
+    await closed;
+    server.register('getVM', (_, peer) => {
+      peer.terminate();
+      return {};
+    });
+    await assert.rejects(reConnectFlutterDriver.call(asHost(driver), caps), /Cannot connect/);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await once(server, 'connection');
+      assert.equal(await driver.execute('flutter:getVMServiceUrl', []), url);
+    }
+    const deadline = Date.now() + 2000;
+    while (!socket.isTerminal && Date.now() < deadline) {
+      await delay(10);
+    }
+    assert.equal(await driver.execute('flutter:getVMServiceUrl', []), null);
+    assert.equal(driver._connectedVmServiceUrl, null);
   });
 
   it('connects, and disposes the socket when it stops', async () => {

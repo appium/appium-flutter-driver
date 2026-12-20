@@ -6,8 +6,9 @@ export interface DriverReply {
 
 /** The part of the Dart VM Service that the VM commands use. */
 export interface VmService {
-  /** Whether an attached socket is ready for commands, including after a failed replacement. */
-  readonly isConnected: boolean;
+  /** True while connected or recovering. Commands may still fail during recovery.
+   * False after detachment, disposal or exhaustion of all reconnect attempts. */
+  readonly isAttached: boolean;
   /** The isolate that serves the Flutter driver extension. */
   isolateId: string | number;
   /** Calls a VM Service method. */
