@@ -15,6 +15,11 @@ import type {
   StartedPlatform,
 } from './platform.js';
 
+interface ForwardBinding {
+  serial?: string;
+  remote: string;
+}
+
 const VM_SERVICE_PORT_EXTRA = `vm-service-port`;
 const DISABLE_SERVICE_AUTH_CODES_EXTRA = `disable-service-auth-codes`;
 
@@ -23,7 +28,7 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
   public readonly label = 'Android';
   /** @inheritdoc */
   public readonly servesWebViewItself = false;
-  private readonly forwardedPorts = new Map<string, {serial?: string; remote: string}>();
+  private readonly forwardedPorts = new Map<string, ForwardBinding[]>();
   private readonly retryRemoval = new Set<string>();
   // Serialize replacements and shutdown so an old removal cannot race a new binding.
   private forwarding = Promise.resolve();
@@ -114,13 +119,13 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     try {
       await adb.forwardPort(local, remote);
     } catch (error) {
-      if (!this.forwardedPorts.has(local)) {
-        this.forwardedPorts.set(local, binding);
-        await this.removeForward(local, binding);
-      }
+      // Either the previous target or the requested one can be live after a timeout.
+      const candidates = [...(this.forwardedPorts.get(local) ?? []), binding];
+      this.forwardedPorts.set(local, candidates);
+      await this.removeForward(local, candidates);
       throw error;
     }
-    this.forwardedPorts.set(local, binding);
+    this.forwardedPorts.set(local, [binding]);
     this.retryRemoval.delete(local);
     this.assertRunning();
     for (const [port, previous] of this.forwardedPorts) {
@@ -130,16 +135,21 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     }
   }
 
-  private async removeForward(port: string, binding: {serial?: string; remote: string}): Promise<void> {
+  private async removeForward(port: string, candidates: ForwardBinding[]): Promise<void> {
     const adb = this.native.adb;
     try {
       // ADB can restart and another session can reuse the local port before cleanup.
-      const matches = (await adb.getForwardList()).some((line) => {
-        const [serial, from, to] = line.trim().split(/\s+/);
-        return serial === binding.serial && from === `tcp:${port}` && to === `tcp:${binding.remote}`;
-      });
-      if (matches) {
+      const lines = await adb.getForwardList();
+      const match = candidates.find(({serial, remote}) =>
+        lines.some((line) => {
+          const [device, from, to] = line.trim().split(/\s+/);
+          return device === serial && from === `tcp:${port}` && to === `tcp:${remote}`;
+        }),
+      );
+      if (match && match.serial === adb.curDeviceId) {
         await adb.removePortForward(port);
+      } else if (match || candidates.some(({serial}) => !serial)) {
+        this.log.warn(`Skipping cleanup of ADB forward tcp:${port}: device serial is unknown or has changed`);
       }
     } catch (error) {
       const message = errorMessage(error);

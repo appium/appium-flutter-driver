@@ -255,3 +255,52 @@ it('leaves reassigned forwards alone on replacement and shutdown', async () => {
   await session.stop();
   assert.equal(adb.removePortForward.mock.callCount(), 0);
 });
+
+for (const serial of [undefined, 'device']) {
+  it(`skips cleanup and warns when the device serial is ${serial ? 'changed' : 'missing'}`, async () => {
+    const warn = mock.fn((_message: string) => {});
+    const adb = {
+      curDeviceId: serial,
+      forwardPort: async () => {},
+      getForwardList: async () => {
+        adb.curDeviceId = 'other';
+        return ['device tcp:33001 tcp:33001'];
+      },
+      removePortForward: mock.fn(async () => {}),
+    };
+    const session = new AndroidSession(
+      {adb} as never,
+      {observatoryWsUri: 'ws://localhost:33001/ws', skipPortForward: false},
+      {warn} as never,
+    );
+    await session.resolveVmServiceUrl();
+    await session.stop();
+    assert.equal(adb.removePortForward.mock.callCount(), 0);
+    assert.match(warn.mock.calls[0].arguments[0], /serial/);
+  });
+}
+
+for (const target of ['40000', '40001', '40002']) {
+  it(`checks the actual target ${target} after a fixed-port rebind times out`, async () => {
+    const adb = {
+      curDeviceId: 'device',
+      forwardPort: async (_local: string, remote: string) => {
+        if (remote === '40001') {
+          throw new Error('timeout');
+        }
+      },
+      getForwardList: async () => [`device tcp:8888 tcp:${target}`],
+      removePortForward: mock.fn(async (_port: string) => {}),
+    };
+    const caps = {observatoryWsUri: 'ws://localhost:40000/ws', skipPortForward: false, forwardingPort: 8888};
+    const session = new AndroidSession({adb} as never, caps, new FlutterDriver({}, false).log);
+    await session.resolveVmServiceUrl();
+    caps.observatoryWsUri = 'ws://localhost:40001/ws';
+    await assert.rejects(session.resolveVmServiceUrl(), /timeout/);
+    await session.stop();
+    assert.deepEqual(
+      adb.removePortForward.mock.calls.map((c) => c.arguments),
+      target === '40002' ? [] : [['8888']],
+    );
+  });
+}
