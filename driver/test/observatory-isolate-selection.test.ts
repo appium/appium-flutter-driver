@@ -3,6 +3,7 @@ import {createServer} from 'node:http';
 import {afterEach, beforeEach, it} from 'node:test';
 
 import {IosSession} from '../lib/platforms/ios.js';
+import {errorMessage} from '../lib/util/index.js';
 import type {IsolateSocket} from '../lib/vm/isolate_socket.js';
 import {connectSocket} from '../lib/vm/observatory.js';
 import {FakeVmService, noopLog, tcpPort} from './server.js';
@@ -131,4 +132,148 @@ it('logs the handshake status and network error code without the VM authenticati
   await assert.rejects(connectSocket.call(driver, endpoint, {}), /Cannot connect/);
   assert.match(messages.join(' '), /ECONNREFUSED/);
   assert.ok(messages.every((message) => !message.includes('test-auth-marker')));
+});
+
+it('reselects the Flutter isolate before reopening and retries a dropped discovery', {timeout: 8000}, async () => {
+  const warnings: string[] = [];
+  socket = await connectSocket.call({log: {...noopLog, warn: (m: string) => warnings.push(m)} as never}, url, {});
+  const client = socket;
+  let attempts = 0;
+  server.register('getVM', (_, peer) => {
+    if (++attempts === 1) {
+      peer.terminate();
+      return;
+    }
+    return {isolates: [{id: 'isolates/explicit', name: 'main'}]};
+  });
+  server.register('ext.flutter.driver', ({isolateId}) => ({isError: false, response: isolateId}));
+  const ready = new Promise<void>((resolve) => client.once('open', resolve));
+  for (const peer of server.wss.clients) {
+    peer.terminate();
+  }
+  await ready;
+  assert.equal(attempts, 2);
+  assert.match(warnings.join(' '), /discovery after reconnect.*closed/i);
+  assert.equal((await client.executeSocketCommand({command: 'get_health'})).response, 'isolates/explicit');
+});
+
+it('prefers the current isolate and fails client RPCs fast during automatic discovery', {timeout: 6000}, async () => {
+  socket = await connectSocket.call({log: noopLog}, url, {});
+  const client = socket;
+  const probe = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  server.register('getVM', async () => {
+    probe.resolve();
+    await release.promise;
+    return {isolates: [{id: 'isolates/explicit'}, {id: 'isolates/ui'}]};
+  });
+  const ready = new Promise<void>((resolve) => client.once('open', resolve));
+  for (const peer of server.wss.clients) {
+    peer.terminate();
+  }
+  await probe.promise;
+  try {
+    assert.equal(client.isOpen, true);
+    assert.equal(client.isConnected, false);
+    await assert.rejects(client.getVM(), /rediscovering.*WebSocket close/);
+    await assert.rejects(client.getIsolate(client.isolateId), /rediscovering/);
+    await assert.rejects(client.executeSocketCommand({command: 'get_health'}), /rediscovering/);
+  } finally {
+    release.resolve();
+  }
+  await ready;
+  assert.equal(client.isConnected, true);
+  assert.equal(client.isolateId, 'isolates/ui');
+});
+
+it('waits on the same replacement connection for a late Flutter extension', {timeout: 6000}, async () => {
+  socket = await connectSocket.call({log: noopLog}, url, {});
+  let connections = 0;
+  server.on('connection', () => connections++);
+  let probes = 0;
+  server.register('getVM', () => ({isolates: ++probes === 1 ? [] : [{id: 'isolates/ui'}]}));
+  const ready = new Promise<void>((resolve) => socket?.once('open', resolve));
+  for (const peer of server.wss.clients) {
+    peer.terminate();
+  }
+  await ready;
+  assert.equal(connections, 1);
+  assert.equal(probes, 2);
+  assert.equal(socket.isolateId, 'isolates/ui');
+});
+
+it('rechecks a known isolate when its extension registers late', {timeout: 6000}, async () => {
+  socket = await connectSocket.call({log: noopLog}, url, {});
+  const client = socket;
+  let probes = 0;
+  let checks = 0;
+  server.register('getVM', () => {
+    probes++;
+    return {isolates: [{id: 'isolates/ui'}]};
+  });
+  server.register('getIsolate', () => ({extensionRPCs: ++checks === 1 ? [] : ['ext.flutter.driver']}));
+  const ready = new Promise<void>((resolve) => client.once('open', resolve));
+  for (const peer of server.wss.clients) {
+    peer.terminate();
+  }
+  await ready;
+  assert.equal(probes, 2);
+  assert.equal(checks, 2);
+  assert.equal(client.isolateId, 'isolates/ui');
+});
+
+it('reports JSON-RPC messages without serializing arbitrary data', () => {
+  assert.equal(errorMessage({code: 105, message: 'Isolate must be runnable', data: {}}), 'Isolate must be runnable');
+});
+
+it('retries an unresponsive replacement socket before the discovery deadline', {timeout: 10000}, async () => {
+  const warnings: string[] = [];
+  const log = {...noopLog, warn: (msg: string) => warnings.push(msg)};
+  socket = await connectSocket.call({log: log as never}, url, {});
+  const client = socket;
+  let attempts = 0;
+  server.register('getVM', () => (++attempts === 1 ? new Promise(() => {}) : {isolates: [{id: 'isolates/ui'}]}));
+  const ready = new Promise<void>((resolve) => client.once('open', resolve));
+  for (const peer of server.wss.clients) {
+    peer.terminate();
+  }
+  await ready;
+  assert.equal(attempts, 2);
+  assert.match(warnings.join(' '), /No reply to getVM within 3000 ms/);
+});
+
+it('checks the only isolate again on the next poll during first attach', async () => {
+  let checks = 0;
+  server.register('getVM', () => {
+    vmRequests++;
+    return {isolates: [{id: 'isolates/background'}]};
+  });
+  server.register('getIsolate', () => ({extensionRPCs: ++checks === 1 ? [] : ['ext.flutter.driver']}));
+  socket = await connectSocket.call({log: noopLog}, url, {});
+  assert.equal(checks, 2);
+  assert.equal(vmRequests, 2);
+});
+
+it('backs off a secondary isolate only while the preferred isolate is present', async () => {
+  server.register('getVM', () => {
+    vmRequests++;
+    const isolates = [{id: 'isolates/secondary'}];
+    if (vmRequests < 3) {
+      isolates.push({id: 'isolates/preferred'});
+    }
+    return {isolates};
+  });
+  server.register('getIsolate', ({isolateId}) => {
+    isolateRequests.push(isolateId);
+    return {extensionRPCs: vmRequests === 3 ? ['ext.flutter.driver'] : []};
+  });
+  socket = await connectSocket.call({log: noopLog}, url, {}, {preferredIsolateId: 'isolates/preferred'});
+  assert.equal(socket.isolateId, 'isolates/secondary');
+  assert.equal(vmRequests, 3);
+  assert.deepEqual(isolateRequests, [
+    'isolates/preferred',
+    'isolates/secondary',
+    'isolates/preferred',
+    'isolates/secondary',
+  ]);
 });

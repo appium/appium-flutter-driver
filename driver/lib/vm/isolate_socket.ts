@@ -18,6 +18,9 @@ export interface VMInfo {
   isolates?: IsolateRef[];
 }
 
+/** Metadata RPCs bound to a single connection, available before public commands resume. */
+export type IsolateDiscovery = Pick<IsolateSocket, 'getVM' | 'getIsolate'>;
+
 export interface IsolateInfo {
   extensionRPCs?: string[] | null;
 }
@@ -49,6 +52,7 @@ export class ReplyTimeoutError extends Error {
 /** How the connection is retried after it drops unexpectedly. */
 const RECONNECT_INTERVAL_MS = 1000;
 const MAX_RECONNECTS = 5;
+const DISCOVERY_RPC_TIMEOUT_MS = 3000;
 
 interface PendingCall {
   resolve: (value: any) => void;
@@ -62,6 +66,12 @@ interface PendingCall {
  */
 export class IsolateSocket extends EventEmitter {
   public isolateId: number | string = 0;
+  /**
+   * Return the selected isolate ID before reopening. Rejection closes this connection
+   * and spends a retry. Without a hook, the socket reopens immediately.
+   */
+  public onReconnect?: (discovery: IsolateDiscovery) => Promise<string | number>;
+
   private transportErrorCode?: string;
   private closeCode?: number;
   private ws!: WebSocket;
@@ -69,6 +79,7 @@ export class IsolateSocket extends EventEmitter {
   private nextId = 1;
   private disposed = false;
   private reconnects = 0;
+  private recovering = false;
   /** Whether the current connection has been open: the causes of a failed reconnect are not recorded. */
   private opened = false;
   private reconnectTimer?: NodeJS.Timeout;
@@ -80,27 +91,12 @@ export class IsolateSocket extends EventEmitter {
     this.connect();
   }
 
-  /** Sends a request and resolves with its result. The VM Service errors reject with the JSON-RPC error object. */
+  /** Fail fast during rediscovery. Client RPCs are never queued or replayed on a replacement connection. */
   public async call(method: string, params?: object, replyTimeout?: number): Promise<any> {
-    if (!this.isConnected) {
-      throw new DartVmConnectionClosedError(`The Dart VM connection is closed${this.disconnectDetails}`);
+    if (this.recovering) {
+      throw new DartVmConnectionClosedError(`The Dart VM is rediscovering isolates${this.disconnectDetails}`);
     }
-    const id = this.nextId++;
-    return await new Promise((resolve, reject) => {
-      const timer =
-        replyTimeout === undefined
-          ? undefined
-          : setTimeout(() => {
-              this.pending.delete(id);
-              reject(new ReplyTimeoutError());
-            }, replyTimeout);
-      this.pending.set(id, {resolve, reject, timer});
-      this.ws.send(JSON.stringify({jsonrpc: '2.0', method, params, id}), (err) => {
-        if (err) {
-          this.settle(id)?.reject(err);
-        }
-      });
-    });
+    return this.request(this.ws, method, params, replyTimeout);
   }
 
   get disconnectDetails(): string {
@@ -122,11 +118,6 @@ export class IsolateSocket extends EventEmitter {
     return this.call(`getIsolate`, {isolateId: `${isolateId}`});
   }
 
-  public async hasFlutterDriverExtension(isolateId: string | number): Promise<boolean> {
-    const isolate = await this.getIsolate(isolateId);
-    return Array.isArray(isolate?.extensionRPCs) && isolate.extensionRPCs.includes(`ext.flutter.driver`);
-  }
-
   public async executeSocketCommand(args: ExecuteArgs, replyTimeout?: number) {
     try {
       return (await this.call('ext.flutter.driver', {...args, isolateId: this.isolateId}, replyTimeout)) as {
@@ -141,9 +132,14 @@ export class IsolateSocket extends EventEmitter {
     }
   }
 
-  /** Whether the Dart VM connection is open. */
-  public get isConnected(): boolean {
+  /** Whether the transport is open, even if isolate discovery is still running. */
+  public get isOpen(): boolean {
     return this.ws.readyState === WebSocket.OPEN;
+  }
+
+  /** Whether the connection is open and any reconnect discovery has finished. */
+  public get isConnected(): boolean {
+    return !this.recovering && this.isOpen;
   }
 
   /** Closes the connection for good, without reconnecting, and fails the pending calls. */
@@ -164,15 +160,76 @@ export class IsolateSocket extends EventEmitter {
     this.dispose();
   }
 
+  private async request(ws: WebSocket, method: string, params?: object, replyTimeout?: number): Promise<any> {
+    if (ws !== this.ws || this.disposed || ws.readyState !== WebSocket.OPEN) {
+      throw new DartVmConnectionClosedError(`The Dart VM connection is closed${this.disconnectDetails}`);
+    }
+    const id = this.nextId++;
+    return await new Promise((resolve, reject) => {
+      const timer =
+        replyTimeout === undefined
+          ? undefined
+          : setTimeout(() => {
+              this.pending.delete(id);
+              reject(new ReplyTimeoutError(`No reply to ${method} within ${replyTimeout} ms`));
+            }, replyTimeout);
+      this.pending.set(id, {resolve, reject, timer});
+      ws.send(JSON.stringify({jsonrpc: '2.0', method, params, id}), (err) => {
+        if (err) {
+          this.settle(id)?.reject(err);
+        }
+      });
+    });
+  }
+
+  private async rediscover(ws: WebSocket, discover: NonNullable<IsolateSocket['onReconnect']>) {
+    this.recovering = true;
+    try {
+      const id = await discover({
+        getVM: () => this.request(ws, 'getVM', undefined, DISCOVERY_RPC_TIMEOUT_MS),
+        getIsolate: (isolateId) =>
+          this.request(ws, 'getIsolate', {isolateId: String(isolateId)}, DISCOVERY_RPC_TIMEOUT_MS),
+      });
+      if (ws === this.ws && !this.disposed && ws.readyState === WebSocket.OPEN) {
+        this.isolateId = id;
+        return true;
+      }
+    } catch {
+      // The discovery owner logs the failure before rejecting.
+      ws.terminate();
+    } finally {
+      if (ws === this.ws) {
+        this.recovering = false;
+      }
+    }
+    return false;
+  }
+
   private connect() {
     const ws = new WebSocket(this.address);
+    this.recovering = false;
     this.ws = ws;
-    ws.on('open', () => {
+    ws.on('open', async () => {
+      if (this.reconnects && this.onReconnect && !(await this.rediscover(ws, this.onReconnect))) {
+        return;
+      }
+      if (this.disposed || ws !== this.ws || !this.isConnected) {
+        return;
+      }
       this.transportErrorCode = undefined;
       this.closeCode = undefined;
       this.reconnects = 0;
       this.opened = true;
-      this.emit('open');
+      try {
+        this.emit('open');
+      } catch (error) {
+        // The internal transport error recorder does not report listener failures.
+        if (this.listeners('error').some((listener) => listener !== this.recordTransportError)) {
+          this.emit('error', {message: String(error), error});
+        } else {
+          process.emitWarning(`Dart VM open listener failed: ${String(error)}`);
+        }
+      }
     });
     ws.on('message', (data) => this.onMessage(data));
     // An error is reported to the listeners only: a disposed socket must not throw for a late one
@@ -188,9 +245,10 @@ export class IsolateSocket extends EventEmitter {
       // A failed reconnect says nothing new: keep the cause of the drop it follows
       const failedReconnect = !this.opened && this.reconnects > 0;
       this.opened = false;
+      this.recovering = false;
+      this.closeCode = failedReconnect ? this.closeCode : code;
+      this.rejectPendingCalls();
       if (!failedReconnect) {
-        this.closeCode = code;
-        this.rejectPendingCalls();
         this.emit('close', code);
       }
       this.scheduleReconnect();
