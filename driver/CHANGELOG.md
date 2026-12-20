@@ -1,3 +1,9 @@
+## [6.1.6](https://github.com/appium/appium-flutter-driver/compare/v6.1.5...v6.1.6) (2026-12-20)
+
+### Bug Fixes
+
+* **driver:** prevent iOS port forwarding after session shutdown ([#1049](https://github.com/appium/appium-flutter-driver/issues/1049)) ([a7a9367](https://github.com/appium/appium-flutter-driver/commit/a7a93678d7f0cf90a7d9dbb9766aaa5075f890ec))
+
 ## [6.1.5](https://github.com/appium/appium-flutter-driver/compare/v6.1.4...v6.1.5) (2026-12-20)
 
 ### Bug Fixes
