@@ -122,7 +122,7 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
       // Either the previous target or the requested one can be live after a timeout.
       const candidates = [...(this.forwardedPorts.get(local) ?? []), binding];
       this.forwardedPorts.set(local, candidates);
-      await this.removeForward(local, candidates);
+      await this.removeForward(local, candidates, binding);
       throw error;
     }
     this.forwardedPorts.set(local, [binding]);
@@ -135,7 +135,11 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     }
   }
 
-  private async removeForward(port: string, candidates: ForwardBinding[]): Promise<void> {
+  private async removeForward(
+    port: string,
+    candidates: ForwardBinding[],
+    failedAttempt?: ForwardBinding,
+  ): Promise<void> {
     const adb = this.native.adb;
     try {
       // ADB can restart and another session can reuse the local port before cleanup.
@@ -146,6 +150,13 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
           return device === serial && from === `tcp:${port}` && to === `tcp:${remote}`;
         }),
       );
+      // Candidates are ordered oldest first, so an unchanged target stays usable
+      // even if the failed request was for the same remote port.
+      if (failedAttempt && match && match !== failedAttempt) {
+        this.forwardedPorts.set(port, [match]);
+        this.retryRemoval.delete(port);
+        return;
+      }
       if (match && match.serial === adb.curDeviceId) {
         await adb.removePortForward(port);
       } else if (match || candidates.some(({serial}) => !serial)) {

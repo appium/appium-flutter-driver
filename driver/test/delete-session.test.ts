@@ -297,6 +297,7 @@ for (const target of ['40000', '40001', '40002']) {
     await session.resolveVmServiceUrl();
     caps.observatoryWsUri = 'ws://localhost:40001/ws';
     await assert.rejects(session.resolveVmServiceUrl(), /timeout/);
+    assert.equal(adb.removePortForward.mock.callCount(), target === '40001' ? 1 : 0);
     await session.stop();
     assert.deepEqual(
       adb.removePortForward.mock.calls.map((c) => c.arguments),
