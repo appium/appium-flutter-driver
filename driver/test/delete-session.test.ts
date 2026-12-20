@@ -5,12 +5,19 @@ import {it, mock} from 'node:test';
 import {FlutterDriver} from '../lib/driver.js';
 import {AndroidSession} from '../lib/platforms/android.js';
 
+function forwards(...ports: string[]) {
+  return {
+    curDeviceId: 'device',
+    getForwardList: async () => ports.map((port) => `device tcp:${port} tcp:${port}`),
+  };
+}
+
 // An Android session that forwarded a port for the Dart VM service.
 async function androidSession(removePortForward: () => Promise<void>) {
   const warnings: string[] = [];
   const proxydriver = {
     eventEmitter: new EventEmitter(),
-    adb: {forwardPort: async () => {}, removePortForward: mock.fn(removePortForward)},
+    adb: {...forwards('51234'), forwardPort: async () => {}, removePortForward: mock.fn(removePortForward)},
     deleteSession: mock.fn(async () => {}),
   };
   const driver = new FlutterDriver({}, false);
@@ -60,7 +67,11 @@ it('releases replaced forwards and never removes a port that failed to forward',
   const removed: string[] = [];
   const adb = {
     curDeviceId: 'device',
-    getForwardList: async () => ['other tcp:33003 tcp:33003'],
+    getForwardList: async () => [
+      'device tcp:33001 tcp:33001',
+      'device tcp:33002 tcp:33002',
+      'other tcp:33003 tcp:33003',
+    ],
     forwardPort: async (port: string) => {
       if (port === '33003') {
         throw new Error('busy');
@@ -84,7 +95,7 @@ it('releases replaced forwards and never removes a port that failed to forward',
 
 it('removes a forward that finishes after stop', async () => {
   const pending = Promise.withResolvers<void>();
-  const adb = {forwardPort: () => pending.promise, removePortForward: mock.fn(async () => {})};
+  const adb = {...forwards('33001'), forwardPort: () => pending.promise, removePortForward: mock.fn(async () => {})};
   const session = new AndroidSession(
     {adb} as never,
     {observatoryWsUri: 'ws://localhost:33001/ws', skipPortForward: false},
@@ -103,6 +114,7 @@ it('shares in-flight cleanup with stop and does not connect after teardown', asy
   const started = Promise.withResolvers<void>();
   const removed: string[] = [];
   const adb = {
+    ...forwards('33001', '33002'),
     forwardPort: async () => {},
     removePortForward: async (port: string) => {
       removed.push(port);
@@ -128,6 +140,7 @@ it('forgets missing listeners and bounds retries for other ADB failures', async 
   const attempts: string[] = [];
   const warnings: string[] = [];
   const adb = {
+    ...forwards('33001', '33002', '33003', '33004', '33005'),
     forwardPort: async () => {},
     removePortForward: async (port: string) => {
       attempts.push(port);
@@ -178,6 +191,7 @@ it('serializes A to B to A when removing the first binding is slow', async () =>
   const release = Promise.withResolvers<void>();
   const calls: string[] = [];
   const adb = {
+    ...forwards('33001', '33002'),
     forwardPort: async (port: string) => {
       calls.push('bind ' + port);
     },
@@ -225,3 +239,69 @@ it('rechecks an ambiguous binding at shutdown when ADB was unavailable', async (
   await session.stop();
   assert.equal(adb.removePortForward.mock.callCount(), 1);
 });
+
+it('leaves reassigned forwards alone on replacement and shutdown', async () => {
+  const adb = {
+    curDeviceId: 'device',
+    forwardPort: async () => {},
+    getForwardList: async () => ['device tcp:33001 tcp:44001', 'other tcp:33002 tcp:33002'],
+    removePortForward: mock.fn(async () => {}),
+  };
+  const caps = {observatoryWsUri: 'ws://localhost:33001/ws', skipPortForward: false};
+  const session = new AndroidSession({adb} as never, caps, new FlutterDriver({}, false).log);
+  await session.resolveVmServiceUrl();
+  caps.observatoryWsUri = 'ws://localhost:33002/ws';
+  await session.resolveVmServiceUrl();
+  await session.stop();
+  assert.equal(adb.removePortForward.mock.callCount(), 0);
+});
+
+for (const serial of [undefined, 'device']) {
+  it(`skips cleanup and warns when the device serial is ${serial ? 'changed' : 'missing'}`, async () => {
+    const warn = mock.fn((_message: string) => {});
+    const adb = {
+      curDeviceId: serial,
+      forwardPort: async () => {},
+      getForwardList: async () => {
+        adb.curDeviceId = 'other';
+        return ['device tcp:33001 tcp:33001'];
+      },
+      removePortForward: mock.fn(async () => {}),
+    };
+    const session = new AndroidSession(
+      {adb} as never,
+      {observatoryWsUri: 'ws://localhost:33001/ws', skipPortForward: false},
+      {warn} as never,
+    );
+    await session.resolveVmServiceUrl();
+    await session.stop();
+    assert.equal(adb.removePortForward.mock.callCount(), 0);
+    assert.match(warn.mock.calls[0].arguments[0], /serial/);
+  });
+}
+
+for (const target of ['40000', '40001', '40002']) {
+  it(`checks the actual target ${target} after a fixed-port rebind times out`, async () => {
+    const adb = {
+      curDeviceId: 'device',
+      forwardPort: async (_local: string, remote: string) => {
+        if (remote === '40001') {
+          throw new Error('timeout');
+        }
+      },
+      getForwardList: async () => [`device tcp:8888 tcp:${target}`],
+      removePortForward: mock.fn(async (_port: string) => {}),
+    };
+    const caps = {observatoryWsUri: 'ws://localhost:40000/ws', skipPortForward: false, forwardingPort: 8888};
+    const session = new AndroidSession({adb} as never, caps, new FlutterDriver({}, false).log);
+    await session.resolveVmServiceUrl();
+    caps.observatoryWsUri = 'ws://localhost:40001/ws';
+    await assert.rejects(session.resolveVmServiceUrl(), /timeout/);
+    assert.equal(adb.removePortForward.mock.callCount(), target === '40001' ? 1 : 0);
+    await session.stop();
+    assert.deepEqual(
+      adb.removePortForward.mock.calls.map((c) => c.arguments),
+      target === '40002' ? [] : [['8888']],
+    );
+  });
+}

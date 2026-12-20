@@ -46,7 +46,12 @@ const isListening = (port: number) =>
 it('releases the Android port forward and the log monitor when the VM connection fails at startup', async () => {
   const port = await unusedPort();
   const {logs, announce} = announcedLog(port);
-  const adb = {forwardPort: mock.fn(async () => {}), removePortForward: mock.fn(async () => {})};
+  const adb = {
+    curDeviceId: 'device',
+    getForwardList: async () => [`device tcp:${port} tcp:${port}`],
+    forwardPort: mock.fn(async () => {}),
+    removePortForward: mock.fn(async () => {}),
+  };
   const remove = mock.method(AndroidUiautomator2Driver.prototype, 'deleteSession', async () => {});
   mock.method(AndroidUiautomator2Driver.prototype, 'createSession', async function (this: any) {
     this.adb = adb;
