@@ -73,7 +73,7 @@
   },
   "optionalDependencies": {
     "@appium/coresim": "^2.2.1",
-    "appium-adb": "^17.3.3",
+    "appium-adb": "^18.0.0",
     "appium-ios-remotexpc": "^6.2.6"
   },
   "engines": {
