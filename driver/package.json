@@ -43,7 +43,7 @@
     "clean-dependency": "rm -rf node_modules && rm -f package-lock.json"
   },
   "dependencies": {
-    "appium-android-driver": "^16.1.4",
+    "appium-android-driver": "^17.0.0",
     "appium-chromedriver": "^11.2.7",
     "appium-ios-remotexpc": "^6.2.5",
     "appium-uiautomator2-driver": "^10.4.1",
