@@ -14,12 +14,12 @@ export const setContext = async function (this: FlutterDriverHost, context: stri
     throw new errors.UnsupportedOperationError('Desktop sessions only support the FLUTTER context');
   }
   if ([FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME].includes(context)) {
-    this._proxyWebViewActive = false;
     // Set 'native context' when flutter driver sets the context to FLUTTER_CONTEXT_NAME
     if (this._proxydriver) {
       this.log.debug(`Setting downstream drier context to '${NATIVE_CONTEXT_NAME}' in context '${context}'.`);
       await this._proxydriver.setContext(NATIVE_CONTEXT_NAME);
     }
+    this._proxyWebViewActive = false;
   } else {
     // this case may be 'webview'
     if (this._proxydriver) {

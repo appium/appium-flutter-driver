@@ -1330,6 +1330,33 @@ describe('Flutter commands', () => {
       await assert.rejects(setContext.call(desktopDriver, 'WEBVIEW_1'), errors.UnsupportedOperationError);
     });
 
+    for (const target of [FLUTTER_CONTEXT_NAME, NATIVE_CONTEXT_NAME]) {
+      it(`keeps WebView routing when switching to ${target} fails and clears it on retry`, async () => {
+        const driver = new FlutterDriver({}, false);
+        const failure = new Error('Native context unavailable');
+        let failSwitch = true;
+        driver._proxydriver = {
+          async setContext(name: string) {
+            if (name === NATIVE_CONTEXT_NAME && failSwitch) {
+              throw failure;
+            }
+          },
+        } as FlutterDriver['_proxydriver'];
+
+        await driver.setContext('WEBVIEW_1');
+        await assert.rejects(driver.setContext(target), failure);
+        assert.equal(await driver.getCurrentContext(), 'WEBVIEW_1');
+        assert.equal(driver.canProxy(), true);
+        assert.equal(driver.proxyActive(), true);
+
+        failSwitch = false;
+        await driver.setContext(target);
+        assert.equal(await driver.getCurrentContext(), target);
+        assert.equal(driver.canProxy(), false);
+        assert.equal(driver.proxyActive(), false);
+      });
+    }
+
     it('driverShouldDoProxyCmd only proxies non-context commands outside FLUTTER context', () => {
       const driver = {
         _currentContext: FLUTTER_CONTEXT_NAME,
