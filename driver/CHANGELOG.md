@@ -1,3 +1,9 @@
+## [6.1.8](https://github.com/appium/appium-flutter-driver/compare/v6.1.7...v6.1.8) (2026-12-22)
+
+### Bug Fixes
+
+* **driver:** keep WebView proxy routing when a context switch fails ([#1052](https://github.com/appium/appium-flutter-driver/issues/1052)) ([b6fa3a0](https://github.com/appium/appium-flutter-driver/commit/b6fa3a051b59cc3e9c8830dd92932815b384184b))
+
 ## [6.1.7](https://github.com/appium/appium-flutter-driver/compare/v6.1.6...v6.1.7) (2026-12-20)
 
 ### Bug Fixes
