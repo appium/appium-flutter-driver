@@ -9,7 +9,7 @@ import {XCUITestDriver} from 'appium-xcuitest-driver';
 import {AndroidPlatform, AndroidSession} from '../lib/platforms/android.js';
 import {deviceTools} from '../lib/platforms/ios-device.js';
 import {IosPlatform} from '../lib/platforms/ios.js';
-import {noopLog, tcpPort} from './server.js';
+import {noopLog, tcpPort, withForward} from './server.js';
 
 const w3cCaps = () => ({alwaysMatch: {}, firstMatch: [{}]}) as never;
 
@@ -54,7 +54,7 @@ it('releases the Android port forward and the log monitor when the VM connection
   };
   const remove = mock.method(AndroidUiautomator2Driver.prototype, 'deleteSession', async () => {});
   mock.method(AndroidUiautomator2Driver.prototype, 'createSession', async function (this: any) {
-    this.adb = adb;
+    this.adb = withForward(adb);
     this.eventEmitter.emit('syslogStarted', logs);
     announce();
   });

@@ -35,7 +35,16 @@ import type {PlatformSession} from '../lib/platforms/platform.js';
 import {FlutterCommandTimeoutError} from '../lib/util/index.js';
 import type {LogEntry} from '../lib/vm/log-monitor.js';
 import {connectSocket, startVmServiceLogMonitor} from '../lib/vm/observatory.js';
-import {asHost, FakeVmService, browserTransport, noopLog, socketOf, tcpPort, vmTransport} from './server.js';
+import {
+  asHost,
+  FakeVmService,
+  browserTransport,
+  noopLog,
+  socketOf,
+  tcpPort,
+  vmTransport,
+  withForward,
+} from './server.js';
 
 function recordElementCommands(response: unknown) {
   const calls: unknown[][] = [];
@@ -850,7 +859,7 @@ describe('Flutter commands', () => {
       };
       const caps = {platformName: 'Android', appPackage: 'com.example.test', maxRetryCount: 1};
       const log = {info() {}, debug() {}, error() {}};
-      const session = new AndroidSession({adb} as never, caps, log as never);
+      const session = new AndroidSession({adb: withForward(adb)} as never, caps, log as never);
       session.logMonitor = monitor;
       const driver = {
         _internalCaps: caps,
