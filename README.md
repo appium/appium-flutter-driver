@@ -194,7 +194,7 @@ SKIP_IOS=1 appium driver doctor flutter
 | appium:skipPortForward | Skip port forwarding when you supply `observatoryWsUri`. Defaults to `true`. Set to `false` to let the driver forward the port on Android or a real iOS device. | true, false |
 | appium:remoteAdbHost | Android only. Host running the ADB server. Replaces the host in the Dart VM Service URL discovered from logcat. Defaults to localhost. | 192.168.1.20 |
 | appium:adbPort | The port number ADB server is running on. This capability only makes sense for Android platform. 5037 by default | 9999
-| appium:forwardingPort | Local port for forwarding the Dart VM Service connection on Android or a real iOS device. Defaults to the remote port. | 9999 |
+| appium:forwardingPort | Local port for forwarding the Dart VM Service connection on Android or a real iOS device. Defaults to the remote port. On Android, if the default port is taken or you set `0`, ADB allocates a free one. Any other port is used as is: the session fails if another ADB forward or process holds it, including a forward left over from a crashed session. Check `adb forward --list` and remove a stale one with `adb forward --remove tcp:<port>`. | 9999 |
 | appium:dartVmServicePort | Pin the Dart VM Service port at launch and disable service authentication codes. On iOS the driver passes `--vm-service-port=<port>` and `--disable-service-auth-codes` in `processArguments.args`, then polls the port directly. On Android it adds `--ei vm-service-port <port> --ez disable-service-auth-codes true` to `optionalIntentArguments` and reads the URL from logcat. | 8283 |
 
 ### UIA2/XCUITest driver

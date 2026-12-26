@@ -14,7 +14,7 @@ import type {PlatformSession} from '../lib/platforms/platform.js';
 import {reConnectFlutterDriver} from '../lib/sessions/session.js';
 import type {LogMonitor} from '../lib/vm/log-monitor.js';
 import {startVmServiceLogMonitor} from '../lib/vm/observatory.js';
-import {asHost, FakeVmService, noopLog, tcpPort} from './server.js';
+import {asHost, FakeVmService, noopLog, tcpPort, withForward} from './server.js';
 
 // Records the order of proxy calls and newCommandTimeout changes.
 function fakeDriver(platform: 'iOS' | 'Android' = 'iOS') {
@@ -128,7 +128,9 @@ function androidDriver() {
   const driver = fakeDriver('Android');
   const forwarded: unknown[][] = [];
   driver._internalCaps = {platformName: 'Android', maxRetryCount: 1, retryBackoffTime: 1};
-  Object.assign(driver._proxydriver, {adb: {forwardPort: async (...args: unknown[]) => forwarded.push(args)}});
+  Object.assign(driver._proxydriver, {
+    adb: withForward({forwardPort: async (...args: unknown[]) => forwarded.push(args)}),
+  });
   const {emitter, logmon} = createLogMonitor();
   driver._logmon = logmon;
   const announce = (port: number) =>

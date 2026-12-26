@@ -20,6 +20,8 @@ interface ForwardBinding {
   remote: string;
 }
 
+// `adb forward --no-rebind` reports these before it changes anything.
+const PORT_UNAVAILABLE = /cannot rebind\b|cannot bind listener\b/i;
 const VM_SERVICE_PORT_EXTRA = `vm-service-port`;
 const DISABLE_SERVICE_AUTH_CODES_EXTRA = `disable-service-auth-codes`;
 
@@ -47,7 +49,12 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     this.transport.attach(reused ?? (await connect()));
   }
 
-  /** Resolves the Dart VM Service WebSocket URL and configures ADB port forwarding. */
+  /**
+   * Resolves the Dart VM Service WebSocket URL and configures ADB port forwarding.
+   * Forwards of other ADB clients are never replaced. If the default host port is taken, ADB allocates a free one.
+   *
+   * @throws {Error} If `appium:forwardingPort` is not zero and cannot be bound, or if the session was stopped meanwhile
+   */
   public async resolveVmServiceUrl(): Promise<string> {
     const caps: StringRecord = this.caps;
     let urlObject: URL;
@@ -70,9 +77,7 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
       urlObject = await waitForVmServiceUrl(this.logMonitor, caps.maxRetryCount, caps.retryBackoffTime);
     }
     const remotePort = urlObject.port;
-    const localPort = String(caps.forwardingPort ?? remotePort);
-    urlObject.port = localPort;
-    await this.queueForwarding(() => this.replaceForward(localPort, remotePort));
+    urlObject.port = await this.queueForwarding(() => this.replaceForward(remotePort, caps.forwardingPort));
     this.assertRunning();
     if (!caps.observatoryWsUri && this.native.adb.adbHost) {
       urlObject.host = this.native.adb.adbHost;
@@ -92,13 +97,13 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     });
   }
 
-  private async queueForwarding(operation: () => Promise<void>): Promise<void> {
+  private async queueForwarding<T>(operation: () => Promise<T>): Promise<T> {
     const previous = this.forwarding;
     const done = Promise.withResolvers<void>();
     this.forwarding = done.promise;
     await previous;
     try {
-      await operation();
+      return await operation();
     } finally {
       done.resolve();
     }
@@ -110,28 +115,110 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     }
   }
 
-  private async replaceForward(local: string, remote: string): Promise<void> {
+  private async replaceForward(remote: string, requested?: number): Promise<string> {
     this.assertRunning();
-    const adb = this.native.adb;
-    const binding = {serial: adb.curDeviceId, remote};
-    // A client timeout can follow a successful bind. Check ownership before removing
-    // an ambiguous forward so we don't remove an unrelated listener on a busy port.
-    try {
-      await adb.forwardPort(local, remote);
-    } catch (error) {
-      // Either the previous target or the requested one can be live after a timeout.
-      const candidates = [...(this.forwardedPorts.get(local) ?? []), binding];
-      this.forwardedPorts.set(local, candidates);
-      await this.removeForward(local, candidates, binding);
-      throw error;
+    const binding = {serial: this.native.adb.curDeviceId, remote};
+    const {local, owned} = await this.bindForward(binding, requested);
+    if (owned) {
+      this.forwardedPorts.set(local, [binding]);
+      this.retryRemoval.delete(local);
     }
-    this.forwardedPorts.set(local, [binding]);
-    this.retryRemoval.delete(local);
     this.assertRunning();
     for (const [port, previous] of this.forwardedPorts) {
       if (port !== local) {
         await this.removeForward(port, previous);
       }
+    }
+    return local;
+  }
+
+  /** Binds the preferred host port, or one that ADB allocates. Only owned forwards may be removed later. */
+  private async bindForward(binding: ForwardBinding, requested?: number): Promise<{local: string; owned: boolean}> {
+    const preferred = String(requested ?? binding.remote);
+    if (preferred !== '0') {
+      try {
+        await this.forward(preferred, binding);
+        return {local: preferred, owned: true};
+      } catch (error) {
+        if (!PORT_UNAVAILABLE.test(errorMessage(error))) {
+          throw error;
+        }
+        const current = await this.findForward(preferred);
+        const isCurrent = ({serial, remote}: ForwardBinding) =>
+          serial === current?.serial && `tcp:${remote}` === current?.target;
+        if (current && this.forwardedPorts.get(preferred)?.some(isCurrent)) {
+          await this.forward(preferred, binding, true);
+          return {local: preferred, owned: true};
+        }
+        if (current && isCurrent(binding)) {
+          this.log.debug(`Reusing the existing ADB forward tcp:${preferred}. It will not be removed.`);
+          return {local: preferred, owned: false};
+        }
+        if (requested !== undefined) {
+          const reason = current
+            ? `It is already forwarded to ${current.target} on device ${current.serial}. If 'adb forward --list' shows ` +
+              `a forward left over from an earlier session, remove it with 'adb forward --remove tcp:${preferred}'.`
+            : `Check 'adb forward --list' and other processes that may use it. ${errorMessage(error).trim()}`;
+          throw new Error(
+            `Cannot forward host port ${preferred} to the Dart VM Service port ${binding.remote}. ` +
+              `Free it or set appium:forwardingPort to another port. ${reason}`,
+            {cause: error},
+          );
+        }
+        this.log.info(`Host port ${preferred} cannot be bound. Asking ADB to allocate a port for the Dart VM Service.`);
+      }
+    }
+    return {local: await this.allocateForward(binding.remote), owned: true};
+  }
+
+  private async forward(local: string, binding: ForwardBinding, rebind = false): Promise<void> {
+    const adb = this.native.adb;
+    // A client timeout can follow a successful bind. Check ownership before removing
+    // an ambiguous forward so we don't remove an unrelated listener on a busy port.
+    try {
+      if (rebind) {
+        await adb.forwardPort(local, binding.remote);
+      } else {
+        await adb.adbExec(['forward', '--no-rebind', `tcp:${local}`, `tcp:${binding.remote}`]);
+      }
+    } catch (error) {
+      if (rebind || !PORT_UNAVAILABLE.test(errorMessage(error))) {
+        // Either the previous target or the requested one can be live after a timeout.
+        const candidates = [...(this.forwardedPorts.get(local) ?? []), binding];
+        this.forwardedPorts.set(local, candidates);
+        await this.removeForward(local, candidates, binding);
+      }
+      throw error;
+    }
+  }
+
+  private async allocateForward(remote: string): Promise<string> {
+    const output = await this.native.adb.adbExec(['forward', 'tcp:0', `tcp:${remote}`]);
+    // ADB can print diagnostics around the port.
+    const port = output
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .findLast((line) => /^[1-9]\d{0,4}$/.test(line));
+    if (!port) {
+      throw new Error(
+        `ADB did not report the port it allocated for the Dart VM Service. A forward to tcp:${remote} may remain, ` +
+          `see 'adb forward --list'. Update Android SDK Platform-Tools or set appium:forwardingPort to a free port.`,
+      );
+    }
+    return port;
+  }
+
+  /** Finds who holds a host port. Listeners are shared by all devices of an ADB server. */
+  private async findForward(local: string): Promise<{serial: string; target: string} | undefined> {
+    try {
+      for (const line of await this.native.adb.getForwardList()) {
+        const [serial, from, target] = line.trim().split(/\s+/);
+        if (from === `tcp:${local}`) {
+          return {serial, target};
+        }
+      }
+    } catch (error) {
+      this.log.debug(`Could not check who holds host port ${local}: ${errorMessage(error)}`);
     }
   }
 
