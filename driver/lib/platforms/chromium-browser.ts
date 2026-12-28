@@ -19,7 +19,14 @@ const START_COMMAND = `
   }
   window.__appiumFlutterPending = true;
   window.$flutterDriverResult = null;
-  window.$flutterDriver(arguments[0]);
+  try {
+    window.$flutterDriver(arguments[0]);
+  } catch (err) {
+    if (window.$flutterDriverResult == null) {
+      window.__appiumFlutterPending = false;
+    }
+    throw err;
+  }
   return true;
 `;
 
