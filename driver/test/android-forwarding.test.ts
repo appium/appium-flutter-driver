@@ -129,6 +129,42 @@ for (const requested of [undefined, Number(VM_PORT)]) {
   });
 }
 
+for (const lookup of ['works', 'fails once']) {
+  it(`keeps a borrowed forward when a reconnect times out and the next lookup ${lookup}`, async () => {
+    const adb = fakeAdb({9999: ['device', 'tcp:40001']});
+    const {session, connect} = fixture(adb, 9999);
+    assert.equal(await connect('40001'), '9999');
+    adb.adbExec.mock.mockImplementationOnce(async () => {
+      if (lookup === 'fails once') {
+        adb.getForwardList.mock.mockImplementationOnce(async () => {
+          throw new Error('offline');
+        });
+      }
+      throw new Error('timeout');
+    });
+    await assert.rejects(connect('40001'), /timeout/);
+    await session.stop();
+    assert.equal(adb.removePortForward.mock.callCount(), 0);
+    assert.deepEqual([...adb.table], [['9999', ['device', 'tcp:40001']]]);
+  });
+}
+
+it('removes its own forward after a timeout on a port that it borrowed before', async () => {
+  const adb = fakeAdb({9999: ['device', 'tcp:40001']});
+  const {session, connect} = fixture(adb, 9999);
+  await connect('40001');
+  adb.table.delete('9999');
+  await connect('40001');
+  await connect('40002');
+  adb.forwardPort.mock.mockImplementationOnce(async () => {
+    adb.table.set('9999', ['device', 'tcp:40001']);
+    throw new Error('timeout');
+  });
+  await assert.rejects(connect('40001'), /timeout/);
+  await session.stop();
+  assert.equal(adb.table.size, 0);
+});
+
 it('moves its own forward on a requested port to the new VM port', async () => {
   const adb = fakeAdb();
   const {session, connect} = fixture(adb, 9999);
@@ -174,7 +210,7 @@ it('finds the allocated port among ADB diagnostics', async () => {
   assert.equal(await fixture(adb, 0).connect(), '51234');
 });
 
-for (const output of ['', 'not a port', '0']) {
+for (const output of ['', 'not a port', '0', '65536']) {
   it(`explains what to do when ADB prints "${output}" instead of a port`, async () => {
     const adb = fakeAdb();
     adb.adbExec.mock.mockImplementation(async () => output);

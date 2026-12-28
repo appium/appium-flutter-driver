@@ -32,6 +32,8 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
   public readonly servesWebViewItself = false;
   private readonly forwardedPorts = new Map<string, ForwardBinding[]>();
   private readonly retryRemoval = new Set<string>();
+  /** Forwards of other clients that this session uses. They must never be removed. */
+  private readonly borrowedPorts = new Map<string, ForwardBinding>();
   // Serialize replacements and shutdown so an old removal cannot race a new binding.
   private forwarding = Promise.resolve();
   private stopped = false;
@@ -151,6 +153,7 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
           return {local: preferred, owned: true};
         }
         if (current && isCurrent(binding)) {
+          this.borrowedPorts.set(preferred, binding);
           this.log.debug(`Reusing the existing ADB forward tcp:${preferred}. It will not be removed.`);
           return {local: preferred, owned: false};
         }
@@ -181,8 +184,11 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
       } else {
         await adb.adbExec(['forward', '--no-rebind', `tcp:${local}`, `tcp:${binding.remote}`]);
       }
+      this.borrowedPorts.delete(local);
     } catch (error) {
-      if (rebind || !PORT_UNAVAILABLE.test(errorMessage(error))) {
+      const borrowed = this.borrowedPorts.get(local);
+      const isBorrowed = borrowed?.serial === binding.serial && borrowed?.remote === binding.remote;
+      if (!isBorrowed && (rebind || !PORT_UNAVAILABLE.test(errorMessage(error)))) {
         // Either the previous target or the requested one can be live after a timeout.
         const candidates = [...(this.forwardedPorts.get(local) ?? []), binding];
         this.forwardedPorts.set(local, candidates);
@@ -198,7 +204,7 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     const port = output
       .split(/\r?\n/)
       .map((line) => line.trim())
-      .findLast((line) => /^[1-9]\d{0,4}$/.test(line));
+      .findLast((line) => /^\d+$/.test(line) && Number(line) >= 1 && Number(line) <= 65535);
     if (!port) {
       throw new Error(
         `ADB did not report the port it allocated for the Dart VM Service. A forward to tcp:${remote} may remain, ` +
