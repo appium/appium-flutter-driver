@@ -32,8 +32,6 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
   public readonly servesWebViewItself = false;
   private readonly forwardedPorts = new Map<string, ForwardBinding[]>();
   private readonly retryRemoval = new Set<string>();
-  /** Forwards of other clients that this session uses. They must never be removed. */
-  private readonly borrowedPorts = new Map<string, ForwardBinding>();
   // Serialize replacements and shutdown so an old removal cannot race a new binding.
   private forwarding = Promise.resolve();
   private stopped = false;
@@ -137,6 +135,12 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
   /** Binds the preferred host port, or one that ADB allocates. Only owned forwards may be removed later. */
   private async bindForward(binding: ForwardBinding, requested?: number): Promise<{local: string; owned: boolean}> {
     const preferred = String(requested ?? binding.remote);
+    if (!requested && binding.serial) {
+      const allocated = await this.findAllocatedForward(binding, preferred);
+      if (allocated) {
+        return {local: allocated, owned: true};
+      }
+    }
     if (preferred !== '0') {
       try {
         await this.forward(preferred, binding);
@@ -148,12 +152,13 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
         const current = await this.findForward(preferred);
         const isCurrent = ({serial, remote}: ForwardBinding) =>
           serial === current?.serial && `tcp:${remote}` === current?.target;
-        if (current && this.forwardedPorts.get(preferred)?.some(isCurrent)) {
-          await this.forward(preferred, binding, true);
+        if (current && current.serial === binding.serial && this.forwardedPorts.get(preferred)?.some(isCurrent)) {
+          if (!isCurrent(binding)) {
+            await this.forward(preferred, binding, true);
+          }
           return {local: preferred, owned: true};
         }
         if (current && isCurrent(binding)) {
-          this.borrowedPorts.set(preferred, binding);
           this.log.debug(`Reusing the existing ADB forward tcp:${preferred}. It will not be removed.`);
           return {local: preferred, owned: false};
         }
@@ -174,26 +179,34 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     return {local: await this.allocateForward(binding.remote), owned: true};
   }
 
+  /** Keep an allocated VM URL stable only while ADB still lists our original binding. */
+  private async findAllocatedForward(binding: ForwardBinding, preferred: string): Promise<string | undefined> {
+    for (const [local, entries] of this.forwardedPorts) {
+      const matches = entries.some(({serial, remote}) => serial === binding.serial && remote === binding.remote);
+      if (local !== preferred && matches) {
+        const current = await this.findForward(local);
+        if (current && current.serial === binding.serial && current.target === `tcp:${binding.remote}`) {
+          return local;
+        }
+      }
+    }
+  }
+
   private async forward(local: string, binding: ForwardBinding, rebind = false): Promise<void> {
     const adb = this.native.adb;
-    // A client timeout can follow a successful bind. Check ownership before removing
-    // an ambiguous forward so we don't remove an unrelated listener on a busy port.
+    if (!rebind) {
+      // A timeout cannot tell us whether this client created the forward. Even
+      // an exact match in the ADB table could belong to another client.
+      await adb.adbExec(['forward', '--no-rebind', `tcp:${local}`, `tcp:${binding.remote}`]);
+      return;
+    }
     try {
-      if (rebind) {
-        await adb.forwardPort(local, binding.remote);
-      } else {
-        await adb.adbExec(['forward', '--no-rebind', `tcp:${local}`, `tcp:${binding.remote}`]);
-      }
-      this.borrowedPorts.delete(local);
+      await adb.forwardPort(local, binding.remote);
     } catch (error) {
-      const borrowed = this.borrowedPorts.get(local);
-      const isBorrowed = borrowed?.serial === binding.serial && borrowed?.remote === binding.remote;
-      if (!isBorrowed && (rebind || !PORT_UNAVAILABLE.test(errorMessage(error)))) {
-        // Either the previous target or the requested one can be live after a timeout.
-        const candidates = [...(this.forwardedPorts.get(local) ?? []), binding];
-        this.forwardedPorts.set(local, candidates);
-        await this.removeForward(local, candidates, binding);
-      }
+      // Only a verified, previously owned port can be rebound.
+      const candidates = [...(this.forwardedPorts.get(local) ?? []), binding];
+      this.forwardedPorts.set(local, candidates);
+      await this.removeForward(local, candidates, binding);
       throw error;
     }
   }
@@ -216,15 +229,18 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
 
   /** Finds who holds a host port. Listeners are shared by all devices of an ADB server. */
   private async findForward(local: string): Promise<{serial: string; target: string} | undefined> {
-    try {
-      for (const line of await this.native.adb.getForwardList()) {
-        const [serial, from, target] = line.trim().split(/\s+/);
-        if (from === `tcp:${local}`) {
-          return {serial, target};
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        for (const line of await this.native.adb.getForwardList()) {
+          const [serial, from, target] = line.trim().split(/\s+/);
+          if (from === `tcp:${local}`) {
+            return {serial, target};
+          }
         }
+        return;
+      } catch (error) {
+        this.log.debug(`Could not check who holds host port ${local}: ${errorMessage(error)}`);
       }
-    } catch (error) {
-      this.log.debug(`Could not check who holds host port ${local}: ${errorMessage(error)}`);
     }
   }
 

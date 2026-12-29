@@ -237,3 +237,70 @@ it('removes an allocated forward that arrives after stop', async () => {
   await Promise.all([connected, stopped]);
   assert.equal(adb.table.size, 0);
 });
+
+it('leaves a matching forward alone when the first bind times out', async () => {
+  const adb = fakeAdb({9999: ['device', 'tcp:40001']});
+  const {session, connect} = fixture(adb, 9999);
+  adb.adbExec.mock.mockImplementationOnce(async () => {
+    throw new Error('timeout');
+  });
+  await assert.rejects(connect('40001'), /timeout/);
+  await session.stop();
+  assert.equal(adb.removePortForward.mock.callCount(), 0);
+  assert.deepEqual(adb.table.get('9999'), ['device', 'tcp:40001']);
+});
+
+for (const owned of [true, false]) {
+  it(`retries a failed lookup on reconnect to an ${owned ? 'owned' : 'external'} pinned forward`, async () => {
+    const adb = fakeAdb(owned ? {} : {9999: ['device', 'tcp:40001']});
+    const {session, connect} = fixture(adb, 9999);
+    await connect('40001');
+    adb.getForwardList.mock.mockImplementationOnce(async () => {
+      throw new Error('offline');
+    });
+    assert.equal(await connect('40001'), '9999');
+    await session.stop();
+    assert.equal(adb.table.has('9999'), !owned);
+  });
+}
+
+for (const requested of [0, undefined]) {
+  it(`reuses a verified allocated forward on reconnect (forwardingPort ${requested})`, async () => {
+    const adb = fakeAdb({[VM_PORT]: ['device', 'tcp:6790']});
+    const {session, connect} = fixture(adb, requested);
+    const port = await connect();
+    const calls = adb.adbExec.mock.callCount();
+    assert.equal(await connect(), port);
+    assert.equal(adb.adbExec.mock.callCount(), calls);
+    await session.stop();
+    assert.deepEqual([...adb.table.keys()], [VM_PORT]);
+  });
+}
+
+it('does not rebind an unchanged target if another client claims the port after the lookup', async () => {
+  const adb = fakeAdb();
+  const {session, connect} = fixture(adb, 9999);
+  await connect('40001');
+  adb.getForwardList.mock.mockImplementationOnce(async () => {
+    adb.table.set('9999', ['other', 'tcp:6790']);
+    return ['device tcp:9999 tcp:40001'];
+  });
+  await connect('40001');
+  assert.equal(adb.forwardPort.mock.callCount(), 0);
+  await session.stop();
+  assert.deepEqual(adb.table.get('9999'), ['other', 'tcp:6790']);
+});
+
+it('does not reuse or remove an allocated port taken by another device', async () => {
+  const adb = fakeAdb();
+  const {session, connect} = fixture(adb, 0);
+  const local = await connect();
+  adb.table.set(local, ['other', 'tcp:8200']);
+  adb.adbExec.mock.mockImplementationOnce(async () => {
+    adb.table.set('51235', ['device', 'tcp:8200']);
+    return '51235';
+  });
+  assert.equal(await connect(), '51235');
+  await session.stop();
+  assert.deepEqual([...adb.table], [[local, ['other', 'tcp:8200']]]);
+});
