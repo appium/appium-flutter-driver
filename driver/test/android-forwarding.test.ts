@@ -149,28 +149,30 @@ for (const lookup of ['works', 'fails once']) {
   });
 }
 
-it('removes its own forward after a timeout on a port that it borrowed before', async () => {
-  const adb = fakeAdb({9999: ['device', 'tcp:40001']});
-  const {session, connect} = fixture(adb, 9999);
-  await connect('40001');
-  adb.table.delete('9999');
-  await connect('40001');
-  await connect('40002');
-  adb.forwardPort.mock.mockImplementationOnce(async () => {
+for (const borrow of [true, false]) {
+  it(`forgets ownership after a takeover followed by a ${borrow ? 'borrow' : 'conflict'}`, async () => {
+    const adb = fakeAdb();
+    const {session, connect} = fixture(adb, 9999);
+    await connect('40001');
+    adb.table.set('9999', ['device', 'tcp:40002']);
+    if (borrow) {
+      assert.equal(await connect('40002'), '9999');
+    } else {
+      await assert.rejects(connect('40003'), /forwarded to tcp:40002/);
+    }
     adb.table.set('9999', ['device', 'tcp:40001']);
-    throw new Error('timeout');
+    await session.stop();
+    assert.equal(adb.removePortForward.mock.callCount(), 0);
+    assert.deepEqual(adb.table.get('9999'), ['device', 'tcp:40001']);
   });
-  await assert.rejects(connect('40001'), /timeout/);
-  await session.stop();
-  assert.equal(adb.table.size, 0);
-});
+}
 
-it('moves its own forward on a requested port to the new VM port', async () => {
+it('refuses to rebind a pinned port to a new VM target and cleans up the original forward', async () => {
   const adb = fakeAdb();
   const {session, connect} = fixture(adb, 9999);
   await connect('40001');
-  await connect('40002');
-  assert.deepEqual([...adb.table], [['9999', ['device', 'tcp:40002']]]);
+  await assert.rejects(connect('40002'), /appium:forwardingPort.*0/);
+  assert.deepEqual(adb.table.get('9999'), ['device', 'tcp:40001']);
   await session.stop();
   assert.equal(adb.table.size, 0);
 });
@@ -277,19 +279,26 @@ for (const requested of [0, undefined]) {
   });
 }
 
-it('does not rebind an unchanged target if another client claims the port after the lookup', async () => {
-  const adb = fakeAdb();
-  const {session, connect} = fixture(adb, 9999);
-  await connect('40001');
-  adb.getForwardList.mock.mockImplementationOnce(async () => {
-    adb.table.set('9999', ['other', 'tcp:6790']);
-    return ['device tcp:9999 tcp:40001'];
+for (const remote of ['40001', '40002']) {
+  it(`preserves a listener claimed after the lookup when reconnecting to ${remote}`, async () => {
+    const adb = fakeAdb();
+    const {session, connect} = fixture(adb, 9999);
+    await connect('40001');
+    adb.getForwardList.mock.mockImplementationOnce(async () => {
+      adb.table.set('9999', ['device', 'tcp:6790']);
+      return ['device tcp:9999 tcp:40001'];
+    });
+    if (remote === '40001') {
+      assert.equal(await connect(remote), '9999');
+    } else {
+      await assert.rejects(connect(remote), /appium:forwardingPort.*0/);
+    }
+    assert.equal(adb.forwardPort.mock.callCount(), 0);
+    assert.deepEqual(adb.table.get('9999'), ['device', 'tcp:6790']);
+    await session.stop();
+    assert.deepEqual(adb.table.get('9999'), ['device', 'tcp:6790']);
   });
-  await connect('40001');
-  assert.equal(adb.forwardPort.mock.callCount(), 0);
-  await session.stop();
-  assert.deepEqual(adb.table.get('9999'), ['other', 'tcp:6790']);
-});
+}
 
 it('does not reuse or remove an allocated port taken by another device', async () => {
   const adb = fakeAdb();
@@ -303,4 +312,30 @@ it('does not reuse or remove an allocated port taken by another device', async (
   assert.equal(await connect(), '51235');
   await session.stop();
   assert.deepEqual([...adb.table], [[local, ['other', 'tcp:8200']]]);
+});
+
+it('forgets a missing mapping even if another client later recreates it', async () => {
+  const adb = fakeAdb();
+  const {session, connect} = fixture(adb, 9999);
+  await connect('40001');
+  adb.getForwardList.mock.mockImplementationOnce(async () => {
+    adb.table.delete('9999');
+    return [];
+  });
+  await assert.rejects(connect('40002'), /Cannot forward host port/);
+  adb.table.set('9999', ['device', 'tcp:40001']);
+  await session.stop();
+  assert.equal(adb.removePortForward.mock.callCount(), 0);
+});
+
+it('can acquire and clean up a pinned port once the previous listener is gone', async () => {
+  const adb = fakeAdb();
+  const {session, connect} = fixture(adb, 9999);
+  await connect('40001');
+  await assert.rejects(connect('40002'), /appium:forwardingPort/);
+  adb.table.delete('9999');
+  assert.equal(await connect('40002'), '9999');
+  assert.deepEqual(adb.table.get('9999'), ['device', 'tcp:40002']);
+  await session.stop();
+  assert.equal(adb.table.size, 0);
 });

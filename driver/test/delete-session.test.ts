@@ -238,34 +238,3 @@ for (const serial of [undefined, 'device']) {
     assert.match(warn.mock.calls[0].arguments[0], /serial/);
   });
 }
-
-for (const target of ['40000', '40001', '40002']) {
-  it(`checks the actual target ${target} after a fixed-port rebind times out`, async () => {
-    let current = '40000';
-    const adb = {
-      curDeviceId: 'device',
-      adbExec: async (args: string[]) => {
-        if (args.at(-1) === 'tcp:40001') {
-          throw new Error('cannot rebind existing socket');
-        }
-      },
-      forwardPort: async () => {
-        current = target;
-        throw new Error('timeout');
-      },
-      getForwardList: async () => [`device tcp:8888 tcp:${current}`],
-      removePortForward: mock.fn(async (_port: string) => {}),
-    };
-    const caps = {observatoryWsUri: 'ws://localhost:40000/ws', skipPortForward: false, forwardingPort: 8888};
-    const session = new AndroidSession({adb} as never, caps, new FlutterDriver({}, false).log);
-    await session.resolveVmServiceUrl();
-    caps.observatoryWsUri = 'ws://localhost:40001/ws';
-    await assert.rejects(session.resolveVmServiceUrl(), /timeout/);
-    assert.equal(adb.removePortForward.mock.callCount(), target === '40001' ? 1 : 0);
-    await session.stop();
-    assert.deepEqual(
-      adb.removePortForward.mock.calls.map((c) => c.arguments),
-      target === '40002' ? [] : [['8888']],
-    );
-  });
-}

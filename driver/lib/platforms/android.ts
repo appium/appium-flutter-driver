@@ -30,7 +30,7 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
   public readonly label = 'Android';
   /** @inheritdoc */
   public readonly servesWebViewItself = false;
-  private readonly forwardedPorts = new Map<string, ForwardBinding[]>();
+  private readonly forwardedPorts = new Map<string, ForwardBinding>();
   private readonly retryRemoval = new Set<string>();
   // Serialize replacements and shutdown so an old removal cannot race a new binding.
   private forwarding = Promise.resolve();
@@ -120,7 +120,7 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     const binding = {serial: this.native.adb.curDeviceId, remote};
     const {local, owned} = await this.bindForward(binding, requested);
     if (owned) {
-      this.forwardedPorts.set(local, [binding]);
+      this.forwardedPorts.set(local, binding);
       this.retryRemoval.delete(local);
     }
     this.assertRunning();
@@ -143,26 +143,31 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     }
     if (preferred !== '0') {
       try {
-        await this.forward(preferred, binding);
+        // A timeout cannot prove ownership, even if a matching forward exists.
+        await this.native.adb.adbExec(['forward', '--no-rebind', `tcp:${preferred}`, `tcp:${binding.remote}`]);
         return {local: preferred, owned: true};
       } catch (error) {
         if (!PORT_UNAVAILABLE.test(errorMessage(error))) {
           throw error;
         }
         const current = await this.findForward(preferred);
-        const isCurrent = ({serial, remote}: ForwardBinding) =>
-          serial === current?.serial && `tcp:${remote}` === current?.target;
-        if (current && current.serial === binding.serial && this.forwardedPorts.get(preferred)?.some(isCurrent)) {
-          if (!isCurrent(binding)) {
-            await this.forward(preferred, binding, true);
+        if (current && current.serial === binding.serial && current.target === `tcp:${binding.remote}`) {
+          if (this.forwardedPorts.has(preferred)) {
+            return {local: preferred, owned: true};
           }
-          return {local: preferred, owned: true};
-        }
-        if (current && isCurrent(binding)) {
           this.log.debug(`Reusing the existing ADB forward tcp:${preferred}. It will not be removed.`);
           return {local: preferred, owned: false};
         }
+        // ADB has no conditional rebind. A different client can claim the port
+        // after the lookup, even if the snapshot still shows our old target.
         if (requested !== undefined) {
+          if (current && this.forwardedPorts.has(preferred)) {
+            throw new Error(
+              `Cannot safely change host port ${preferred} from ${current.target} to tcp:${binding.remote}. ` +
+                'Start a new session with a free appium:forwardingPort or set it to 0 for automatic allocation.',
+              {cause: error},
+            );
+          }
           const reason = current
             ? `It is already forwarded to ${current.target} on device ${current.serial}. If 'adb forward --list' shows ` +
               `a forward left over from an earlier session, remove it with 'adb forward --remove tcp:${preferred}'.`
@@ -181,33 +186,13 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
 
   /** Keep an allocated VM URL stable only while ADB still lists our original binding. */
   private async findAllocatedForward(binding: ForwardBinding, preferred: string): Promise<string | undefined> {
-    for (const [local, entries] of this.forwardedPorts) {
-      const matches = entries.some(({serial, remote}) => serial === binding.serial && remote === binding.remote);
-      if (local !== preferred && matches) {
+    for (const [local, owned] of this.forwardedPorts) {
+      if (local !== preferred && owned.serial === binding.serial && owned.remote === binding.remote) {
         const current = await this.findForward(local);
         if (current && current.serial === binding.serial && current.target === `tcp:${binding.remote}`) {
           return local;
         }
       }
-    }
-  }
-
-  private async forward(local: string, binding: ForwardBinding, rebind = false): Promise<void> {
-    const adb = this.native.adb;
-    if (!rebind) {
-      // A timeout cannot tell us whether this client created the forward. Even
-      // an exact match in the ADB table could belong to another client.
-      await adb.adbExec(['forward', '--no-rebind', `tcp:${local}`, `tcp:${binding.remote}`]);
-      return;
-    }
-    try {
-      await adb.forwardPort(local, binding.remote);
-    } catch (error) {
-      // Only a verified, previously owned port can be rebound.
-      const candidates = [...(this.forwardedPorts.get(local) ?? []), binding];
-      this.forwardedPorts.set(local, candidates);
-      await this.removeForward(local, candidates, binding);
-      throw error;
     }
   }
 
@@ -227,49 +212,44 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
     return port;
   }
 
-  /** Finds who holds a host port. Listeners are shared by all devices of an ADB server. */
+  private forgetForward(local: string): void {
+    this.forwardedPorts.delete(local);
+    this.retryRemoval.delete(local);
+  }
+
+  /** A successful lookup can disprove ownership. A later matching target cannot restore it. */
+  private async lookupForward(local: string): Promise<{serial: string; target: string} | undefined> {
+    const owned = this.forwardedPorts.get(local);
+    for (const line of await this.native.adb.getForwardList()) {
+      const [serial, from, target] = line.trim().split(/\s+/);
+      if (from === `tcp:${local}`) {
+        if (owned && (owned.serial !== serial || target !== `tcp:${owned.remote}`)) {
+          this.forgetForward(local);
+        }
+        return {serial, target};
+      }
+    }
+    this.forgetForward(local);
+  }
+
   private async findForward(local: string): Promise<{serial: string; target: string} | undefined> {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        for (const line of await this.native.adb.getForwardList()) {
-          const [serial, from, target] = line.trim().split(/\s+/);
-          if (from === `tcp:${local}`) {
-            return {serial, target};
-          }
-        }
-        return;
+        return await this.lookupForward(local);
       } catch (error) {
         this.log.debug(`Could not check who holds host port ${local}: ${errorMessage(error)}`);
       }
     }
   }
 
-  private async removeForward(
-    port: string,
-    candidates: ForwardBinding[],
-    failedAttempt?: ForwardBinding,
-  ): Promise<void> {
+  private async removeForward(port: string, binding: ForwardBinding): Promise<void> {
     const adb = this.native.adb;
     try {
-      // ADB can restart and another session can reuse the local port before cleanup.
-      const lines = await adb.getForwardList();
-      const match = candidates.find(({serial, remote}) =>
-        lines.some((line) => {
-          const [device, from, to] = line.trim().split(/\s+/);
-          return device === serial && from === `tcp:${port}` && to === `tcp:${remote}`;
-        }),
-      );
-      // Candidates are ordered oldest first, so an unchanged target stays usable
-      // even if the failed request was for the same remote port.
-      if (failedAttempt && match && match !== failedAttempt) {
-        this.forwardedPorts.set(port, [match]);
-        this.retryRemoval.delete(port);
-        return;
-      }
-      if (match && match.serial === adb.curDeviceId) {
-        await adb.removePortForward(port);
-      } else if (match || candidates.some(({serial}) => !serial)) {
+      await this.lookupForward(port);
+      if (!binding.serial || binding.serial !== adb.curDeviceId) {
         this.log.warn(`Skipping cleanup of ADB forward tcp:${port}: device serial is unknown or has changed`);
+      } else if (this.forwardedPorts.has(port)) {
+        await adb.removePortForward(port);
       }
     } catch (error) {
       const message = errorMessage(error);
@@ -282,8 +262,7 @@ export class AndroidSession extends MobileSession<AndroidUiautomator2Driver> imp
         this.log.warn(`ADB forward tcp:${port} may still be active after final cleanup failed: ${message}`);
       }
     }
-    this.forwardedPorts.delete(port);
-    this.retryRemoval.delete(port);
+    this.forgetForward(port);
   }
 
   private async tryPreviousVmAnnouncement(
