@@ -154,8 +154,9 @@ export class DesktopChromium {
   async execute(
     command: Record<string, any>,
     whilePending?: (remainingMs: number) => Promise<void>,
-    defaultTimeout: number | null = DEFAULT_BROWSER_TIMEOUT_MS,
+    replyTimeout?: number | null,
   ) {
+    const defaultTimeout = replyTimeout === undefined ? DEFAULT_BROWSER_TIMEOUT_MS : replyTimeout;
     // A CommandExtension can supply the Flutter wire format, including a string timeout.
     const rawTimeout = command.timeout ?? defaultTimeout;
     const timeout = typeof rawTimeout === 'string' && /^\d+$/.test(rawTimeout) ? Number(rawTimeout) : rawTimeout;
@@ -168,7 +169,8 @@ export class DesktopChromium {
     );
     const payload = JSON.stringify(Object.fromEntries(params.map(([key, value]) => [key, String(value)])));
 
-    await this.startFlutterCommand(payload, timeout ?? DEFAULT_BROWSER_TIMEOUT_MS);
+    // The app may still be starting: a reply timeout above the one of the command covers that.
+    await this.startFlutterCommand(payload, Math.max(timeout ?? DEFAULT_BROWSER_TIMEOUT_MS, replyTimeout ?? 0));
     const replyGraceMs = command.timeout != null ? BROWSER_REPLY_GRACE_MS : 0;
     const result = await this.waitForReply(command.command, timeout, replyGraceMs, whilePending);
     const reply = JSON.parse(result) as {isError: boolean; response: any};

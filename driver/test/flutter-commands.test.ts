@@ -56,6 +56,28 @@ async function startVmServer(isolateIds = ['isolates/1']) {
   return server;
 }
 
+/** A session with an implicit wait of 50 ms in an app that answers with `answer`, and the finder of a widget. */
+async function startImplicitWaitSession(t: TestContext, answer: Parameters<FakeVmService['register']>[1]) {
+  const server = await startVmServer();
+  const driver = new FlutterDriver({}, true);
+  t.after(async () => {
+    await driver.deleteSession();
+    await server.close();
+  });
+  server.register('ext.flutter.driver', answer);
+  await driver.createSession({
+    alwaysMatch: {
+      platformName: 'Mac',
+      'appium:automationName': 'Flutter',
+      'appium:observatoryWsUri': `ws://127.0.0.1:${tcpPort(server.wss)}/ws`,
+    },
+    firstMatch: [{}],
+  });
+  await driver.timeouts(undefined, undefined, undefined, undefined, 50);
+  const finder = Buffer.from(JSON.stringify({finderType: 'ByText', text: 'Some widget'})).toString('base64url');
+  return {driver, finder};
+}
+
 describe('Flutter commands', () => {
   describe('element commands', () => {
     const finder = 'item';
@@ -1406,17 +1428,18 @@ describe('Flutter commands', () => {
       ]);
     });
 
-    for (const [label, implicitWaitMs, timeout] of [
-      ['waits for the widget within the implicit wait', 2500, {timeout: 2500}],
-      ['sends no timeout with the default implicit wait', 0, undefined],
-      ['sends no timeout with a disabled implicit wait', null, undefined],
+    for (const [label, implicitWaitMs, timeout, replyTimeout] of [
+      ['waits for the widget within the implicit wait', 2500, {timeout: 2500}, 12_500],
+      ['keeps the reply timeout within the timer limit', 2_147_483_647, {timeout: 2_147_483_647}, 2_147_483_647],
+      ['sends no timeout with the default implicit wait', 0, undefined, undefined],
+      ['sends no timeout with a disabled implicit wait', null, undefined, undefined],
     ] as const) {
       it(`click, getText, setValue and clear: ${label}`, async () => {
         const calls: unknown[][] = [];
         const driver = {
           implicitWaitMs,
-          async _executeElementCommand(cmd: string, el: string, args?: unknown) {
-            calls.push([cmd, el, args]);
+          async _executeElementCommand(cmd: string, el: string, args?: unknown, replyMs?: number) {
+            calls.push([cmd, el, args, replyMs]);
             return {text: 'hello flutter'};
           },
           click,
@@ -1428,14 +1451,17 @@ describe('Flutter commands', () => {
         await setValue.call(driver, 'abc', 'el-input');
         await clear.call(driver, 'el-input');
 
-        const tap = (el: string) => [...(timeout ? [['waitForTappable', el, timeout]] : []), ['tap', el, timeout]];
+        const tap = (el: string) => [
+          ...(timeout ? [['waitForTappable', el, timeout, replyTimeout]] : []),
+          ['tap', el, timeout, replyTimeout],
+        ];
         assert.deepEqual(calls, [
           ...tap('el-button'),
-          ['get_text', 'el-text', timeout],
+          ['get_text', 'el-text', timeout, replyTimeout],
           ...tap('el-input'),
-          ['enter_text', '', {text: 'abc'}],
+          ['enter_text', '', {text: 'abc'}, undefined],
           ...tap('el-input'),
-          ['enter_text', '', {text: ''}],
+          ['enter_text', '', {text: ''}, undefined],
         ]);
       });
     }
@@ -1444,34 +1470,15 @@ describe('Flutter commands', () => {
       'fails a click and a text read of a missing widget once the implicit wait is over, without a tap left behind',
       {timeout: 10_000},
       async (t) => {
-        const server = await startVmServer();
-        const driver = new FlutterDriver({}, true);
-        t.after(async () => {
-          await driver.deleteSession();
-          await server.close();
-        });
         const received: string[] = [];
         // Like the Flutter driver extension: a command with a timeout fails for a missing widget, one without never replies
-        server.register('ext.flutter.driver', async ({command, timeout}: {command: string; timeout?: number}) => {
+        const {driver, finder: missing} = await startImplicitWaitSession(t, async ({command, timeout}) => {
           received.push(command);
           if (timeout === undefined) {
             return new Promise(() => {});
           }
           return {isError: true, response: `Timeout while executing ${command}: TimeoutException\n`};
         });
-        await driver.createSession({
-          alwaysMatch: {
-            platformName: 'Mac',
-            'appium:automationName': 'Flutter',
-            'appium:observatoryWsUri': `ws://127.0.0.1:${tcpPort(server.wss)}/ws`,
-          },
-          firstMatch: [{}],
-        });
-        const missing = Buffer.from(JSON.stringify({finderType: 'ByText', text: 'No such widget'})).toString(
-          'base64url',
-        );
-
-        await driver.timeouts(undefined, undefined, undefined, undefined, 50);
 
         await assert.rejects(driver.click(missing), FlutterCommandTimeoutError);
         await assert.rejects(driver.setValue('abc', missing), FlutterCommandTimeoutError);
@@ -1479,6 +1486,25 @@ describe('Flutter commands', () => {
         assert.deepEqual(received, ['waitForTappable', 'waitForTappable', 'get_text']);
       },
     );
+
+    it('fails a click and a text read of an app that never answers', {timeout: 10_000}, async (t) => {
+      let onCommand: (() => void) | undefined;
+      // Like a paused isolate: the socket stays open, but no command gets a reply
+      const {driver, finder} = await startImplicitWaitSession(t, () => {
+        onCommand?.();
+        return new Promise(() => {});
+      });
+      t.mock.timers.enable({apis: ['setTimeout']});
+
+      for (const run of [() => driver.click(finder), () => driver.getText(finder)]) {
+        const received = new Promise<void>((resolve) => (onCommand = resolve));
+        const failed = assert.rejects(run(), errors.TimeoutError);
+        await received;
+        t.mock.timers.tick(10_050);
+        await failed;
+      }
+      t.mock.timers.reset();
+    });
 
     it('rejects array and numeric text inputs before clicking', async (t) => {
       const driver = {click: t.mock.fn()};
