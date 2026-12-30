@@ -1459,9 +1459,9 @@ describe('Flutter commands', () => {
           ...tap('el-button'),
           ['get_text', 'el-text', timeout, replyTimeout],
           ...tap('el-input'),
-          ['enter_text', '', {text: 'abc'}, undefined],
+          ['enter_text', '', {text: 'abc'}, replyTimeout],
           ...tap('el-input'),
-          ['enter_text', '', {text: ''}, undefined],
+          ['enter_text', '', {text: ''}, replyTimeout],
         ]);
       });
     }
@@ -1487,24 +1487,31 @@ describe('Flutter commands', () => {
       },
     );
 
-    it('fails a click and a text read of an app that never answers', {timeout: 10_000}, async (t) => {
-      let onCommand: (() => void) | undefined;
-      // Like a paused isolate: the socket stays open, but no command gets a reply
-      const {driver, finder} = await startImplicitWaitSession(t, () => {
-        onCommand?.();
-        return new Promise(() => {});
-      });
-      t.mock.timers.enable({apis: ['setTimeout']});
+    for (const [label, unanswered, run] of [
+      ['a click', 'waitForTappable', (driver, el) => driver.click(el)],
+      ['a text read', 'get_text', (driver, el) => driver.getText(el)],
+      ['a text entry', 'enter_text', (driver, el) => driver.setValue('abc', el)],
+      ['a clear', 'enter_text', (driver, el) => driver.clear(el)],
+    ] as [string, string, (driver: FlutterDriver, el: string) => Promise<unknown>][]) {
+      it(`fails ${label} when the app does not answer ${unanswered}`, {timeout: 10_000}, async (t) => {
+        const received = Promise.withResolvers<void>();
+        // Like an isolate that is paused by then: the socket stays open, but the command gets no reply
+        const {driver, finder} = await startImplicitWaitSession(t, ({command}) => {
+          if (command !== unanswered) {
+            return {isError: false, response: {}};
+          }
+          received.resolve();
+          return new Promise(() => {});
+        });
+        t.mock.timers.enable({apis: ['setTimeout']});
 
-      for (const run of [() => driver.click(finder), () => driver.getText(finder)]) {
-        const received = new Promise<void>((resolve) => (onCommand = resolve));
-        const failed = assert.rejects(run(), errors.TimeoutError);
-        await received;
+        const failed = assert.rejects(run(driver, finder), errors.TimeoutError);
+        await received.promise;
         t.mock.timers.tick(10_050);
         await failed;
-      }
-      t.mock.timers.reset();
-    });
+        t.mock.timers.reset();
+      });
+    }
 
     it('rejects array and numeric text inputs before clicking', async (t) => {
       const driver = {click: t.mock.fn()};

@@ -304,7 +304,7 @@ With an implicit wait:
 
 - A click first waits until the widget is tappable and only then taps. If that first wait times out, nothing is tapped later. Each of the two steps gets the full implicit wait, so a click can take up to twice as long. If an animation starts or the widget gets covered between the two steps, the tap can time out and still land later.
 - The time also covers running animations. With frame sync on, the default, Flutter waits until no animation is running, even if the widget is already on screen. An animation that runs longer than the implicit wait makes the command fail with `timeout`. Call `flutter:setFrameSync` with `false` to stop waiting for animations.
-- An app that does not answer, for example because it is paused or still starting in the browser, gets 10 seconds more before the command fails.
+- An app that does not answer, for example because it is paused, gets 10 seconds more than the implicit wait in each step on iOS, Android and native desktop. Then the command fails. On desktop Chromium the 10 extra seconds only cover an app that is still starting. Once it has started, a step gets the implicit wait plus half a second for the answer. The step that enters the text keeps the 10 extra seconds there.
 
 ✅ = supported. ❌ = unsupported. **Desktop Chromium** means Google Chrome on macOS, Windows, and Linux, and Microsoft Edge on Windows.
 

@@ -42,7 +42,9 @@ export const setValue = async function (this: FlutterDriverHost, text: string, e
     throw new errors.InvalidArgumentError('setValue expects a string');
   }
   await this.click(el); // acquire focus
-  await this._executeElementCommand('enter_text', '', {text});
+  // Flutter enters the text without a wait, so the implicit wait only sets the reply timeout.
+  const [, replyTimeout] = getImplicitWaitArgs(this);
+  await this._executeElementCommand('enter_text', '', {text}, replyTimeout);
 };
 
 export const clear = async function (this: FlutterDriverHost, el: string) {
