@@ -39,12 +39,12 @@ it('applies the server checksum policy to the desktop browser driver', async (t)
   assert.deepEqual(allowUnverified, [false, true, false]);
 });
 
-function createBrowserWithPage(t: TestContext, page: object) {
+function createBrowserWithPage(t: TestContext, getPage: () => object) {
   t.mock.method(
     Chromedriver.prototype,
     'sendCommand',
     async (_url: string, _method: string, {script, args}: {script: string; args: unknown[]}) =>
-      compileFunction(script, [], {contextExtensions: [{window: page}]})(...args),
+      compileFunction(script, [], {contextExtensions: [{window: getPage()}]})(...args),
   );
   return new DesktopChromium();
 }
@@ -61,7 +61,7 @@ it('keeps a late Flutter web reply separate from the next command', async (t) =>
       }
     },
   };
-  const browser = createBrowserWithPage(t, page);
+  const browser = createBrowserWithPage(t, () => page);
   const finder = {finderType: 'ByText', text: 'a "quoted" label'};
   await assert.rejects(browser.execute({command: 'waitFor', ...finder, timeout: 0}), /timed out/);
   await assert.rejects(browser.execute({command: 'tap', ...finder}), /previous Flutter command is pending/);
@@ -91,7 +91,7 @@ it('blocks the next command when a Flutter web wrapper throws after dispatch', a
       this.$flutterDriverResult = JSON.stringify({isError: false, response: {text: 'current'}});
     },
   };
-  const browser = createBrowserWithPage(t, page);
+  const browser = createBrowserWithPage(t, () => page);
   await assert.rejects(browser.execute({command: 'waitFor'}), /wrapper failed after dispatch/);
   await assert.rejects(browser.execute({command: 'tap'}), /previous Flutter command is pending/);
   assert.deepEqual(received, ['waitFor']);
@@ -102,6 +102,24 @@ it('blocks the next command when a Flutter web wrapper throws after dispatch', a
     isError: false,
     response: {text: 'current'},
   });
+});
+
+it('requires a fresh document when a synchronous throw leaves no reply', async (t) => {
+  let page: Record<string, unknown> = {
+    $flutterDriver() {
+      throw new Error('invalid driver command');
+    },
+  };
+  const browser = createBrowserWithPage(t, () => page);
+  await assert.rejects(browser.execute({command: 'bad_command'}), /invalid driver command/);
+  await assert.rejects(browser.execute({command: 'get_health'}), /Reload the page/);
+
+  page = {
+    $flutterDriver() {
+      page.$flutterDriverResult = JSON.stringify({isError: false, response: 'ok'});
+    },
+  };
+  assert.deepEqual(await browser.execute({command: 'get_health'}), {isError: false, response: 'ok'});
 });
 
 it('uses the active origin clipboard permission and preserves base64 plaintext', async (t) => {
@@ -235,14 +253,8 @@ it('skips gestures longer than the remaining finder wait', async (t) => {
 
 it('checkCondition propagates missing-extension timeout and returns false on condition timeout', async (t) => {
   let page: Record<string, unknown> = {};
-  t.mock.method(
-    Chromedriver.prototype,
-    'sendCommand',
-    async (_url: string, _method: string, {script, args}: {script: string; args: unknown[]}) =>
-      compileFunction(script, [], {contextExtensions: [{window: page}]})(...args),
-  );
   const driver = {
-    _transport: new ChromiumTransport(new DesktopChromium()),
+    _transport: new ChromiumTransport(createBrowserWithPage(t, () => page)),
     _executeElementCommand: executeElementCommand,
     log: {debug() {}},
   } as unknown as FlutterDriver;
