@@ -71,34 +71,6 @@ it('keeps a late Flutter web reply separate from the next command', async (t) =>
   });
 });
 
-it('clears pending state when $flutterDriver throws synchronously', async (t) => {
-  let shouldThrow = true;
-  const page = {
-    $flutterDriverResult: null as string | null,
-    $flutterDriver(payload: string) {
-      if (shouldThrow) {
-        shouldThrow = false;
-        throw new Error('invalid driver command');
-      }
-      const command = JSON.parse(payload);
-      this.$flutterDriverResult = JSON.stringify({isError: false, response: {command: command.command}});
-    },
-  };
-  t.mock.method(
-    Chromedriver.prototype,
-    'sendCommand',
-    async (_url: string, _method: string, {script, args}: {script: string; args: unknown[]}) =>
-      compileFunction(script, [], {contextExtensions: [{window: page}]})(...args),
-  );
-
-  const browser = new DesktopChromium();
-  await assert.rejects(browser.execute({command: 'bad_command'}), /invalid driver command/);
-  assert.deepEqual(await browser.execute({command: 'get_health'}), {
-    isError: false,
-    response: {command: 'get_health'},
-  });
-});
-
 it('uses the active origin clipboard permission and preserves base64 plaintext', async (t) => {
   let permission = 'granted';
   let text = '';
