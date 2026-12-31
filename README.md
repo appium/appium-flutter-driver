@@ -298,13 +298,10 @@ To preserve the old `performTouch` long press without a wait action, pass `{dura
 Pass encoded finder strings or W3C element references to commands that take an element ID.
 The driver no longer accepts JSONWP `{ELEMENT: ...}` references or character arrays for `elementSendKeys`. Pass the text as a single string.
 
-`elementClick`, `getElementText`, `elementSendKeys` and `elementClear` wait until Flutter finds the widget. On iOS, Android and native desktop that wait has no time limit, so a finder that matches nothing never returns. On desktop Chromium it ends after the default 10 seconds. Set the W3C implicit wait timeout in the `FLUTTER` context to choose the limit on every platform, for example `driver.setTimeout({implicit: 5000})`. The command then fails with a `timeout` error once that time is over, and the session stays usable. An implicit wait of `0`, the default, keeps the waits described above.
+`elementClick`, `getElementText`, `elementSendKeys` and `elementClear` wait until Flutter finds the widget. By default this wait has no limit on iOS, Android and native desktop, and it ends after 10 seconds on desktop Chromium. To choose the limit, set the W3C implicit wait timeout in the `FLUTTER` context, for example `driver.setTimeout({implicit: 5000})`. The command then fails with a `timeout` error once that time is over, and the session stays usable.
 
-With an implicit wait:
-
-- A click first waits until the widget is tappable and only then taps. If that first wait times out, nothing is tapped later. Each of the two steps gets the full implicit wait, so a click can take up to twice as long. If an animation starts or the widget gets covered between the two steps, the tap can time out and still land later.
-- The time also covers running animations. With frame sync on, the default, Flutter waits until no animation is running, even if the widget is already on screen. An animation that runs longer than the implicit wait makes the command fail with `timeout`. Call `flutter:setFrameSync` with `false` to stop waiting for animations.
-- An app that does not answer, for example because it is paused, gets 10 seconds more than the implicit wait in each step on iOS, Android and native desktop. Then the command fails. On desktop Chromium the 10 extra seconds only cover an app that is still starting. Once it has started, a step gets the implicit wait plus half a second for the answer. The step that enters the text keeps the 10 extra seconds there.
+- The implicit wait also covers running animations. Call `flutter:setFrameSync` with `false` to stop waiting for them.
+- A click first waits until the widget is tappable and then taps it. Each step gets the full implicit wait, so a click can take up to twice as long.
 
 ✅ = supported. ❌ = unsupported. **Desktop Chromium** means Google Chrome on macOS, Windows, and Linux, and Microsoft Edge on Windows.
 
