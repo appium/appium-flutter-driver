@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {it} from 'node:test';
+import {it, type TestContext} from 'node:test';
 import {compileFunction} from 'node:vm';
 
 import {Chromedriver} from 'appium-chromedriver';
@@ -39,6 +39,16 @@ it('applies the server checksum policy to the desktop browser driver', async (t)
   assert.deepEqual(allowUnverified, [false, true, false]);
 });
 
+function createBrowserWithPage(t: TestContext, page: object) {
+  t.mock.method(
+    Chromedriver.prototype,
+    'sendCommand',
+    async (_url: string, _method: string, {script, args}: {script: string; args: unknown[]}) =>
+      compileFunction(script, [], {contextExtensions: [{window: page}]})(...args),
+  );
+  return new DesktopChromium();
+}
+
 it('keeps a late Flutter web reply separate from the next command', async (t) => {
   const received: Record<string, string>[] = [];
   const page = {
@@ -51,14 +61,7 @@ it('keeps a late Flutter web reply separate from the next command', async (t) =>
       }
     },
   };
-  t.mock.method(
-    Chromedriver.prototype,
-    'sendCommand',
-    async (_url: string, _method: string, {script, args}: {script: string; args: unknown[]}) =>
-      compileFunction(script, [], {contextExtensions: [{window: page}]})(...args),
-  );
-
-  const browser = new DesktopChromium();
+  const browser = createBrowserWithPage(t, page);
   const finder = {finderType: 'ByText', text: 'a "quoted" label'};
   await assert.rejects(browser.execute({command: 'waitFor', ...finder, timeout: 0}), /timed out/);
   await assert.rejects(browser.execute({command: 'tap', ...finder}), /previous Flutter command is pending/);
@@ -66,6 +69,36 @@ it('keeps a late Flutter web reply separate from the next command', async (t) =>
 
   page.$flutterDriverResult = JSON.stringify({isError: false, response: {text: 'stale'}});
   assert.deepEqual(await browser.execute({command: 'get_text', ...finder}), {
+    isError: false,
+    response: {text: 'current'},
+  });
+});
+
+it('blocks the next command when a Flutter web wrapper throws after dispatch', async (t) => {
+  const received: string[] = [];
+  let deliverReply: (() => void) | undefined;
+  const page = {
+    $flutterDriverResult: null as string | null,
+    $flutterDriver(payload: string) {
+      const {command} = JSON.parse(payload);
+      received.push(command);
+      if (command === 'waitFor') {
+        deliverReply = () => {
+          this.$flutterDriverResult = JSON.stringify({isError: false, response: {text: 'stale'}});
+        };
+        throw new Error('wrapper failed after dispatch');
+      }
+      this.$flutterDriverResult = JSON.stringify({isError: false, response: {text: 'current'}});
+    },
+  };
+  const browser = createBrowserWithPage(t, page);
+  await assert.rejects(browser.execute({command: 'waitFor'}), /wrapper failed after dispatch/);
+  await assert.rejects(browser.execute({command: 'tap'}), /previous Flutter command is pending/);
+  assert.deepEqual(received, ['waitFor']);
+
+  assert.ok(deliverReply);
+  deliverReply();
+  assert.deepEqual(await browser.execute({command: 'get_text'}), {
     isError: false,
     response: {text: 'current'},
   });

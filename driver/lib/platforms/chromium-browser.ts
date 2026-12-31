@@ -10,8 +10,8 @@ import {FlutterCommandTimeoutError} from '../util/index.js';
 const DEFAULT_BROWSER_TIMEOUT_MS = 10000;
 const BROWSER_REPLY_GRACE_MS = 500;
 
-// Flutter publishes all replies to one slot. If a command times out, only start
-// another once the late reply arrives or navigation creates a new document.
+// Flutter shares one reply slot. A wrapper can throw synchronously after dispatch,
+// so even on error, wait for a late reply or a new document before starting another command.
 const START_COMMAND = `
   if (typeof window.$flutterDriver !== 'function') return false;
   if (window.__appiumFlutterPending && window.$flutterDriverResult == null) {
