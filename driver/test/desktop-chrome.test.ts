@@ -88,6 +88,7 @@ it('blocks the next command when a Flutter web wrapper throws after dispatch', a
         };
         throw new Error('wrapper failed after dispatch');
       }
+      assert.equal(this.$flutterDriverResult, null, 'clear the late reply before dispatch');
       this.$flutterDriverResult = JSON.stringify({isError: false, response: {text: 'current'}});
     },
   };
@@ -113,6 +114,7 @@ it('requires a fresh document when a synchronous throw leaves no reply', async (
   const browser = createBrowserWithPage(t, () => page);
   await assert.rejects(browser.execute({command: 'bad_command'}), /invalid driver command/);
   await assert.rejects(browser.execute({command: 'get_health'}), /Reload the page/);
+  await assert.rejects(browser.execute({command: 'get_health'}), /previous Flutter command is pending/);
 
   page = {
     $flutterDriver() {
