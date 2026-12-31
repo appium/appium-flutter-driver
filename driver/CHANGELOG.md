@@ -1,3 +1,9 @@
+## [6.1.9](https://github.com/appium/appium-flutter-driver/compare/v6.1.8...v6.1.9) (2026-12-31)
+
+### Bug Fixes
+
+* **web:** reset pending state when $flutterDriver throws synchronously ([#1053](https://github.com/appium/appium-flutter-driver/issues/1053)) ([e34be6a](https://github.com/appium/appium-flutter-driver/commit/e34be6a7f53c485c64bbf5bf23b4202a51e0af52))
+
 ## [6.1.8](https://github.com/appium/appium-flutter-driver/compare/v6.1.7...v6.1.8) (2026-12-22)
 
 ### Bug Fixes
