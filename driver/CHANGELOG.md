@@ -1,3 +1,13 @@
+## [6.1.10](https://github.com/appium/appium-flutter-driver/compare/v6.1.9...v6.1.10) (2027-01-01)
+
+### Bug Fixes
+
+* **driver:** apply the implicit wait timeout to element commands ([#1055](https://github.com/appium/appium-flutter-driver/issues/1055)) ([7b46b38](https://github.com/appium/appium-flutter-driver/commit/7b46b38dd1ac9ff0eab6553d049cca8a3f41ddc3))
+
+### Reverts
+
+* **web:** undo the pending state reset after synchronous throws ([#1057](https://github.com/appium/appium-flutter-driver/issues/1057)) ([9527b88](https://github.com/appium/appium-flutter-driver/commit/9527b882f08572a30c1f7c47b8640f925f46e301))
+
 ## [6.1.9](https://github.com/appium/appium-flutter-driver/compare/v6.1.8...v6.1.9) (2026-12-31)
 
 ### Bug Fixes
