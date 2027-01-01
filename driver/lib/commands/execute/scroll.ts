@@ -1,7 +1,7 @@
 import {errors} from 'appium/driver.js';
 
 import type {FlutterDriverHost} from '../../driver-host.js';
-import {MAX_TIMER_MS} from '../../util/index.js';
+import {MAX_TIMER_MS, withTimeout} from '../../util/index.js';
 import {getTransport} from '../flutter-driver.js';
 import {waitFor, waitForTappable} from './wait.js';
 
@@ -122,22 +122,9 @@ function createScrollDeadline(timeout?: number) {
     }
     return ms;
   };
-  // The VM normally enforces the timeout itself. Bound the caller's wait even
-  // when the socket stays connected without delivering a reply.
-  const waitForReply = async <T>(operation: Promise<T>, ms?: number): Promise<T> => {
-    if (ms === undefined) {
-      return operation;
-    }
-    let timer: NodeJS.Timeout | undefined;
-    const expiry = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(timeoutError()), ms);
-    });
-    try {
-      return await Promise.race([operation, expiry]);
-    } finally {
-      clearTimeout(timer);
-    }
-  };
+  // A connected socket may never deliver the reply.
+  const waitForReply = <T>(operation: Promise<T>, ms?: number) =>
+    ms === undefined ? operation : withTimeout(() => operation, ms, timeoutError);
   return {remainingMs, waitForReply};
 }
 

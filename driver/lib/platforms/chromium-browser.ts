@@ -7,8 +7,25 @@ import {waitForCondition} from 'asyncbox';
 import {prepareClipboardContent} from '../sessions/clipboard-content.js';
 import {FlutterCommandTimeoutError} from '../util/index.js';
 
-const DEFAULT_BROWSER_TIMEOUT_MS = 10000;
+const DEFAULT_BROWSER_TIMEOUT_MS = 10_000;
 const BROWSER_REPLY_GRACE_MS = 500;
+
+function resolveBrowserTimeouts(commandTimeout: unknown, replyTimeout?: number | null) {
+  // An explicit null disables the browser default for unbounded scroll waits.
+  const fallback = replyTimeout === undefined ? DEFAULT_BROWSER_TIMEOUT_MS : replyTimeout;
+  const raw = commandTimeout ?? fallback;
+  // Command extensions can use Flutter's string wire format.
+  const timeout = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+  if (timeout !== null && (typeof timeout !== 'number' || !Number.isSafeInteger(timeout) || timeout < 0)) {
+    throw new errors.InvalidArgumentError('Flutter timeout must be a non-negative integer in milliseconds');
+  }
+  return {
+    timeout,
+    // Startup has its own budget, even when the command waits indefinitely.
+    startupMs: Math.max(timeout ?? DEFAULT_BROWSER_TIMEOUT_MS, replyTimeout ?? 0),
+    replyGraceMs: commandTimeout != null ? BROWSER_REPLY_GRACE_MS : 0,
+  };
+}
 
 // Flutter publishes all replies to one slot. If a command times out, only start
 // another once the late reply arrives or navigation creates a new document.
@@ -156,30 +173,18 @@ export class DesktopChromium {
     whilePending?: (remainingMs: number) => Promise<void>,
     replyTimeout?: number | null,
   ) {
-    const defaultTimeout = replyTimeout === undefined ? DEFAULT_BROWSER_TIMEOUT_MS : replyTimeout;
-    // A CommandExtension can supply the Flutter wire format, including a string timeout.
-    const rawTimeout = command.timeout ?? defaultTimeout;
-    const timeout = typeof rawTimeout === 'string' && /^\d+$/.test(rawTimeout) ? Number(rawTimeout) : rawTimeout;
-    if (timeout !== null && (!Number.isSafeInteger(timeout) || timeout < 0)) {
-      throw new errors.InvalidArgumentError('Flutter timeout must be a non-negative integer in milliseconds');
-    }
+    const {timeout, startupMs, replyGraceMs} = resolveBrowserTimeouts(command.timeout, replyTimeout);
     // Flutter web decodes the entire message as Map<String, String>.
     const params = Object.entries({...command, timeout: timeout ?? undefined}).filter(
       ([, value]) => value !== undefined,
     );
     const payload = JSON.stringify(Object.fromEntries(params.map(([key, value]) => [key, String(value)])));
 
-    // The app may still be starting: a reply timeout above the one of the command covers that.
-    await this.startFlutterCommand(payload, Math.max(timeout ?? DEFAULT_BROWSER_TIMEOUT_MS, replyTimeout ?? 0));
-    const replyGraceMs = command.timeout != null ? BROWSER_REPLY_GRACE_MS : 0;
+    await this.startFlutterCommand(payload, startupMs);
     const result = await this.waitForReply(command.command, timeout, replyGraceMs, whilePending);
     const reply = JSON.parse(result) as {isError: boolean; response: any};
-    if (
-      reply.isError &&
-      typeof reply.response === 'string' &&
-      reply.response.startsWith(`Timeout while executing ${command.command}:`)
-    ) {
-      throw new FlutterCommandTimeoutError(reply.response);
+    if (reply.isError) {
+      FlutterCommandTimeoutError.throwIfTimeout(command.command, reply.response);
     }
     return reply;
   }

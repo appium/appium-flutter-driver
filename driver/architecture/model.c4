@@ -20,7 +20,7 @@ model {
       metadata { paths 'lib/transport.ts' }
     }
     util = component 'util' {
-      description 'Neutral helpers that import nothing of the driver, behind the `lib/util/index.ts` barrel: finder decoding, the command timeout error, the message of a caught value and the platform name normalization.'
+      description 'Neutral helpers that import nothing of the driver, behind the `lib/util/index.ts` barrel: finder decoding, timers and Flutter timeout errors, the message of a caught value and the platform name normalization.'
       metadata { paths 'lib/util/**' }
     }
     vm = component 'vm' {
