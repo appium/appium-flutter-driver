@@ -10,23 +10,6 @@ import {FlutterCommandTimeoutError} from '../util/index.js';
 const DEFAULT_BROWSER_TIMEOUT_MS = 10_000;
 const BROWSER_REPLY_GRACE_MS = 500;
 
-function resolveBrowserTimeouts(commandTimeout: unknown, replyTimeout?: number | null) {
-  // An explicit null disables the browser default for unbounded scroll waits.
-  const fallback = replyTimeout === undefined ? DEFAULT_BROWSER_TIMEOUT_MS : replyTimeout;
-  const raw = commandTimeout ?? fallback;
-  // Command extensions can use Flutter's string wire format.
-  const timeout = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
-  if (timeout !== null && (typeof timeout !== 'number' || !Number.isSafeInteger(timeout) || timeout < 0)) {
-    throw new errors.InvalidArgumentError('Flutter timeout must be a non-negative integer in milliseconds');
-  }
-  return {
-    timeout,
-    // Startup has its own budget, even when the command waits indefinitely.
-    startupMs: Math.max(timeout ?? DEFAULT_BROWSER_TIMEOUT_MS, replyTimeout ?? 0),
-    replyGraceMs: commandTimeout != null ? BROWSER_REPLY_GRACE_MS : 0,
-  };
-}
-
 // Flutter publishes all replies to one slot. If a command times out, only start
 // another once the late reply arrives or navigation creates a new document.
 const START_COMMAND = `
@@ -213,4 +196,21 @@ export class DesktopChromium {
       await delay(Math.min(100, Math.max(0, replyDeadline - performance.now())));
     }
   }
+}
+
+function resolveBrowserTimeouts(commandTimeout: unknown, replyTimeout?: number | null) {
+  // An explicit null disables the browser default for unbounded scroll waits.
+  const fallback = replyTimeout === undefined ? DEFAULT_BROWSER_TIMEOUT_MS : replyTimeout;
+  const raw = commandTimeout ?? fallback;
+  // Command extensions can use Flutter's string wire format.
+  const timeout = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+  if (timeout !== null && (typeof timeout !== 'number' || !Number.isSafeInteger(timeout) || timeout < 0)) {
+    throw new errors.InvalidArgumentError('Flutter timeout must be a non-negative integer in milliseconds');
+  }
+  return {
+    timeout,
+    // Startup has its own budget, even when the command waits indefinitely.
+    startupMs: Math.max(timeout ?? DEFAULT_BROWSER_TIMEOUT_MS, replyTimeout ?? 0),
+    replyGraceMs: commandTimeout != null ? BROWSER_REPLY_GRACE_MS : 0,
+  };
 }

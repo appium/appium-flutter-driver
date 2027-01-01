@@ -400,13 +400,7 @@ it('preserves explicit, default and unbounded Flutter web timeouts on the wire',
       this.$flutterDriverResult = JSON.stringify({isError: false, response: 'Timeout while executing tap: text'});
     },
   };
-  t.mock.method(
-    Chromedriver.prototype,
-    'sendCommand',
-    async (_url: string, _method: string, {script, args}: {script: string; args: unknown[]}) =>
-      compileFunction(script, [], {contextExtensions: [{window: page}]})(...args),
-  );
-  const browser = new DesktopChromium();
+  const browser = createBrowserWithPage(t, () => page);
   const command = {command: 'tap'};
   await browser.execute(command);
   await browser.execute(command, undefined, null);
