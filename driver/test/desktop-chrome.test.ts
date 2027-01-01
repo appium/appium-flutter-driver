@@ -5,6 +5,7 @@ import {compileFunction} from 'node:vm';
 import {Chromedriver} from 'appium-chromedriver';
 import {errors} from 'appium/driver.js';
 
+import {click, getText} from '../lib/commands/element.js';
 import {execute} from '../lib/commands/execute.js';
 import {scrollUntilTapable} from '../lib/commands/execute/scroll.js';
 import {executeElementCommand} from '../lib/commands/flutter-driver.js';
@@ -296,6 +297,44 @@ it('checkCondition propagates missing-extension timeout and returns false on con
     };
     assert.equal(await execute.call(driver, 'flutter:checkCondition', [condition, finder, 0]), false);
   }
+});
+
+it('gives a starting app 10 s to load the extension, however short the implicit wait is', async (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  let page: Record<string, unknown> = {};
+  const received: string[] = [];
+  t.mock.method(
+    Chromedriver.prototype,
+    'sendCommand',
+    async (_url: string, _method: string, {script, args}: {script: string; args: unknown[]}) => {
+      const result = compileFunction(script, [], {contextExtensions: [{window: page}]})(...args);
+      if (result === false) {
+        // The extension is not there yet. It loads before the next look.
+        now += 9_900;
+        page = {
+          $flutterDriverResult: null as string | null,
+          $flutterDriver(payload: string) {
+            received.push(JSON.parse(payload).command);
+            this.$flutterDriverResult = JSON.stringify({isError: false, response: {text: 'ready'}});
+          },
+        };
+      }
+      return result;
+    },
+  );
+  const driver = {
+    implicitWaitMs: 1000,
+    _transport: new ChromiumTransport(new DesktopChromium()),
+    _executeElementCommand: executeElementCommand,
+    log: {debug() {}},
+  } as unknown as FlutterDriver;
+  const finder = Buffer.from(JSON.stringify({finderType: 'ByText', text: 'ready'})).toString('base64');
+
+  assert.equal(await getText.call(driver, finder), 'ready');
+  page = {};
+  await click.call(driver, finder);
+  assert.deepEqual(received, ['get_text', 'waitForTappable', 'tap']);
 });
 
 it('anchors reply grace to command start and omits grace when only defaultTimeout is set', async (t) => {

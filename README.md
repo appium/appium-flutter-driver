@@ -300,6 +300,11 @@ To preserve the old `performTouch` long press without a wait action, pass `{dura
 Pass encoded finder strings or W3C element references to commands that take an element ID.
 The driver no longer accepts JSONWP `{ELEMENT: ...}` references or character arrays for `elementSendKeys`. Pass the text as a single string.
 
+`elementClick`, `getElementText`, `elementSendKeys` and `elementClear` wait until Flutter finds the widget. By default this wait has no limit on iOS, Android and native desktop, and it ends after 10 seconds on desktop Chromium. To choose the limit, set the W3C implicit wait timeout in the `FLUTTER` context, for example `driver.setTimeout({implicit: 5000})`. The command then fails with a `timeout` error once that time is over, and the session stays usable.
+
+- The implicit wait also covers running animations. Call `flutter:setFrameSync` with `false` to stop waiting for them.
+- A click first waits until the widget is tappable and then taps it. Each step gets the full implicit wait, so a click can take up to twice as long.
+
 ✅ = supported. ❌ = unsupported. **Desktop Chromium** means Google Chrome on macOS, Windows, and Linux, and Microsoft Edge on Windows.
 
 The below _WebDriver example_ is by webdriverio.
@@ -583,6 +588,7 @@ For debugging or testing in other programming languages, you can use the APK ava
 - Input texts https://github.com/appium/appium-flutter-driver/issues/417
 - Looks hanging in `click` https://github.com/appium/appium-flutter-driver/issues/181#issuecomment-1323684510
     - `flutter:setFrameSync` may help
+    - An implicit wait timeout limits how long `click` waits. See [Commands](#commands)
 - `flutter:waitFor` would help to handle "an element does not exist/is not enabled" behavior. [example issue](https://github.com/appium/appium-flutter-driver/issues/693)
 - Appium Inspector does not work with FLUTTER context
 - `enableFlutterDriverExtension()` must be called before calling `WidgetsFlutterBinding.ensureInitialized` to avoid `Binding is already initialized to WidgetsFlutterBinding` error which could cause `"ext.flutter.driver" is not found in "extensionRPCs"` error. [issue](https://github.com/appium/appium-flutter-driver/issues/756)

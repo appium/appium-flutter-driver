@@ -18,6 +18,7 @@ export interface FlutterDriverHost {
   relaxedSecurityEnabled: boolean;
   denyInsecure: string[];
   allowInsecure: string[];
+  implicitWaitMs: number | null;
   isFeatureEnabled(name: string): boolean;
   deleteSession(): Promise<void>;
   _executeElementCommand(

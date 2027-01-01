@@ -1,10 +1,9 @@
 import {errors} from 'appium/driver.js';
 
 import type {FlutterDriverHost} from '../../driver-host.js';
+import {MAX_TIMER_MS} from '../../util/index.js';
 import {getTransport} from '../flutter-driver.js';
 import {waitFor, waitForTappable} from './wait.js';
-
-const MAX_TIMER_MS = 2_147_483_647;
 
 export const scroll = async (
   self: FlutterDriverHost,

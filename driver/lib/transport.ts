@@ -52,6 +52,7 @@ export interface FlutterTransport {
   /**
    * Sends a Flutter driver command and returns the reply of the extension.
    * @param replyTimeout How long to wait for the reply; null waits as long as the command's own timeout.
+   * A browser gives an app that is still starting this long too, if the command's own timeout is shorter.
    */
   send(command: {command: string; [key: string]: unknown}, replyTimeout?: number | null): Promise<DriverReply>;
   /** Takes a screenshot of the app, as base64 PNG. */
