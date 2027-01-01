@@ -390,3 +390,23 @@ it('anchors reply grace to command start and omits grace when only defaultTimeou
   );
   assert.equal(resultPolls, 1);
 });
+
+it('preserves explicit, default and unbounded Flutter web timeouts on the wire', async (t) => {
+  const received: (string | undefined)[] = [];
+  const page = {
+    $flutterDriverResult: null as string | null,
+    $flutterDriver(payload: string) {
+      received.push(JSON.parse(payload).timeout);
+      this.$flutterDriverResult = JSON.stringify({isError: false, response: 'Timeout while executing tap: text'});
+    },
+  };
+  const browser = createBrowserWithPage(t, () => page);
+  const command = {command: 'tap'};
+  await browser.execute(command);
+  await browser.execute(command, undefined, null);
+  await browser.execute(command, undefined, 12000);
+  await browser.execute({...command, timeout: 0}, undefined, 10000);
+  await browser.execute({...command, timeout: '0050'}, undefined, null);
+  await assert.rejects(browser.execute({...command, timeout: '1.5'}), errors.InvalidArgumentError);
+  assert.deepEqual(received, ['10000', undefined, '12000', '0', '50']);
+});

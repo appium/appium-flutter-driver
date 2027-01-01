@@ -4,7 +4,7 @@ import {URL} from 'node:url';
 
 import type {AppiumLogger} from '@appium/types';
 
-import {errorMessage} from '../util/index.js';
+import {errorMessage, withTimeout} from '../util/index.js';
 import {
   DartVmConnectionClosedError,
   type IsolateDiscovery,
@@ -238,23 +238,15 @@ export async function connectSocket(
     throw new Error(failure);
   }
   connected.onReconnect = async (discovery) => {
-    let timer: NodeJS.Timeout | undefined;
     try {
-      const deadline = new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(`Discovery timed out after ${recoveryTimeoutMs} ms`)),
-          recoveryTimeoutMs,
-        );
-      });
-      return await Promise.race([
-        waitForDriverIsolate(this, discovery, undefined, {preferredIsolateId: connected.isolateId}),
-        deadline,
-      ]);
+      return await withTimeout(
+        () => waitForDriverIsolate(this, discovery, undefined, {preferredIsolateId: connected.isolateId}),
+        recoveryTimeoutMs,
+        () => new Error(`Discovery timed out after ${recoveryTimeoutMs} ms`),
+      );
     } catch (error) {
       this.log.warn(`Isolate discovery after reconnect to ${host} failed: ${errorMessage(error)}`);
       throw error;
-    } finally {
-      clearTimeout(timer);
     }
   };
   return connected;
