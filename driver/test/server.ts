@@ -100,3 +100,14 @@ export const socketOf = (driver: {_transport: unknown}) => (driver._transport as
 
 /** Passes a partial driver double where the commands expect the whole driver host. */
 export const asHost = (partial: object) => partial as unknown as FlutterDriverHost;
+
+/** Routes `adb forward --no-rebind` of an ADB double to its `forwardPort`. */
+export function withForward<T extends {forwardPort: (local: string, remote: string) => unknown}>(adb: T) {
+  return Object.assign(adb, {
+    adbExec: async (args: string[]) => {
+      const [local, remote] = args.slice(-2).map((spec) => spec.replace('tcp:', ''));
+      await adb.forwardPort(local, remote);
+      return '';
+    },
+  });
+}
