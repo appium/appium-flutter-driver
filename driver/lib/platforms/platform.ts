@@ -27,6 +27,7 @@ export interface NativeDriver {
 /** What a platform needs from the driver that starts it. */
 export interface PlatformHost {
   log: AppiumLogger;
+  _startingSession?: PlatformSession | null;
   /** Whether the Appium server enables the insecure feature (`flutter:<name>`). */
   isFeatureEnabled(name: string): boolean;
 }

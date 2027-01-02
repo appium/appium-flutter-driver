@@ -309,3 +309,42 @@ it('rejects a URL if stopped after listening but before publishing it', async ()
   await session.stop();
   await assert.rejects(pending, /session was stopped/);
 });
+
+it('stops pinned-port polling immediately when the session is stopped', {timeout: 3000}, async () => {
+  const firstAttemptFailed = Promise.withResolvers<void>();
+  const log = {
+    ...noopLog,
+    error: () => firstAttemptFailed.resolve(),
+  };
+  const caps = {dartVmServicePort: await unusedPort(), maxRetryCount: 10, retryBackoffTime: 3000};
+  const session = new IosSession(simulator as never, caps, log as never);
+  const pending = session.connect();
+  await firstAttemptFailed.promise;
+  // Let connect()'s catch handler enter the backoff delay before stopping.
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const stoppedAt = Date.now();
+  await session.stop();
+  await assert.rejects(pending, /session was stopped while connecting/);
+  assert.ok(Date.now() - stoppedAt < 250, 'expected pinned-port backoff delay to be aborted immediately');
+});
+
+it('stops retrying device-log capture immediately when the session is stopped', {timeout: 3000}, async () => {
+  const startLogCapture = mock.fn(async () => true);
+  const session = new IosSession({startLogCapture, isRealDevice: () => false} as never, {}, noopLog as never);
+  const startedAt = Date.now();
+  const pending = session.ensureDeviceLogCaptureStarted();
+  await session.stop();
+  await pending;
+  assert.ok(Date.now() - startedAt < 500, 'expected log-capture retry delay to be aborted immediately');
+  assert.equal(startLogCapture.mock.callCount(), 0);
+  await assert.rejects(session.connect(), /session was stopped while connecting/);
+});
+
+it('stops a starting iOS session when deleteSession is called during createSession', async () => {
+  const driver = new FlutterDriver({}, false);
+  const stop = mock.fn(async () => {});
+  driver._startingSession = {stop} as never;
+  await driver.deleteSession();
+  assert.equal(stop.mock.callCount(), 1);
+  assert.equal(driver._startingSession, null);
+});
