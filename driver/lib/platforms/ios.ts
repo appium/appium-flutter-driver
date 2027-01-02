@@ -41,6 +41,7 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
 
   /** Connects an iOS session to the Dart VM Service. */
   public async connect({clearLog = false}: ConnectOptions = {}): Promise<void> {
+    this.assertRunning('connecting to the Dart VM Service');
     const caps = this.caps;
     const previousIsolateId = this.transport.detach()?.isolateId;
     const preferredIsolateId = previousIsolateId ?? (this.vmServiceUrl ? caps.isolateId : undefined);
@@ -56,6 +57,7 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
       Date.now() + (caps.maxRetryCount ?? DEFAULT_MAX_RETRY_COUNT) * (caps.retryBackoffTime ?? DEFAULT_BACKOFF_TIME_MS);
     let socket: Awaited<ReturnType<typeof connectSocket>>;
     for (;;) {
+      this.assertRunning('connecting to the Dart VM Service');
       try {
         const setupTimeoutMs = Math.max(1, deadline - Date.now());
         socket = await connectSocket.call({log: this.log}, observatoryWsUri, caps, {
@@ -64,10 +66,18 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
         });
         break;
       } catch (e) {
+        this.assertRunning('connecting to the Dart VM Service');
         if (deadline - Date.now() <= PINNED_PORT_POLL_MS) {
           throw e;
         }
-        await delay(PINNED_PORT_POLL_MS);
+        try {
+          await delay(PINNED_PORT_POLL_MS, undefined, {signal: this.shutdown.signal});
+        } catch (delayErr) {
+          if (delayErr instanceof Error && delayErr.name === 'AbortError') {
+            this.assertRunning('connecting to the Dart VM Service');
+          }
+          throw delayErr;
+        }
       }
     }
     // Outside the retry loop: a transport stopped meanwhile must fail, not poll again
@@ -168,11 +178,21 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
     // XCUITest can continue after a transient failure to start simctl log streaming.
     // A successful retry emits syslogStarted and installs the VM service log monitor.
     const maxAttempts = 5;
-    for (let attempt = 1; attempt <= maxAttempts && !this.logMonitor; attempt += 1) {
+    for (let attempt = 1; attempt <= maxAttempts && !this.logMonitor && !this.shutdown.signal.aborted; attempt += 1) {
       this.log.warn(
         `Device-log capture did not start during session create; retrying (attempt ${attempt}/${maxAttempts})`,
       );
-      await delay(2000);
+      try {
+        await delay(2000, undefined, {signal: this.shutdown.signal});
+      } catch (delayErr) {
+        if (delayErr instanceof Error && delayErr.name === 'AbortError') {
+          return;
+        }
+        throw delayErr;
+      }
+      if (this.shutdown.signal.aborted || this.logMonitor) {
+        return;
+      }
       try {
         await this.native.startLogCapture();
       } catch (e) {
@@ -180,14 +200,14 @@ export class IosSession extends MobileSession<XCUITestDriver> implements Platfor
       }
     }
 
-    if (!this.logMonitor) {
+    if (!this.logMonitor && !this.shutdown.signal.aborted) {
       this.log.warn(`Device-log capture still not started after ${maxAttempts} retries.`);
     }
   }
 
-  private assertRunning(): void {
+  private assertRunning(action = 'forwarding the Dart VM Service port'): void {
     if (this.shutdown.signal.aborted) {
-      throw new Error('The session was stopped while forwarding the Dart VM Service port');
+      throw new Error(`The session was stopped while ${action}`);
     }
   }
 
