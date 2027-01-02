@@ -73,6 +73,46 @@ describe('FlutterDriver capabilities and proxy state', () => {
     });
   }
 
+  for (const [platformName, NativeDriver, nativeScope, feature] of [
+    ['Android', AndroidUiautomator2Driver, 'uiautomator2', 'adb_listen_all_network'],
+    ['iOS', XCUITestDriver, 'xcuitest', 'get_server_logs'],
+  ] as const) {
+    it(`applies explicit flutter: allowInsecure opt-in during ${platformName} startup when relaxed security is off`, async (t) => {
+      const checkDuringStartup = async (allowInsecure: string[]) => {
+        let enabledDuringCreateSession: boolean | undefined;
+        const mockCreate = t.mock.method(
+          NativeDriver.prototype,
+          'createSession',
+          async function (this: InstanceType<typeof NativeDriver>, w3cCaps: {alwaysMatch?: Record<string, unknown>}) {
+            this.opts.automationName = w3cCaps?.alwaysMatch?.['appium:automationName'] as string;
+            enabledDuringCreateSession = this.isFeatureEnabled(feature);
+          },
+        );
+        const mockDelete = t.mock.method(NativeDriver.prototype, 'deleteSession', async () => {});
+        const driver = new FlutterDriver({}, false);
+        driver.relaxedSecurityEnabled = false;
+        driver.allowInsecure = allowInsecure;
+        driver.denyInsecure = [];
+        try {
+          await driver.createSession({
+            alwaysMatch: {platformName, 'appium:automationName': 'Flutter'},
+            firstMatch: [{}],
+          });
+          await driver.deleteSession();
+        } finally {
+          mockCreate.mock.restore();
+          mockDelete.mock.restore();
+        }
+        return enabledDuringCreateSession;
+      };
+
+      assert.equal(await checkDuringStartup([]), false);
+      assert.equal(await checkDuringStartup([`flutter:${feature}`]), true);
+      // Appium scopes insecure entries against the outer Flutter automationName rather than the inner proxy name
+      assert.equal(await checkDuringStartup([`${nativeScope}:${feature}`]), false);
+    });
+  }
+
   it('defines expected constraint types and supported platforms', () => {
     assert.deepEqual(Object.keys(desiredCapConstraints).sort(), [
       'adbPort',
