@@ -71,6 +71,8 @@ export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> impleme
   public _proxydriver: NativeDriver | null = null;
   /** @internal The platform (Android, iOS) of the session: log monitor, port forwarding, app launch. */
   public _platformSession: PlatformSession | null;
+  /** @internal A platform session still starting in createSession, so deleteSession can abort it. */
+  public _startingSession: PlatformSession | null = null;
   /** @internal How the Flutter driver commands reach the app: through the Dart VM Service, or a browser. */
   public get _transport(): FlutterTransport | null {
     return this._platformSession?.transport ?? null;
@@ -114,9 +116,14 @@ export class FlutterDriver extends BaseDriver<FluttertDriverConstraints> impleme
 
     this.log.info('Cleanup the platform session');
     const session = this._platformSession;
+    const startingSession = this._startingSession;
     try {
       await session?.stop();
+      if (startingSession && startingSession !== session) {
+        await startingSession.stop();
+      }
     } finally {
+      this._startingSession = null;
       this._platformSession = null;
       this._connectedVmServiceUrl = null;
 

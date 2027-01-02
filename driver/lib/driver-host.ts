@@ -9,6 +9,7 @@ export interface FlutterDriverHost {
   log: AppiumLogger;
   opts: Record<string, any>;
   _internalCaps: DriverCaps<typeof desiredCapConstraints>;
+  _startingSession?: PlatformSession | null;
   _platformSession: PlatformSession | null;
   _proxydriver: NativeDriver | null;
   readonly _transport: FlutterTransport | null;
