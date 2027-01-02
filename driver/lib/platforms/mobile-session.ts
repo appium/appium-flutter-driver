@@ -3,9 +3,19 @@ import type {AppiumLogger} from '@appium/types';
 import {errorMessage} from '../util/index.js';
 import type {LogMonitor} from '../vm/log-monitor.js';
 import {MobileVmTransport} from './mobile-vm-transport.js';
-import type {NativeDriver} from './platform.js';
+import type {NativeDriver, PlatformHost} from './platform.js';
 
 const ROLLBACK_STEP_TIMEOUT_MS = 10000;
+
+/** Forwards the server's insecure-feature settings to the native driver before it starts a session. */
+export function forwardSecuritySettings(
+  native: NativeDriver,
+  host: Pick<PlatformHost, 'relaxedSecurityEnabled' | 'denyInsecure' | 'allowInsecure'>,
+): void {
+  native.relaxedSecurityEnabled = Boolean(host.relaxedSecurityEnabled);
+  native.denyInsecure = host.denyInsecure ?? [];
+  native.allowInsecure = host.allowInsecure ?? [];
+}
 
 /** What the mobile platform sessions share: the native driver, the capabilities and the device log monitor. */
 export abstract class MobileSession<T extends NativeDriver = NativeDriver> {

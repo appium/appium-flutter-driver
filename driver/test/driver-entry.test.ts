@@ -20,7 +20,24 @@ describe('FlutterDriver capabilities and proxy state', () => {
     ['Android', AndroidUiautomator2Driver],
   ] as const) {
     it(`forwards security settings and orientation commands to the ${platformName} driver`, async (t) => {
-      t.mock.method(NativeDriver.prototype, 'createSession', async () => {});
+      let duringCreateSession:
+        | {
+            relaxedSecurityEnabled: boolean;
+            allowInsecure: string[];
+            denyInsecure: string[];
+            allowedEnabled: boolean;
+            deniedEnabled: boolean;
+          }
+        | undefined;
+      t.mock.method(NativeDriver.prototype, 'createSession', async function (this: InstanceType<typeof NativeDriver>) {
+        duringCreateSession = {
+          relaxedSecurityEnabled: this.relaxedSecurityEnabled,
+          allowInsecure: [...this.allowInsecure],
+          denyInsecure: [...this.denyInsecure],
+          allowedEnabled: this.isFeatureEnabled('allowed'),
+          deniedEnabled: this.isFeatureEnabled('denied'),
+        };
+      });
       t.mock.method(NativeDriver.prototype, 'deleteSession', async () => {});
       const driver = new FlutterDriver({}, false);
       driver.relaxedSecurityEnabled = true;
@@ -28,6 +45,13 @@ describe('FlutterDriver capabilities and proxy state', () => {
       driver.denyInsecure = ['*:denied'];
       await driver.createSession({alwaysMatch: {platformName}, firstMatch: [{}]});
       t.after(() => driver.deleteSession());
+      assert.deepEqual(duringCreateSession, {
+        relaxedSecurityEnabled: true,
+        allowInsecure: ['*:allowed'],
+        denyInsecure: ['*:denied'],
+        allowedEnabled: true,
+        deniedEnabled: false,
+      });
       const proxy = driver._proxydriver;
       assert.ok(proxy);
       assert.equal(proxy.relaxedSecurityEnabled, true);
@@ -46,6 +70,46 @@ describe('FlutterDriver capabilities and proxy state', () => {
         set.mock.calls.map((call) => call.arguments),
         [['LANDSCAPE'], ['LANDSCAPE']],
       );
+    });
+  }
+
+  for (const [platformName, NativeDriver, nativeScope, feature] of [
+    ['Android', AndroidUiautomator2Driver, 'uiautomator2', 'adb_listen_all_network'],
+    ['iOS', XCUITestDriver, 'xcuitest', 'get_server_logs'],
+  ] as const) {
+    it(`applies explicit flutter: allowInsecure opt-in during ${platformName} startup when relaxed security is off`, async (t) => {
+      const checkDuringStartup = async (allowInsecure: string[]) => {
+        let enabledDuringCreateSession: boolean | undefined;
+        const mockCreate = t.mock.method(
+          NativeDriver.prototype,
+          'createSession',
+          async function (this: InstanceType<typeof NativeDriver>, w3cCaps: {alwaysMatch?: Record<string, unknown>}) {
+            this.opts.automationName = w3cCaps?.alwaysMatch?.['appium:automationName'] as string;
+            enabledDuringCreateSession = this.isFeatureEnabled(feature);
+          },
+        );
+        const mockDelete = t.mock.method(NativeDriver.prototype, 'deleteSession', async () => {});
+        const driver = new FlutterDriver({}, false);
+        driver.relaxedSecurityEnabled = false;
+        driver.allowInsecure = allowInsecure;
+        driver.denyInsecure = [];
+        try {
+          await driver.createSession({
+            alwaysMatch: {platformName, 'appium:automationName': 'Flutter'},
+            firstMatch: [{}],
+          });
+          await driver.deleteSession();
+        } finally {
+          mockCreate.mock.restore();
+          mockDelete.mock.restore();
+        }
+        return enabledDuringCreateSession;
+      };
+
+      assert.equal(await checkDuringStartup([]), false);
+      assert.equal(await checkDuringStartup([`flutter:${feature}`]), true);
+      // Appium scopes insecure entries against the outer Flutter automationName rather than the inner proxy name
+      assert.equal(await checkDuringStartup([`${nativeScope}:${feature}`]), false);
     });
   }
 
