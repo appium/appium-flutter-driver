@@ -58,9 +58,6 @@ export const createSession: any = async function (
     const proxy = session.native;
     if (proxy) {
       this._proxydriver = proxy;
-      proxy.relaxedSecurityEnabled = this.relaxedSecurityEnabled;
-      proxy.denyInsecure = this.denyInsecure;
-      proxy.allowInsecure = this.allowInsecure;
     }
     return [sessionId, resultCaps ? {...this.opts, ...resultCaps} : this.opts];
   } catch (e) {

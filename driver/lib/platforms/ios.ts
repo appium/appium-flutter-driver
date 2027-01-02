@@ -10,7 +10,7 @@ import {errorMessage, normalizePlatformName} from '../util/index.js';
 import {DEFAULT_BACKOFF_TIME_MS, DEFAULT_MAX_RETRY_COUNT} from '../vm/log-monitor.js';
 import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from '../vm/observatory.js';
 import {deviceTools} from './ios-device.js';
-import {MobileSession} from './mobile-session.js';
+import {forwardSecuritySettings, MobileSession} from './mobile-session.js';
 import type {
   ConnectOptions,
   Platform,
@@ -293,6 +293,7 @@ export class IosPlatform implements Platform {
     host.log.info(`Starting an iOS proxy session`);
     injectDartVmServicePortFlags(caps, w3cCaps);
     const iosdriver = new XCUITestDriver({} as ConstructorParameters<typeof XCUITestDriver>[0]);
+    forwardSecuritySettings(iosdriver, host);
     const session = new IosSession(iosdriver, caps, host.log);
     if (!caps.observatoryWsUri && !isPortPinned(caps)) {
       iosdriver.eventEmitter.once('syslogStarted', (syslog) => {

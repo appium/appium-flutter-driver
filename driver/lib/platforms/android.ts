@@ -5,7 +5,7 @@ import {errorMessage, normalizePlatformName} from '../util/index.js';
 import type {IsolateSocket} from '../vm/isolate_socket.js';
 import type {LogMonitor} from '../vm/log-monitor.js';
 import {connectSocket, startVmServiceLogMonitor, waitForVmServiceUrl} from '../vm/observatory.js';
-import {MobileSession} from './mobile-session.js';
+import {forwardSecuritySettings, MobileSession} from './mobile-session.js';
 import type {
   ConnectOptions,
   Platform,
@@ -229,6 +229,7 @@ export class AndroidPlatform implements Platform {
     }
     const {AndroidUiautomator2Driver} = await import('appium-uiautomator2-driver');
     const androiddriver = new AndroidUiautomator2Driver();
+    forwardSecuritySettings(androiddriver, host);
     const session = new AndroidSession(androiddriver, caps, host.log);
     if (!caps.observatoryWsUri) {
       androiddriver.eventEmitter.once('syslogStarted', (syslog) => {
